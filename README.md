@@ -311,15 +311,18 @@ ______________________________________________________________________
 
 ### [Mozg Governance](plugins/mz-gov/) (`mz-gov`)
 
-Lightweight governance for AI-assisted development: turn a substantial design decision into a durable, reviewed artifact (ADR, RFC/RFD, or design doc) carrying an AI-provenance block and an explicit human sign-off. An agent proposes the decision, a critic panel pressure-tests it, and a human approves it before anything lands in `docs/`.
+Lightweight governance for AI-assisted development: turn a substantial design decision into a durable, reviewed artifact (ADR, RFC/RFD, or design doc) carrying an AI-provenance block and an explicit human sign-off. An agent proposes the decision, a critic panel pressure-tests it, and a human approves it before anything lands in `docs/`. A whole architecture can be governed as one design doc whose ADRs cover every statement in it.
 
-| Skill          | Command                       | What it does                                                                                       |
-| -------------- | ----------------------------- | -------------------------------------------------------------------------------------------------- |
-| **govern**     | `/govern <decision>`          | Interview → research → route artifact → critic panel → human sign-off → numbered record in `docs/` |
-| **gov-init**   | `/gov-init [project\|global]` | Installs a concise governance policy block into `CLAUDE.md` (sentinel-wrapped)                     |
-| **gov-review** | `/gov-review [path]`          | Mechanical checks by script, then audits existing ADRs/RFDs/design docs against a 6-axis rubric    |
+| Skill               | Command                         | What it does                                                                                                   |
+| ------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **govern**          | `/govern <decision>`            | Interview → research → route artifact → critic panel → human sign-off → numbered record in `docs/`             |
+| **gov-init**        | `/gov-init [project\|global]`   | Installs a concise governance policy block into `CLAUDE.md` (sentinel-wrapped)                                 |
+| **gov-review**      | `/gov-review [path]`            | Mechanical checks by script, then audits each existing ADR/RFD/design doc against a 7-axis rubric              |
+| **gov-program**     | `/gov-program <goal>`           | Splits an architecture into child ADRs plus a design doc they fully cover, with web research per decision      |
+| **gov-design-sync** | `/gov-design-sync <design doc>` | Rebuilds a design doc after its ADRs were added, changed or superseded, then rewrites it in place on sign-off  |
+| **gov-validate**    | `/gov-validate [docs dir]`      | Read-only check of all records together: conflicts, broken links, stale docs, unrecorded choices, open threads |
 
-10 agents: gov-router (artifact selection via a substantial-vs-ambiguous gate), gov-provenance-recorder, a 4-lens critic panel (alternatives, reversibility, blast-radius, assumptions) scaled by decision weight, gov-critic-quick for the light path, gov-discussion-synthesizer, gov-artifact-writer, and gov-audit-reviewer. `/govern` also dispatches `pipeline-researcher` and `pipeline-web-researcher` from `mz-base` after its interview. Durable artifacts are committed to `docs/`; transient state stays in `.mz/task/`.
+17 agents: gov-router (artifact selection via a substantial-vs-ambiguous gate), gov-provenance-recorder, a 4-lens critic panel (alternatives, reversibility, blast-radius, assumptions) scaled by decision weight, gov-critic-quick for the light path, gov-discussion-synthesizer, gov-artifact-writer, gov-audit-reviewer, gov-decomposer, gov-design-composer, the coverage trio (gov-coverage-auditor, gov-coverage-prober, gov-coverage-answerer), gov-critic-consistency and gov-thread-finder. `/govern`, `/gov-program` and `/gov-validate` also dispatch `pipeline-researcher`, and the first two `pipeline-web-researcher`, from `mz-base`. Durable artifacts are committed to `docs/`; transient state stays in `.mz/task/`.
 
 **[Full documentation →](plugins/mz-gov/)**
 

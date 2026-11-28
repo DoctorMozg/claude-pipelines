@@ -69,6 +69,9 @@ Routing table. Phrases are indicative, not exact matches.
 | "should I do X or Y", "record this decision", "write an ADR", "RFD for X", "is this decision sound"                       | govern                                                         | mz-gov           |
 | "install governance policy", "init governance", "set up decision records"                                                 | gov-init                                                       | mz-gov           |
 | "review our ADRs", "audit decision records", "are our design docs sound"                                                  | gov-review                                                     | mz-gov           |
+| "sync the design doc", "the ADRs changed", "update the design from its ADRs"                                              | gov-design-sync                                                | mz-gov           |
+| "design this system with ADRs", "split this design into ADRs", "ADRs for a whole architecture"                            | gov-program                                                    | mz-gov           |
+| "validate our ADRs", "do our ADRs contradict each other", "what decisions are we missing"                                 | gov-validate                                                   | mz-gov           |
 | "roast this code", "make fun of this PR", "character roast"                                                               | do-roast                                                       | mz-funny         |
 | "design a UI for X", "design spec", "UX spec"                                                                             | design-document                                                | mz-design        |
 | "init vault", "bootstrap obsidian", "set up a knowledge base"                                                             | obsidian-init                                                  | mz-knowledge     |

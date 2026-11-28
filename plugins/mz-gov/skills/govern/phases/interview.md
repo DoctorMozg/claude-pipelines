@@ -59,18 +59,19 @@ Read enough to ask good questions, and never ask what these answer:
 
 - `CLAUDE.md` and the README at `PROJECT_ROOT`: the project's purpose and stated constraints.
 - The existing records: Glob `docs/decisions/*.md`, `docs/rfcs/*.md` and `docs/design/*.md`, and Grep each for its title and `status`. Note any record on the same subject as this decision.
+- The governed design docs: a `docs/design/*.md` with a `## Decision index` is a view of its ADRs. Note one whose scope covers this decision; the decision may belong to it.
 - The code: Grep for the components, libraries and modules the decision names, to see what exists today and which options are real.
 
 ## Step 1.3 — Ask
 
 List what the draft needs and the decision text leaves open, then ask it in **one** AskUserQuestion call of at most **MAX_QUESTIONS** questions. This is an input collector, not a gate: no plan message before it, no Approve or Reject. Each question offers two to four concrete options from the code and the decision, the most likely first; the user types anything else.
 
-| Header       | Ask when                                                      | Options                                                                                                                                                                                                                                                                                                   |
-| ------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Stage`      | No `artifact:` override, and the text doesn't settle it       | **Help me choose**: the panel weighs the options and you sign off on one, recorded as an ADR · **Already decided**: record the choice and why, an ADR · **Team debates first**: publish it for discussion with the outcome open, an RFD · **Decided, need a build spec**: how it gets built, a design doc |
-| `Options`    | The text names fewer than two options, or Step 1.2 found more | The options named, plus real alternatives the code or the domain suggests; `multiSelect: true`                                                                                                                                                                                                            |
-| `Priorities` | Always, unless the text states the criteria                   | Two to four criteria that fit this decision, such as latency, cost, operational burden, reversibility or team familiarity; `multiSelect: true`                                                                                                                                                            |
-| `Related`    | Step 1.2 found a record on the same subject                   | **Supersedes `<record>`** · **Extends it, keep both** · **Unrelated**                                                                                                                                                                                                                                     |
+| Header       | Ask when                                                                             | Options                                                                                                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Stage`      | No `artifact:` override, and the text doesn't settle it                              | **Help me choose**: the panel weighs the options and you sign off on one, recorded as an ADR · **Already decided**: record the choice and why, an ADR · **Team debates first**: publish it for discussion with the outcome open, an RFD · **Decided, need a build spec**: how it gets built, a design doc |
+| `Options`    | The text names fewer than two options, or Step 1.2 found more                        | The options named, plus real alternatives the code or the domain suggests; `multiSelect: true`                                                                                                                                                                                                            |
+| `Priorities` | Always, unless the text states the criteria                                          | Two to four criteria that fit this decision, such as latency, cost, operational burden, reversibility or team familiarity; `multiSelect: true`                                                                                                                                                            |
+| `Related`    | Step 1.2 found a record on the same subject, or a governed design doc that covers it | **Supersedes `<record>`** · **Extends it, keep both** · **Part of `<design doc>`**: an ADR its index will list · **Unrelated**; offer only the options that apply                                                                                                                                         |
 
 Nothing open: skip the call and say in one line that the decision text settles stage, options and priorities.
 
@@ -78,7 +79,7 @@ Nothing open: skip the call and say in one line that the decision text settles s
 
 ## Step 1.4 — Write the brief
 
-Write `<PROJECT_ROOT>/.mz/task/<task_name>/brief.md`: the decision text verbatim, then `## Answers` with each question and its answer (and `Stage: choose | decided | debate | build`), `## Related records` with paths and statuses, and `## Assumptions` for anything still open. Append it to `FilesWritten`.
+Write `<PROJECT_ROOT>/.mz/task/<task_name>/brief.md`: the decision text verbatim, then `## Answers` with each question and its answer (and `Stage: choose | decided | debate | build`), `## Related records` with paths and statuses (and `PartOf: <design doc path>` when the user chose it), and `## Assumptions` for anything still open. Append it to `FilesWritten`.
 
 ## Step 1.5 — Research what the brief points at
 

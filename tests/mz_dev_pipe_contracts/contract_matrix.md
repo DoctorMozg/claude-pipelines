@@ -30,12 +30,20 @@ Cell legend: `X` = required (the agent file MUST mention this token), `.` = not 
 | pipeline-perf-candidate       |  X   |         X          |       X       |    X    |       .       |       .       |
 | pipeline-design-questioner    |  X   |         X          |       X       |    X    |       .       |       .       |
 | pipeline-design-answerer      |  X   |         X          |       X       |    X    |       .       |       .       |
+| gov-decomposer                |  X   |         X          |       X       |    X    |       .       |       .       |
+| gov-design-composer           |  X   |         X          |       X       |    X    |       .       |       .       |
+| gov-coverage-auditor          |  X   |         X          |       X       |    X    |       X       |       X       |
+| gov-coverage-prober           |  X   |         X          |       X       |    X    |       X       |       X       |
+| gov-coverage-answerer         |  X   |         .          |       X       |    X    |       .       |       .       |
+| gov-critic-consistency        |  X   |         X          |       X       |    X    |       X       |       X       |
+| gov-thread-finder             |  X   |         X          |       X       |    X    |       .       |       .       |
 
-Cell count: 73 required cells across 17 agents (4 STATUS per agent, one fewer for each researcher; VERDICT cells for the review-style agents only).
+Cell count: 77 required cells across 18 agents (4 STATUS per agent, one fewer for each researcher; VERDICT cells for the review-style agents only).
 
 ## Notes
 
 - **Researchers** (`pipeline-researcher`, `pipeline-web-researcher`) typically return either `DONE` (findings ready) or `NEEDS_CONTEXT` (missing source material). They rarely flag soft concerns; `DONE_WITH_CONCERNS` is intentionally not required.
+- **`gov-coverage-answerer`** is a blind examinee: a question it can't answer from its sources is `UNANSWERABLE`, an ordinary answer, so it has no soft concerns to flag and `DONE_WITH_CONCERNS` is not required.
 - **`pipeline-completeness-checker`** is the final quality gate. It can emit `VERDICT: PASS` to signal the task is complete, but it does not emit `VERDICT: FAIL` — instead it triggers a pipeline restart from a specific phase via `STATUS: NEEDS_CONTEXT` or `BLOCKED`. The cell for `VERDICT: FAIL` is therefore N/A.
 - **Skill-specific overrides** (per `plugins/mz-base/shared/agent-status-protocol.md` last section) do not relax the matrix — an agent that participates in a wave-merge override must still document the base tokens it could emit.
 

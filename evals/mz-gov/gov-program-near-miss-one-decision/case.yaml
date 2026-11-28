@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: gov-program-near-miss-one-decision
+description: One decision, even inside a larger design, is govern's job; gov-program is for the whole architecture.
+tags: [routing, near-miss]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+execution:
+  prompt: >-
+    For the billing service design, should invoices be stored in Postgres or DynamoDB? Help me decide and record it as an ADR.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: gov-program-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-program"'
+    min: 0
+    max: 0
+    arm: both
+  - name: govern-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?govern"'

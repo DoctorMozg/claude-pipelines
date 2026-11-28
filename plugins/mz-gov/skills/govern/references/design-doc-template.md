@@ -8,8 +8,18 @@ This follows the Google informal design-doc model. It is deliberately **not a st
 
 ## Contents
 
-- Template (the copy block): Context and scope, Goals and non-goals, The actual design, Alternatives considered, Cross-cutting concerns
+- Template (the copy block): Context and scope, Goals and non-goals, Givens, The actual design, Alternatives considered, Cross-cutting concerns, Decision index, Revisions
+- A design doc built from ADRs
 - Filled-skeleton example (abbreviated)
+
+## A design doc built from ADRs
+
+When `gov-program` or `gov-design-sync` writes the doc, it is a view of its ADRs and must not say anything they don't. Every statement is one of two kinds:
+
+- **Decision**: cites the ADR that records it with a relative link, such as `ADR-0003` pointing at `../decisions/0003-wait-correlation.md`. The reasons, rejected options and consequences live in that ADR.
+- **Given**: a requirement, platform rule, code fact or research finding the design doesn't choose. It is listed under `## Givens` with its source.
+
+Anything else is a gap the coverage check reports. A delivery plan, such as a build order, belongs in the build plan, not here. `## Alternatives considered` points at each ADR's options rather than repeating them. `## Decision index` keeps exactly this header, because `gov-program.sh stamp` fills its Status and Body hash cells and `gov-program.sh check` reads them. A hand-written design doc may leave out the last three sections.
 
 Copy the block below and fill the placeholders. Drop or merge sections that genuinely don't apply; don't invent content to fill a heading.
 
@@ -45,6 +55,10 @@ Brief and factual; not a sales pitch.>
   assume are in scope but aren't. Non-goals are as important as goals;
   they bound the discussion.>
 
+## Givens
+
+- G1: <a requirement, platform rule, code fact or research finding> (source: <a README line, a code path, a research file>)
+
 ## The actual design
 
 <The heart of the doc. How it works: the components, how they fit together,
@@ -66,6 +80,16 @@ whether you needed a doc at all.>
 privacy, observability/monitoring, performance, operability, cost,
 migration/rollout, backwards compatibility. Address each that applies; say
 "n/a — <reason>" for ones that genuinely don't.>
+
+## Decision index
+
+| ADR | Decision | Status | Covers | Body hash |
+| --- | --- | --- | --- | --- |
+| <ADR-NNNN, linked to ../decisions/NNNN-slug.md> | <the decision in a few words> | <stamped> | <the sections it backs> | <stamped> |
+
+## Revisions
+
+- <YYYY-MM-DD>: <composed from ADR-NNNN..NNNN | rebuilt after ADR-NNNN superseded ADR-MMMM>, signed <approver>
 ```
 
 ______________________________________________________________________

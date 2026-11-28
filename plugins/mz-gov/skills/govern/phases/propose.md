@@ -70,6 +70,7 @@ The orchestrator writes the intake draft itself: a small markdown fill, revised 
 
 - The options are the brief's `Options` answer, each described from `research.md`. Ground context, consequences and trade-offs in the research and cite the path or source it gives; weigh them against the brief's `Priorities`.
 - A related record the user marked **Supersedes** goes in the template's supersedes or links field.
+- A design doc the user marked **Part of** goes in the ADR's `## Links` section as a `- Part of:` line linking `Design <NNNN>` to `../design/<file>`, so the doc's next sync picks the decision up.
 - Where a section's content is genuinely not yet known (an RFD's `Determinations`, a trade-off the research left open, a `## Gaps` line), write `<to be resolved in discussion>`; do not invent facts to fill a heading. Each `## Assumptions` line from the brief appears in the draft as a stated assumption, so the critics and the gate see it.
 - Copy the AgDR provenance fence shape into the header exactly as the template shows it, with placeholder values: `gov-artifact-writer` embeds the real fence from `provenance.md` in Phase 5.
 - Set the artifact's own `status` to the default for its type from the table above.

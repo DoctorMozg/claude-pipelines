@@ -71,6 +71,7 @@ Recommend, do not run. Pick the recommendation from the artifact type:
 
 - **ADR / design doc** (`accepted`) → the decision is ready to build. Recommend: `Recommended next: /build <the decision> — feed this accepted artifact as the plan.`
 - **RFD** still in `discussion` → recommend circulating it for input before it graduates to an ADR or design doc; no build step yet.
+- **An ADR with a `Part of:` line, or one that supersedes an ADR some design doc indexes** → that design doc is now stale. Recommend it first: `Recommended next: /gov-design-sync <design doc> — rebuild it from its ADRs.`
 
 State it as a recommendation the user chooses to act on. **Never invoke the next skill yourself** — the human decides when to start the build, and the accepted artifact is the input they hand it, not an automatic trigger.
 
@@ -85,7 +86,7 @@ Artifact:     <docs/...> (<artifact type>, status: <status>)
 Sign-off:     <approver@ISO>
 Provenance:   embedded (agdr fence + human_signoff)
 Git links:    <commit / branch / PR, or "implementation pending">
-Recommended:  <the /build … line, or the circulate-RFD line>
+Recommended:  <the /gov-design-sync line, the /build … line, or the circulate-RFD line>
 ```
 
 Then mark `state.md`: `Status: complete`, `Phase: 6`, `phase_complete: true`, `what_remains: []`, stamp `last_verified: <ISO>`, and confirm the `docs/` artifact path is in `FilesWritten`. `what_remains` must be `[]` at completion.

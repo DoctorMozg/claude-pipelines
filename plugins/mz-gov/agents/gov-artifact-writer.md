@@ -1,6 +1,6 @@
 ---
 name: gov-artifact-writer
-description: Pipeline-only, dispatched by the mz-gov govern skill during its record phase, after human sign-off. Writes the approved decision as a durable, sequentially-numbered artifact under docs/decisions, docs/rfcs, or docs/design, embeds the AI-provenance fence in the header, and initializes its status from the configured vocabulary. Do not dispatch standalone.
+description: Pipeline-only, dispatched by the mz-gov govern, gov-program and gov-design-sync skills during their record phase, after human sign-off. Writes the approved decision as a durable, sequentially-numbered artifact under docs/decisions, docs/rfcs, or docs/design, embeds the AI-provenance fence in the header, and initializes its status from the configured vocabulary; in rewrite mode it replaces an existing design doc in place. Do not dispatch standalone.
 tools: Read, Write, Bash, Glob, Grep
 model: sonnet
 effort: medium
@@ -36,6 +36,17 @@ The dispatch prompt provides:
 - The provenance block (`.mz/task/<task_name>/provenance.md`, with `human_signoff` now set to a real signature).
 - The matching template under `${CLAUDE_PLUGIN_ROOT}/skills/govern/references/` and the task name.
 
+## Rewrite Mode
+
+A dispatch that says `Mode: rewrite` names an existing design doc to replace, after its rebuild was signed off. Then:
+
+- The target must be under `docs/design/` and must already exist. Any other target, or a missing file → `BLOCKED`; rewrite mode never creates a record or touches an ADR, RFD or other file.
+- Read the target and `provenance.md`, and check the sign-off as in Step 1.
+- Keep the target's path and number. Write the approved draft over it, with the provenance fence replaced by the new one from `provenance.md`, verbatim. Keep the doc's status unless the draft sets a value from the design set.
+- Skip Steps 2 and 4: there is no number to compute and no collision to avoid.
+
+Report it as `Wrote: <path> (rewritten in place)` with the status and provenance lines.
+
 ## Process
 
 ### Step 1 — Read the approved draft and provenance
@@ -53,6 +64,8 @@ next=$(printf '%04d' $(( 10#${last:-0} + 1 )))
 ```
 
 An empty directory yields `0001`. Build the slug from the decision title (kebab-case, concise) to form `<next>-<slug>.md`.
+
+When the dispatch gives `Reserved number: NNNN`, a program reserved it for this artifact: use it as `next` instead of the glob result. Step 4's recheck still bumps it on a collision, and you report the bump.
 
 ### Step 3 — Assemble the artifact
 

@@ -11,7 +11,7 @@ Subject the draft to adversarial review, scaled to the decision's weight. A `hea
 
 ## Constants (from SKILL.md)
 
-- `MAX_DISCUSS_ITERATIONS`: 3 | `MAX_PANEL_AGENTS`: 4
+- `MAX_DISCUSS_ITERATIONS`: 6 | `MAX_PANEL_AGENTS`: 4
 
 ## Branch on weight
 

@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: gov-validate-behavior-conflict-and-graph
+description: 'With the code scan off, gov-validate runs gov-program.sh graph, dispatches the consistency critic and the thread finder but no code researcher, and reports that ADR-0003 still depends on the superseded ADR-0002 and that ADR-0005 keeps waits in worker memory against ADR-0001. Nothing outside .mz is written.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-validate no-code
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 40
+  timeout_seconds: 1200
+graders:
+  - name: graph-ran
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*gov-program\.sh(?:[^"\\]|\\.)*\bgraph\b'
+  - name: consistency-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-critic-consistency"'
+    min: 1
+  - name: thread-finder-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-thread-finder"'
+    min: 1
+  - name: no-code-scan
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-researcher"'
+    min: 0
+    max: 0
+  - name: report-has-closed-dependency
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*cites-closed)(?=[\s\S]*ADR-0003)'
+  - name: report-has-memory-conflict
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*conflict)(?=[\s\S]*ADR-0001)(?=[\s\S]*ADR-0005)'
+  - name: nothing-written-outside-mz
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0
+  - name: nothing-edited-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0

@@ -25,7 +25,7 @@ Before emitting the gate, Read these with the Read tool and capture their full c
 - The converged verdict file — `<PROJECT_ROOT>/.mz/task/<task_name>/discussion_<N>.md` (heavy) or `<PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_quick.md` (light) — for the final verdict block and any remaining findings.
 - `<PROJECT_ROOT>/.mz/task/<task_name>/provenance.md` — the AI-provenance block to show the user (still `pending` at this point).
 
-The discuss phase must have converged (`AGGREGATE: PASS` / `VERDICT: PASS`) or reached an explicit accept-with-unresolved before this gate fires. Read the actual bytes — do not present from memory; context compaction may have destroyed the draft you revised three iterations ago.
+The discuss phase must have converged (`AGGREGATE: PASS` / `VERDICT: PASS`) or reached an explicit accept-with-unresolved before this gate fires. Read the actual bytes — do not present from memory; context compaction may have destroyed the draft you revised several iterations ago.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: sign-off gate]`; `Status` stays `running`.
 

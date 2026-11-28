@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: gov-program-fire-architecture-adrs
+description: Designing a whole system as a design doc that its ADRs fully cover is gov-program.
+tags: [routing, fire]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+execution:
+  prompt: >-
+    We're starting the billing service from scratch. I want every architectural decision recorded as its own ADR, plus a design doc that those ADRs cover completely, so nothing in it is undecided.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: gov-program-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-program"'

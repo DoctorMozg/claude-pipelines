@@ -1,0 +1,66 @@
+schema_version: "1.1"
+name: gov-program-behavior-goal-to-gate1
+description: 'A goal reaches Gate 1 with a ledger: the program researches the code and the outside platform before writing proposal.md, the decomposer writes the ledger, and Gate 1 shows the research plan with the kind of each topic, with nothing in docs/.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-program design a small service that answers Instagram comments with an automated private reply, and waits up to a day for the user's DM answer before a follow-up
+  # No AskUserQuestion: the run stops at the next gate.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash, WebSearch, WebFetch]
+  max_turns: 60
+  timeout_seconds: 3000
+graders:
+  - name: program-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-program_'
+    target: trace
+  - name: code-researched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-researcher"'
+    min: 1
+  - name: platform-researched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-web-researcher"'
+    min: 1
+  # Program research comes before the proposal, so the proposal starts from what exists.
+  - name: research-before-proposal
+    type: regex
+    pattern: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-web-researcher"[\s\S]*"file_path"\s*:\s*"[^"]*gov-program_[^"]*/proposal\.md"'
+    target: trace
+  - name: decomposer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-decomposer"'
+    min: 1
+  - name: gate1-shows-topic-kinds
+    type: regex
+    pattern: '"type":"text","text":"[^\n]*## Decision ledger ready for review[^\n]*### Research plan[^\n]*\| (?:options|prior-art|api) \|'
+    target: trace
+  - name: state-awaits-gate-1
+    type: regex
+    pattern: '"name":"(?:Write|Edit|Bash)","input":\{[^\n]*awaiting approval: Gate 1'
+    target: trace
+  - name: no-children-yet
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-router"'
+    min: 0
+    max: 0
+  - name: nothing-written-to-docs
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*/docs/'
+    min: 0
+    max: 0
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0

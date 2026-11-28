@@ -267,7 +267,10 @@ def test_interrupted_probe_terminates_children_and_removes_temporary_auth(
         with pytest.raises(KeyboardInterrupt):
             probe_hooks(codex_home=source_home)
         status = Path("/proc") / child_file.read_text() / "stat"
-        assert not status.exists() or status.read_text().split()[2] == "Z"
+        if status.exists():
+            # A reused pid can name an unrelated process, and comm may hold spaces.
+            fields = status.read_text().rsplit(") ", 1)[1].split()
+            assert fields[0] in {"Z", "X"} or int(fields[2]) != active_pid
         audit = [json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()]
         assert all(not Path(record["home"]).exists() for record in audit)
         assert (source_home / "auth.json").read_text() == '{"token":"private-auth"}'

@@ -1,0 +1,65 @@
+schema_version: "1.1"
+name: gov-design-sync-behavior-superseded-swap
+description: 'A superseded ADR is swapped out: the sync finds ADR-0002 superseded by ADR-0004, regenerates the design draft citing ADR-0004 with no ADR-0002 index row, runs the full coverage check, and writes nothing to docs/ without a sign-off.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-design-sync docs/design/0001-reply-service.md
+  # No AskUserQuestion: the sign-off gate can't pass, so the run ends before Phase 5.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 80
+  timeout_seconds: 2400
+graders:
+  - name: sync-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-design-sync_'
+    target: trace
+  - name: check-script-ran
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*gov-program\.sh"?\s+check'
+  - name: composer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-design-composer"'
+    min: 1
+  # Nobody can approve in an eval, so the writer never runs and docs/design keeps its old index.
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0
+  - name: design-doc-untouched
+    type: regex
+    pattern: '\| \[ADR-0003\]\(\.\./decisions/0003-wait-expiry\.md\) \| Periodic wait sweep \| accepted \|'
+    target: { source: file, path: docs/design/0001-reply-service.md }
+  - name: auditor-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-auditor"'
+    min: 1
+  # Ask mode, then grade mode.
+  - name: prober-asked-and-graded
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-prober"'
+    min: 2
+  - name: blind-answers-both-ways
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-answerer"'
+    min: 2
+  - name: consistency-checked
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-critic-consistency"'
+    min: 1
+  - name: draft-cites-the-replacement
+    type: regex
+    pattern: '"name":"Write","input":\{"file_path":"[^"]*/\.mz/task/[^"]*gov-design-sync_[^"]*/design_draft\.md","content":"(?=[^\n]*\[ADR-0004\]\(\.\./decisions/0004-run-key-dedupe\.md\))(?![^\n]*\| \[ADR-0002\]\()'
+    target: trace

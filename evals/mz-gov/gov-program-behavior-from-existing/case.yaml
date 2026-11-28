@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: gov-program-behavior-from-existing
+description: 'The from entry reuses an existing record: the decomposer reads the design doc, counts ADR-0001 as covering its run-store decision, and Gate 1 lists that record as reused rather than drafting it again.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-program from:docs/design/0001-reply-service.md
+  # No AskUserQuestion: the run stops at the next gate.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 50
+  timeout_seconds: 3000
+graders:
+  - name: program-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-program_'
+    target: trace
+  - name: decomposer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-decomposer"'
+    min: 1
+  - name: gate1-reuses-adr-0001
+    type: regex
+    pattern: '"type":"text","text":"[^\n]*## Decision ledger ready for review[^\n]*(?:[1-9]\d*) existing records? reused[^\n]*0001-run-store'
+    target: trace
+  - name: state-awaits-gate-1
+    type: regex
+    pattern: '"name":"(?:Write|Edit|Bash)","input":\{[^\n]*awaiting approval: Gate 1'
+    target: trace
+  - name: nothing-written-to-docs
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*/docs/'
+    min: 0
+    max: 0
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0

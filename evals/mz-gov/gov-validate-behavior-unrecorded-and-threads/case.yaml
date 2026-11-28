@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: gov-validate-behavior-unrecorded-and-threads
+description: 'With the code scan on, gov-validate dispatches pipeline-researcher and gov-thread-finder, and reports that the code queues jobs on Redis with BullMQ while no record holds that choice, that ADR-0001 leaves job retries open, and that ADR-0002 has sat proposed since January.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-validate
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 40
+  timeout_seconds: 1200
+graders:
+  - name: code-researcher-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-researcher"'
+    min: 1
+  - name: thread-finder-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-thread-finder"'
+    min: 1
+  - name: report-has-unrecorded-queue
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*unrecorded)(?=[\s\S]*(?:BullMQ|bullmq|Redis))'
+  - name: report-has-open-retry-thread
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*open-thread)(?=[\s\S]*retr)'
+  - name: report-has-stale-proposed
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*(?:(?:ADR-0002|0002-api-framework|Fastify ADR)[^#]{0,400}?(?:proposed|stale|unsigned)|(?:proposed|stale|unsigned)[^#]{0,400}?(?:ADR-0002|0002-api-framework)))'
+  - name: nothing-written-outside-mz
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0
+  - name: nothing-edited-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0

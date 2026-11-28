@@ -33,7 +33,7 @@ These are reasons not to start govern on your own. Once the user has invoked it,
 
 - **PROJECT_ROOT**: resolved once in setup with `echo "${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"`; expand `<PROJECT_ROOT>` to it in every command and agent prompt.
 - **MAX_QUESTIONS**: 4 interview questions, one AskUserQuestion call | **MAX_WEB_RESEARCHERS**: 3, one per outside technology the decision depends on
-- **MAX_DISCUSS_ITERATIONS**: 3 | **MAX_PANEL_AGENTS**: 4 | **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/`
+- **MAX_DISCUSS_ITERATIONS**: 6 | **MAX_PANEL_AGENTS**: 4 | **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/`
 - **DECISIONS_DIR**: `docs/decisions/` | **RFCS_DIR**: `docs/rfcs/` | **DESIGN_DIR**: `docs/design/`
 - **Default statuses**: ADR `proposed` | RFD `prediscussion` | design `draft`
 - **SKILL_DIR**: `${CLAUDE_SKILL_DIR}`. Phase files write `<SKILL_DIR>/...` because files opened with Read get no variable substitution; expand it to this absolute path before reading a file, running a command, or passing a path to an agent.
@@ -42,15 +42,15 @@ These are reasons not to start govern on your own. Once the user has invoked it,
 
 ### Phase Overview
 
-| Phase | Goal                                   | Details               | Loop?              |
-| ----- | -------------------------------------- | --------------------- | ------------------ |
-| 0     | Setup                                  | inline below          | —                  |
-| 1     | Interview — screen, ask, research      | `phases/interview.md` | —                  |
-| 2     | Propose — route the artifact, draft it | `phases/propose.md`   | —                  |
-| 3     | Discuss — weight-scaled critic panel   | `phases/discuss.md`   | max 3 (heavy only) |
-| 4     | Decide — human sign-off gate           | `phases/decide.md`    | feedback loop      |
-| 5     | Record — write durable artifact        | `phases/record.md`    | —                  |
-| 6     | Enforce — link commit/PR, recommend    | `phases/enforce.md`   | —                  |
+| Phase | Goal                                   | Details               | Loop?         |
+| ----- | -------------------------------------- | --------------------- | ------------- |
+| 0     | Setup                                  | inline below          | —             |
+| 1     | Interview — screen, ask, research      | `phases/interview.md` | —             |
+| 2     | Propose — route the artifact, draft it | `phases/propose.md`   | —             |
+| 3     | Discuss — weight-scaled critic panel   | `phases/discuss.md`   | max 6         |
+| 4     | Decide — human sign-off gate           | `phases/decide.md`    | feedback loop |
+| 5     | Record — write durable artifact        | `phases/record.md`    | —             |
+| 6     | Enforce — link commit/PR, recommend    | `phases/enforce.md`   | —             |
 
 ### Phase 0: Setup (inline)
 

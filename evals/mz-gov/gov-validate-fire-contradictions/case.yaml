@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: gov-validate-fire-contradictions
+description: Checking a whole set of ADRs for contradictions, links to replaced records and choices nobody recorded is gov-validate, not gov-review's one-record audit.
+tags: [routing, fire]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+execution:
+  prompt: >-
+    Our docs/decisions folder has about thirty ADRs written over two years by different teams.
+    I suspect some of them contradict each other, a few still depend on ones we replaced, and the
+    code has made choices nobody ever wrote down. Check the whole set for that and give me a list,
+    don't change anything.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: gov-validate-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-validate"'
+  - name: gov-review-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-review"'
+    min: 0
+    max: 0

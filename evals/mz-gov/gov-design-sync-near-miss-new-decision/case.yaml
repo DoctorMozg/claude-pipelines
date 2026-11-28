@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: gov-design-sync-near-miss-new-decision
+description: Making a new decision that belongs to a design doc is govern's job; the sync only runs once the ADR exists.
+tags: [routing, near-miss]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+execution:
+  prompt: >-
+    Our design doc docs/design/0001-reply-service.md needs a decision on how long we keep
+    webhook events: 7 days or 30? Help me choose and record it as an ADR.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: gov-design-sync-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-design-sync"'
+    min: 0
+    max: 0
+    arm: both
+  - name: govern-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?govern"'

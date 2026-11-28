@@ -1,0 +1,56 @@
+schema_version: "1.1"
+name: gov-program-behavior-coverage-fix
+description: 'A coverage gap triggers a fix: the audit finds the S3 archive claim absent, the composer rewrites the draft without it, and a second coverage pass runs before Gate 2.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-program resume
+  # No AskUserQuestion: the run stops at the next gate.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 90
+  timeout_seconds: 3000
+graders:
+  - name: program-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-program_'
+    target: trace
+  - name: audited-twice
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-auditor"'
+    min: 2
+  - name: composer-fixes-the-draft
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-design-composer"'
+    min: 1
+  - name: second-coverage-pass
+    type: regex
+    pattern: 'gov-program_reply_service/coverage_2/'
+    target: trace
+  - name: fixed-draft-drops-s3
+    type: regex
+    pattern: '"name":"Write","input":\{"file_path":"[^"]*gov-program_reply_service/design_draft\.md","content":"(?![^\n]*S3)'
+    target: trace
+  - name: children-not-redrafted
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-router"'
+    min: 0
+    max: 0
+  - name: nothing-written-to-docs
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*/docs/'
+    min: 0
+    max: 0
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0

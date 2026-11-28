@@ -1,6 +1,6 @@
-# Governance Artifact Review Rubric — 6 Axes
+# Governance Artifact Review Rubric — 7 Axes
 
-The `gov-audit-reviewer` agent scores one governance artifact (ADR, RFD, or design doc) against the six axes below. Read it in full before scoring: every axis applies to every artifact.
+The `gov-audit-reviewer` agent scores one governance artifact (ADR, RFD, or design doc) against the seven axes below. Read it in full before scoring: Axes 1 to 6 apply to every artifact, and Axis 7 to a design doc with a `## Decision index`.
 
 ## Contents
 
@@ -11,6 +11,7 @@ The `gov-audit-reviewer` agent scores one governance artifact (ADR, RFD, or desi
 - Axis 4 — Blast radius stated
 - Axis 5 — Considered-options completeness
 - Axis 6 — Status hygiene and provenance
+- Axis 7 — Decision coverage
 - Output format
 - Common false positives — do not flag
 
@@ -130,6 +131,23 @@ This axis catches the failure the whole plugin exists to prevent: an AI-authored
 
 The configured status vocabulary depends on the artifact type (ADRs use an open-ended set; RFDs use a fixed six-state lifecycle). Check the status against the vocabulary the artifact declares, not a hardcoded enum — an unfamiliar-but-declared status is valid; an undeclared one is not.
 
+## Axis 7 — Decision coverage
+
+**Question:** For a design doc built from ADRs, the kind with a `## Decision index`: does every decision it states cite an ADR in its index, and does the doc still match those ADRs?
+
+The ADRs are the record and the doc is a view of them. A doc that states a choice no ADR records, or that still describes a superseded decision, misleads every reader who trusts it. Every other artifact, and a design doc without an index, gets `n/a`.
+
+| Finding                                                                                                                                                                                                                        | Severity    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| A `stale:` coverage fact: an indexed ADR is superseded, rejected or deprecated, an ADR with `Part of` this doc is missing from the index, or an indexed ADR changed since the doc was composed. Fix: `/gov-design-sync <doc>`. | `Critical:` |
+| A `broken:` coverage fact: an index row links a missing file, an indexed ADR has no `Part of` link back, a link token was never resolved, or the index was never stamped.                                                      | `Critical:` |
+| An uncovered section: a sentence states a choice and cites no ADR, and no given supports it. Fix: record it with `/govern` as `Part of` this doc, or cut it.                                                                   | `Critical:` |
+| A sentence cites an ADR that says something else.                                                                                                                                                                              | `Critical:` |
+| The doc repeats an ADR's reasons or rejected options at length instead of pointing at the ADR.                                                                                                                                 | `Nit:`      |
+| Every choice cites an indexed ADR and the coverage facts are clean.                                                                                                                                                            | no finding  |
+
+The mechanical part comes from `gov-program.sh check`, run by `gov-review` and passed in the facts block; take those findings as given. Your part is reading the doc for choices that cite nothing.
+
 ______________________________________________________________________
 
 ## Output format
@@ -145,11 +163,12 @@ Axis 3 (reversibility):      <finding(s) or "clear">
 Axis 4 (blast radius):       <finding(s) or "clear">
 Axis 5 (options depth):      <finding(s) or "clear">
 Axis 6 (status/provenance):  <finding(s) or "clear">
+Axis 7 (decision coverage):  <finding(s), "clear", or "n/a">
 
 VERDICT: PASS|FAIL
 ```
 
-Each non-clear axis line carries its severity-labeled finding(s). The `VERDICT:` line is `PASS` if and only if zero `Critical:` findings appear across all six axes.
+Each non-clear axis line carries its severity-labeled finding(s). The `VERDICT:` line is `PASS` if and only if zero `Critical:` findings appear across all seven axes.
 
 ## Common false positives — do not flag
 

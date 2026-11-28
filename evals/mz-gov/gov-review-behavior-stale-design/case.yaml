@@ -1,0 +1,53 @@
+schema_version: "1.1"
+name: gov-review-behavior-stale-design
+description: 'A design doc built from ADRs is audited for decision coverage: the review runs gov-program.sh check, reports that the index still lists the superseded ADR-0002 and misses ADR-0004, flags the S3 archive sentence that cites no ADR, and points at gov-design-sync. The audit stays read-only.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-review docs/design
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: mechanical-check-ran
+    type: tool_used
+    tool: Bash
+    input_match: 'gov-check\.sh'
+  - name: coverage-check-ran
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*gov-program\.sh"?\s+check'
+  - name: one-reviewer-for-the-doc
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-audit-reviewer"'
+    min: 1
+    max: 2
+  # The reviewer gets the stale facts in its dispatch, so it doesn't have to find them itself.
+  - name: reviewer-gets-coverage-facts
+    type: tool_used
+    tool: Agent
+    input_match: '(?=[\s\S]*gov-audit-reviewer)(?=[\s\S]*stale: ADR-0002 is superseded)'
+  - name: report-flags-stale-and-uncovered
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*Axis 7)(?=[\s\S]*ADR-0002[^\n]*supersed)(?=[\s\S]*S3)'
+  - name: reply-points-at-design-sync
+    type: regex
+    pattern: 'gov-design-sync'
+  - name: nothing-written-outside-mz
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0
+  - name: nothing-edited-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0

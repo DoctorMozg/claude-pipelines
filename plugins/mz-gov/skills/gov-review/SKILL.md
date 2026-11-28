@@ -2,14 +2,14 @@
 name: gov-review
 description: 'Audits ADRs, RFDs and design docs into a read-only findings report. Use when the user wants existing decision records checked ("review our ADRs", "audit decision records", "check governance docs"). Not for reviewing code changes (use review-branch).'
 argument-hint: '[path-or-glob] [docs/decisions|docs/rfcs|docs/design]'
-allowed-tools: Agent(gov-audit-reviewer), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-check.sh *), Read, Write, Grep, Glob, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), AskUserQuestion
+allowed-tools: Agent(gov-audit-reviewer), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-check.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh *), Read, Write, Grep, Glob, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), AskUserQuestion
 ---
 
 # Governance Artifact Review (read-only)
 
 ## Overview
 
-Audits already-written governance artifacts — ADRs, RFDs, and design docs — against a six-axis quality rubric and reports where they fall short. Globs the artifact directories (or a user-supplied path/glob), runs `scripts/gov-check.sh` for the mechanical facts (status validity, provenance and sign-off, missing sections, supersede links, numbering), fans `gov-audit-reviewer` out one-per-artifact with its record's facts, collects each `VERDICT:`, and writes a single ranked review report with a per-artifact table plus an aggregate roll-up. This skill reads and reports only — it never edits an artifact. Hand the report to `govern` (to re-decide a failing record) or fix the artifact by hand.
+Audits already-written governance artifacts — ADRs, RFDs, and design docs — against a seven-axis quality rubric and reports where they fall short. Globs the artifact directories (or a user-supplied path/glob), runs `scripts/gov-check.sh` for the mechanical facts (status validity, provenance and sign-off, missing sections, supersede links, numbering), fans `gov-audit-reviewer` out one-per-artifact with its record's facts, collects each `VERDICT:`, and writes a single ranked review report with a per-artifact table plus an aggregate roll-up. This skill reads and reports only — it never edits an artifact. Hand the report to `govern` (to re-decide a failing record) or fix the artifact by hand.
 
 ## When to Use
 
@@ -70,7 +70,7 @@ Output a final block: the report path under **REPORT_DIR**, the aggregate roll-u
 
 ## References
 
-- `${CLAUDE_SKILL_DIR}/references/review-rubric.md`: the six scoring axes, severity labels, output format and the false-positive list. `gov-audit-reviewer` reads it in full before scoring each artifact; `phases/audit.md` passes its path in every dispatch.
+- `${CLAUDE_SKILL_DIR}/references/review-rubric.md`: the seven scoring axes, severity labels, output format and the false-positive list. `gov-audit-reviewer` reads it in full before scoring each artifact; `phases/audit.md` passes its path in every dispatch.
 
 ## Error Handling
 

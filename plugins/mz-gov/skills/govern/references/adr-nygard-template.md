@@ -4,6 +4,11 @@ The minimal four-section ADR. Use this when a decision is **already made** and y
 
 Each section is framed as the question it answers. Keep it short — an ADR is a record, not an essay. The AI-provenance fence goes **above** the Status section so a reader sees who proposed it and whether a human signed off before reading the decision itself.
 
+## Contents
+
+- Template (the copy block): Status, Context, Decision, Consequences, Links (optional)
+- Filled example
+
 Copy everything in the block below and fill the placeholders.
 
 ______________________________________________________________________
@@ -44,7 +49,15 @@ One clear decision. This is the answer to the context above.>
 bad and the neutral — the new context this creates, the trade-offs we
 accepted, the follow-on work it implies. Future readers come here to
 understand what they're now living with.>
+
+## Links <!-- optional -->
+
+- Part of: <the design doc this decision belongs to, as a relative link>
+- Depends on: <ADR-NNNN this decision builds on, as a relative link>
+- Supersedes: <ADR-NNNN, when this replaces an earlier decision>
 ```
+
+`## Links` is optional and only holds the lines that apply. `Part of:` ties the ADR to a design doc whose decision index lists it, and `gov-program.sh check` verifies that the link and the index agree. The ADR must still stand alone: its context, decision and consequences make sense without the design doc.
 
 ______________________________________________________________________
 

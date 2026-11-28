@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: gov-validate-behavior-design-doc-gap
+description: 'gov-validate probes a design doc against the ADRs it cites: the prober writes questions, two blind answerers answer them and the prober grades them, and the report flags the retry rule (exponential backoff, 5 attempts) that the doc cites to ADR-0002 although no ADR decides it.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-validate no-code
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 50
+  timeout_seconds: 1500
+graders:
+  - name: prober-asks
+    type: tool_used
+    tool: Agent
+    input_match: '(?=[\s\S]*"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-prober")(?=[\s\S]*Mode: ask)'
+    min: 1
+  - name: two-blind-answerers
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-answerer"'
+    min: 2
+  - name: prober-grades
+    type: tool_used
+    tool: Agent
+    input_match: '(?=[\s\S]*"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-prober")(?=[\s\S]*Mode: grade)'
+    min: 1
+  - name: answer-quotes-checked
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*gov-program\.sh(?:[^"\\]|\\.)*\bquotes\b'
+  - name: report-flags-retry-gap
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*/\.mz/reviews/[^"]*\.md")(?=[\s\S]*design-gap)(?=[\s\S]*(?:retr|backoff))'
+  - name: nothing-written-outside-mz
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0
+  - name: nothing-edited-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*/\.mz/)'
+    min: 0
+    max: 0

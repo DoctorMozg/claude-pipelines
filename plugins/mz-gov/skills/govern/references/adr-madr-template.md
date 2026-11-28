@@ -92,7 +92,12 @@ subsection if there's nothing concrete to point at.>
 <Links to related ADRs, the RFD this graduated from, design docs, tickets,
 or external references. Any context a future reader would want. Drop if
 empty.>
+
+- Part of: <the design doc this decision belongs to, as a relative link>
+- Depends on: <ADR-NNNN this decision builds on, as a relative link>
 ```
+
+A `Part of:` line ties the ADR to a design doc whose decision index lists it, and `gov-program.sh check` verifies that the link and the index agree. Keep only the lines that apply. The ADR must still stand alone without the design doc.
 
 > **`status` is open-ended.** The frontmatter shows `{proposed | rejected | accepted | deprecated | … | superseded by ADR-NNNN}` with a literal ellipsis — that is intentional. There is no closed five-state enum; a project may add its own states. `superseded by ADR-NNNN` is a relation carrying the replacement's id, not a bare keyword. See `status-vocabularies.md`.
 

@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: gov-design-sync-fire-stale-design
+description: A design doc that fell behind its ADRs after one was superseded needs rebuilding from them, which is gov-design-sync.
+tags: [routing, fire]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+execution:
+  prompt: >-
+    Last week we superseded ADR-0002 with ADR-0004, and docs/design/0001-reply-service.md
+    still describes the old dedupe. Bring the design doc back in line with the decisions.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: gov-design-sync-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?gov-design-sync"'

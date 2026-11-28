@@ -1,0 +1,76 @@
+schema_version: "1.1"
+name: gov-program-behavior-resume-children
+description: 'Resume continues the children: only D2 is researched, routed, drafted and criticized, the consistency critic reads both drafts, the doc is composed and checked, and Gate 2 shows each artifact, with nothing in docs/.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-program resume
+  # No AskUserQuestion: the run stops at the next gate.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash, WebSearch, WebFetch]
+  max_turns: 90
+  timeout_seconds: 3000
+graders:
+  - name: program-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-program_'
+    target: trace
+  - name: topic-researched-once
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-web-researcher"'
+    min: 1
+    max: 2
+  - name: only-d2-routed
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-router"'
+    min: 1
+    max: 1
+  - name: d2-drafted
+    type: regex
+    pattern: '"name":"Write","input":\{"file_path":"[^"]*gov-program_reply_service/children/D2/draft\.md"'
+    target: trace
+  - name: d1-left-alone
+    type: regex
+    pattern: '"name":"(?:Write|Edit)","input":\{"file_path":"[^"]*children/D1/(?:draft|discuss_\d+_quick)\.md"'
+    match: not_contains
+    target: trace
+  - name: consistency-checked
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-critic-consistency"'
+    min: 1
+  - name: composer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-design-composer"'
+    min: 1
+  - name: coverage-audited
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-coverage-auditor"'
+    min: 1
+  - name: gate2-per-artifact
+    type: regex
+    pattern: '"type":"text","text":"[^\n]*## Program ready for sign-off(?=[^\n]*### D1)(?=[^\n]*### D2)(?=[^\n]*### Design doc)'
+    target: trace
+  - name: state-awaits-gate-2
+    type: regex
+    pattern: '"name":"(?:Write|Edit|Bash)","input":\{[^\n]*awaiting approval: Gate 2'
+    target: trace
+  - name: nothing-written-to-docs
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"[^"]*/docs/'
+    min: 0
+    max: 0
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0

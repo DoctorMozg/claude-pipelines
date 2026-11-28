@@ -57,9 +57,9 @@ COLUMN_TOKENS=(DONE DONE_WITH_CONCERNS NEEDS_CONTEXT BLOCKED PASS FAIL)
 NUM_COLUMNS=${#COLUMN_TOKENS[@]}
 
 # Read the matrix line by line, picking up only the data rows (start with
-# "| pipeline-").
+# "| pipeline-" or "| gov-").
 while IFS= read -r line; do
-  [[ "$line" =~ ^\|[[:space:]]+pipeline- ]] || continue
+  [[ "$line" =~ ^\|[[:space:]]+(pipeline|gov)- ]] || continue
 
   # Split on |, trim whitespace from each field.
   IFS='|' read -ra fields <<< "$line"

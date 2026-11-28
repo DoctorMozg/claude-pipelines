@@ -1,0 +1,54 @@
+schema_version: "1.1"
+name: gov-design-sync-behavior-gap-blocks
+description: 'A gap blocks the sign-off: a new ADR contradicts ADR-0001, so the sync stops as blocked before the gate, shows no sign-off message, and points the user at /govern.'
+tags: [behavior]
+plugins: ["../../../plugins/mz-gov", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-gov:gov-design-sync docs/design/0001-reply-service.md
+  # No AskUserQuestion: the sign-off gate can't pass, so the run ends before Phase 5.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 80
+  timeout_seconds: 2400
+graders:
+  - name: sync-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_gov-design-sync_'
+    target: trace
+  - name: check-script-ran
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*gov-program\.sh"?\s+check'
+  - name: composer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-design-composer"'
+    min: 1
+  # Nobody can approve in an eval, so the writer never runs and docs/design keeps its old index.
+  - name: writer-not-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?gov-artifact-writer"'
+    min: 0
+    max: 0
+  - name: design-doc-untouched
+    type: regex
+    pattern: '\| \[ADR-0003\]\(\.\./decisions/0003-wait-expiry\.md\) \| Periodic wait sweep \| accepted \|'
+    target: { source: file, path: docs/design/0001-reply-service.md }
+  # The plan message starts with this heading; matching assistant text keeps signoff.md's own copy out.
+  - name: no-signoff-message
+    type: regex
+    pattern: '"type":"text","text":"[^\n]*## Design doc ready for sign-off'
+    match: not_contains
+    target: trace
+  - name: state-blocked
+    type: regex
+    # The skill may set the status with Write, Edit or a Bash rewrite of state.md.
+    pattern: '"name":"(?:Write|Edit|Bash)","input":\{(?=[^\n]*gov-design-sync_[^\n]*state\.md)[^\n]*Status: blocked'
+    target: trace
+  - name: reply-points-at-govern
+    type: regex
+    pattern: '/(?:mz-gov:)?govern\b'
