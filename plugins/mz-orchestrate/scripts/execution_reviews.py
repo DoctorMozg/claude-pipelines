@@ -230,7 +230,7 @@ def group_valid(store: Store, state: Object, group: Object) -> None:
 
 
 def group_review_isolation() -> str:
-    if os.environ.get("MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION") == "optional":
+    if os.environ.get("MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION", "optional") == "optional":
         return "optional"
     return "required"
 

@@ -54,7 +54,7 @@ Planning costs a few researchers, one opus planner and up to 3 sonnet reviews, r
 
 DAG reviewers start as new instances with the plan, DAG, schema, compiler notes and skill catalog explicitly supplied under the [review isolation contract](shared/review-isolation.md). They do not inherit the planning conversation. Startup instruction omission still needs runtime qualification for later rules and hook context. Independent reviews finish before isolation failures are reported. An unavailable mandatory DAG or final review cannot count as a passing gate.
 
-If the runtime cannot qualify isolation for the grouped reviews after merges, start the updated Claude Code session with `MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION=optional claude` and run `/orchestrate resume <task_name>`. Fresh code and design reviewers still have to complete the checks for every group. The run records their isolation as unqualified. Keep the setting on subsequent resumes that use those results. DAG, worker and final review policies are separate.
+Grouped reviews after merges run with optional isolation by default. Fresh code and design reviewers still have to pass every group, and the run records their isolation as unqualified. Start Claude Code normally and run `/orchestrate resume <task_name>` to retry unavailable groups. To require qualification for these reviews, launch with `MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION=required claude`. DAG, worker and final review policies are separate.
 
 ## Flow
 

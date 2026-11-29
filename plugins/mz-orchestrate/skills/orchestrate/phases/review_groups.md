@@ -26,7 +26,7 @@ Group only consecutive integration merges from one repository and dependency fro
 
 ## Review dispatch
 
-Isolation is required by default. To make qualification optional for grouped reviews, start or resume the controller with `MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION=optional` in its environment. Read `group_review_isolation` from `EXEC init` on entry or resume. Keep the setting for the whole run if using unqualified evidence. This setting applies only to these cohorts.
+Isolation qualification is optional by default for grouped reviews. To require qualification, start or resume the controller with `MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION=required` in its environment. Read `group_review_isolation` from `EXEC init` on entry or resume. This setting applies only to these cohorts.
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md`. In required mode, qualify each execution path and exact allowed inputs. In optional mode, use fresh typed reviewers with their normal tools and include `Grouped review isolation: optional` in the controller's instructions outside reviewed evidence (after `Mode:` for the questioner). Those attempts report `isolation: unqualified` and can complete with ambient runtime instructions. Keep the same explicit inputs and model/effort pins. When using `question_review.md` for an optional cohort, the qualification prerequisite is waived for its three steps. Keep its input boundaries, completion statuses, outputs and grading requirements.
 

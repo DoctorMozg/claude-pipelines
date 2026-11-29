@@ -229,6 +229,7 @@ def test_ready_preserves_context_and_exclusive_rules(execution: Execution) -> No
 
 
 def test_merged_dependency_waits_for_qualified_review(execution: Execution) -> None:
+    execution.env["MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION"] = "required"
     execution.merge("A_Unit")
     execution.unit("B_Unit", "A_Unit")
     assert ready_ids(execution) == []
@@ -237,14 +238,22 @@ def test_merged_dependency_waits_for_qualified_review(execution: Execution) -> N
     assert ready_ids(execution) == ["B_Unit"]
 
 
-def test_optional_isolation_releases_only_reviewed_dependencies(execution: Execution) -> None:
+@pytest.mark.parametrize("configured_policy", [None, "optional"])
+def test_optional_isolation_releases_only_reviewed_dependencies(
+    execution: Execution, configured_policy: str | None
+) -> None:
     execution.merge("A_Unit")
     execution.unit("B_Unit", "A_Unit")
     group = execution.group()
-    execution.review(group, code=4, isolation="unqualified")
 
     policy = "MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION"
-    execution.env[policy] = "optional"
+    execution.env[policy] = "required"
+    execution.review(group, code=4, isolation="unqualified")
+
+    if configured_policy is None:
+        execution.env.pop(policy)
+    else:
+        execution.env[policy] = configured_policy
     init = cast(Object, execution.run("init"))
     assert init["group_review_isolation"] == "optional"
     assert ready_ids(execution) == []
@@ -252,7 +261,7 @@ def test_optional_isolation_releases_only_reviewed_dependencies(execution: Execu
     assert cast(Object, receipt["evidence"])["isolation"] == "unqualified"
     assert ready_ids(execution) == ["B_Unit"]
 
-    execution.env.pop(policy)
+    execution.env[policy] = "required"
     assert ready_ids(execution) == []
     execution.env[policy] = "optional"
     (execution.root / f"{group['id']}-review.md").write_text("changed")
@@ -273,7 +282,6 @@ def test_optional_isolation_releases_only_reviewed_dependencies(execution: Execu
 def test_optional_isolation_still_requires_valid_review(
     execution: Execution, overrides: Object, code: int
 ) -> None:
-    execution.env["MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION"] = "optional"
     execution.merge("A_Unit")
     execution.unit("B_Unit", "A_Unit")
     execution.review(execution.group(), code=code, **({"isolation": "unqualified"} | overrides))
