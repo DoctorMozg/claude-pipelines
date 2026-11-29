@@ -32,27 +32,21 @@ Memory is stored at `.mz/memory/MEMORY.md` in the project root:
 
 ```
 ## Pinned
-<!-- mz-pinned-start -->
 - [2026-05-05] always run migrations forward-compatible
-<!-- mz-pinned-end -->
 
 ## Digest
-<!-- mz-digest-start -->
 - [D-0003] n=2 last=2026-10-30 trig=log src=2026_10_12_build_auth tags=auth :: Sessions expire after 30 min; refresh tokens rotate on use
-<!-- mz-digest-end -->
 
 ## Activity Log
-<!-- mz-log-start -->
 - [2026-05-05] task_name (phase=done) [branch@sha]
   Decision lines pulled from state.md
-<!-- mz-log-end -->
 ```
 
 - **Pinned**: persistent invariants and decisions. Never auto-pruned. Edit by hand or use `/memory-note`.
 - **Digest**: what background compression distilled from old Activity Log entries, at most 40 items. It appears once the log first passes 300 lines.
 - **Activity Log**: most recent first, capped at 400 lines and filled by SessionEnd. SessionStart injects only the newest 200 lines.
 
-The file is human-readable and resilient to header corruption: the marker comments anchor every insert, so the structure repairs itself if a heading is hand-edited. `.mz/` stays out of git only if something excludes it. init-rules adds it to `.git/info/exclude`, or the project's `.gitignore` may list it. A team that wants the memory tracked runs `git add -f .mz/memory/MEMORY.md`.
+In the real file each section's body also sits between a pair of HTML comment markers named `mz-<section>-start` and `mz-<section>-end` (for example `mz-pinned-start`). The file is human-readable and resilient to header corruption: those markers anchor every insert, so the structure repairs itself if a heading is hand-edited. `.mz/` stays out of git only if something excludes it. init-rules adds it to `.git/info/exclude`, or the project's `.gitignore` may list it. A team that wants the memory tracked runs `git add -f .mz/memory/MEMORY.md`.
 
 ### Project Root Detection
 
@@ -86,17 +80,13 @@ A lesson is one line saying what to do differently next time: `WHEN <situation> 
 
 ```
 ## Lessons
-<!-- mz-lessons-start -->
 - [L-0042] n=3 last=2026-10-30 trig=review src=2026_10_28_build_retry@abc1234 tags=hooks,jq :: WHEN a hook emits JSON → build it with jq -n — WHY printf broke on quotes
-<!-- mz-lessons-end -->
 
 ## Inbox
-<!-- mz-inbox-start -->
 - [I-0107] 2026-11-02 trig=failure src=2026_11_02_debug_capture@9f01c2e status=failed :: WHEN … → … — WHY …
-<!-- mz-inbox-end -->
 ```
 
-New lessons wait in the **Inbox**. The **Lessons** section holds the curated ones, each with a count `n` of how often it was seen. The file stays under 500 lines. Past that, lessons seen fewer than 3 times move to `lessons.archive.md`, lowest count and oldest first, then the oldest Inbox items, until it is back at 480. Nothing is ever deleted: merged, superseded, dropped, evicted and promoted lessons all go to the archive verbatim.
+As in `MEMORY.md`, each section body sits between `mz-lessons-*` and `mz-inbox-*` start and end comment markers, left out above. New lessons wait in the **Inbox**. The **Lessons** section holds the curated ones, each with a count `n` of how often it was seen. The file stays under 500 lines. Past that, lessons seen fewer than 3 times move to `lessons.archive.md`, lowest count and oldest first, then the oldest Inbox items, until it is back at 480. Nothing is ever deleted: merged, superseded, dropped, evicted and promoted lessons all go to the archive verbatim.
 
 ### Curation
 

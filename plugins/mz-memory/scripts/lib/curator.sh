@@ -137,7 +137,12 @@ curator_codex_call() {
       fi
     done
     workdir=$(mktemp -d) || return 1
-    trap '[[ -z "$child" ]] || kill -KILL -- "-$child" 2>/dev/null || true; rm -rf -- "$workdir"' EXIT
+    # shellcheck disable=SC2317  # invoked by the EXIT trap below
+    cleanup_codex_call() {
+      [[ -z "$child" ]] || kill -KILL -- "-$child" 2>/dev/null || true
+      rm -rf -- "$workdir"
+    }
+    trap cleanup_codex_call EXIT
     trap 'exit 1' HUP INT TERM
     mkdir -p "$workdir/home/.codex" "$workdir/workspace" || return 1
     auth="${CODEX_HOME:-${HOME}/.codex}/auth.json"

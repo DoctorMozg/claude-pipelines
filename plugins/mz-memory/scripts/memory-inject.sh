@@ -28,7 +28,7 @@ section() {
   if [[ -n "$2" ]]; then printf '## %s\n%s\n\n' "$1" "$2"; fi
 }
 
-# Lessons seen MZ_LESSON_KEEP_N times or more are worth making permanent rules.
+# Lessons seen MZ_LESSON_KEEP_N times or more are candidates for /lessons-promote.
 promotion_hint() {
   local ids shown
   ids=$(promotion_candidates "$LESSONS_FILE")
