@@ -182,6 +182,7 @@ def execution(tmp_path: Path) -> Execution:
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
         "GIT_CONFIG_GLOBAL": os.devnull,
     }
+    env.pop("MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION", None)
     harness = Execution(tmp_path, repo, tmp_path / "dag.json", tmp_path / "execution.json", env, [])
     harness.git("init", "-q", "-b", "main")
     (repo / "base.txt").write_text("base\n")
@@ -234,6 +235,49 @@ def test_merged_dependency_waits_for_qualified_review(execution: Execution) -> N
     group = execution.group()
     execution.review(group)
     assert ready_ids(execution) == ["B_Unit"]
+
+
+def test_optional_isolation_releases_only_reviewed_dependencies(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    group = execution.group()
+    execution.review(group, code=4, isolation="unqualified")
+
+    policy = "MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION"
+    execution.env[policy] = "optional"
+    init = cast(Object, execution.run("init"))
+    assert init["group_review_isolation"] == "optional"
+    assert ready_ids(execution) == []
+    receipt = cast(Object, execution.review(group, isolation="unqualified"))
+    assert cast(Object, receipt["evidence"])["isolation"] == "unqualified"
+    assert ready_ids(execution) == ["B_Unit"]
+
+    execution.env.pop(policy)
+    assert ready_ids(execution) == []
+    execution.env[policy] = "optional"
+    (execution.root / f"{group['id']}-review.md").write_text("changed")
+    assert ready_ids(execution) == []
+
+
+@pytest.mark.parametrize(
+    ("overrides", "code"),
+    [
+        ({"isolation": "unavailable"}, 4),
+        ({"verdict": "FAIL"}, 1),
+        ({"coverage": []}, 4),
+        ({"roles": ["code"]}, 4),
+        ({"artifacts": []}, 4),
+        ({"head": "0" * 40}, 3),
+    ],
+)
+def test_optional_isolation_still_requires_valid_review(
+    execution: Execution, overrides: Object, code: int
+) -> None:
+    execution.env["MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION"] = "optional"
+    execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    execution.review(execution.group(), code=code, **({"isolation": "unqualified"} | overrides))
+    assert ready_ids(execution) == []
 
 
 @pytest.mark.parametrize("field", ["spec", "verify", "owns"])

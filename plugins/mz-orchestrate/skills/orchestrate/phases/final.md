@@ -36,7 +36,7 @@ Report command IDs, actual exit status and log paths as checks finish. Commands 
 
 ## Step 3: Review each integration branch
 
-First ensure every merged change has current qualified cohort evidence; pending, failed or unavailable groups remain open items. Final integration review covers the actual post-sync tree, original plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts as explicitly named evidence only to roles whose inputs permit it; do not inject findings or author notes into blind reviewers. Reuse neither old reviewer sessions nor pre-sync verification as final proof. Keep the full final review below once per repository; it is separate from bounded per-cohort production review.
+First ensure every merged change has current passing cohort evidence under the policy reported by `EXEC init`. Pending, failed or unavailable groups remain open items. Final integration review covers the actual post-sync tree, original plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts as explicitly named evidence only to roles whose inputs permit it; do not inject findings or author notes into blind reviewers. Reuse neither old reviewer sessions nor pre-sync verification as final proof. Keep the full final review below once per repository; it is separate from bounded per-cohort production review.
 
 First run `git -C <worktree> diff --quiet <start_branch>...HEAD` for each repository. Exit 0 means the run changed nothing there (a sync merge alone doesn't count, since the three-dot diff starts at the merge base): record `review: no changes`, which Step 4 treats as a review with no findings, and add no unit for it. A review of an empty diff checks nothing, and a report of one reads like a pass.
 
@@ -129,6 +129,7 @@ Write `<PROJECT_ROOT>/.mz/reports/<task_name>.md`:
 - **Outcome**: one line per repository: `landed <sha> on <start_branch>`, `land it yourself: <command>`, or `not landed: <reason>`, plus the integration branch and worktree that remain.
 - **Units**: the output of `dag.sh DAG render`.
 - **Final checks**: per repository and round, the suite, lint and type results, the re-measured benchmarks and the review's finding counts by severity, plus each checkpoint with the merge it blamed, if any.
+- **Grouped reviews**: list each passing group whose receipt records `isolation: unqualified` and its member units.
 - **Open items**: what is left, with `file:line`, and the minor findings.
 - **Concerns**: what workers raised in `DONE_WITH_CONCERNS` results.
 - **Kept branches**: failed attempts whose branches and worktrees stay for inspection.

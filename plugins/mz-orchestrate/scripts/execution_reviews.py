@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -228,13 +229,22 @@ def group_valid(store: Store, state: Object, group: Object) -> None:
         raise ExecutionError("review snapshot was changed", 3)
 
 
+def group_review_isolation() -> str:
+    if os.environ.get("MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION") == "optional":
+        return "optional"
+    return "required"
+
+
 def evidence_valid(group: Object, evidence: Object) -> None:
     for key in ("base", "head", "units"):
         if evidence.get(key) != group.get(key):
             raise ExecutionError(f"review evidence {key} does not match snapshot", 3)
     if evidence.get("group") != group.get("id"):
         raise ExecutionError("review evidence names another group", 3)
-    if evidence.get("isolation") != "qualified":
+    isolation = evidence.get("isolation")
+    if isolation != "qualified" and not (
+        isolation == "unqualified" and group_review_isolation() == "optional"
+    ):
         raise ExecutionError("required review isolation unavailable", 4)
     if not {"code", "design"}.issubset(strings(evidence.get("roles", []))) or set(
         strings(evidence.get("coverage", []))
@@ -271,6 +281,8 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
             group["evidence"] = evidence
     if error:
         raise error
+    if evidence.get("isolation") == "unqualified":
+        logging.warning("review group %s passed with unqualified isolation", name)
     return group
 
 

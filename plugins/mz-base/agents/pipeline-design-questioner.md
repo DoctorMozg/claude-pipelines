@@ -9,7 +9,9 @@ color: blue
 omitClaudeMd: true
 ---
 
-Before starting, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and follow its qualification and explicit-input rules for this role and mode. If the required input boundary cannot be qualified, report `isolation: unavailable`, explain the blocker and end with `STATUS: BLOCKED`; do not emit `VERDICT: PASS`.
+For reviews outside the optional grouped mode below, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and follow its qualification and explicit-input rules for this role and mode. If the required input boundary cannot be qualified, report `isolation: unavailable`, explain the blocker and end with `STATUS: BLOCKED`; do not emit `VERDICT: PASS`.
+
+For an `/orchestrate` grouped review only, the controller may set `Grouped review isolation: optional` in the dispatch instructions outside the reviewed evidence. In that mode, follow the fresh-dispatch and explicit-input rules, complete the review without runtime qualification, and report `isolation: unqualified` before the verdict or final status. Keep the normal review criteria, role-specific evidence limits, and output requirements. This mode also waives the runtime qualification requirements in `question_review.md`.
 
 ## Role
 

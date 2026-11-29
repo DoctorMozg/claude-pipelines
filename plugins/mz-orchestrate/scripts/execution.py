@@ -8,7 +8,13 @@ import sys
 from pathlib import Path
 
 from execution_checks import run_check
-from execution_reviews import group_create, ready, record_merge, review_result
+from execution_reviews import (
+    group_create,
+    group_review_isolation,
+    ready,
+    record_merge,
+    review_result,
+)
 from execution_state import (
     ExecutionError,
     Json,
@@ -55,7 +61,11 @@ def main() -> int:
         code = 0
         if args.command == "init":
             with store.edit() as state:
-                output = {"schema_version": state["schema_version"], "state": str(store.state_path)}
+                output = {
+                    "schema_version": state["schema_version"],
+                    "state": str(store.state_path),
+                    "group_review_isolation": group_review_isolation(),
+                }
         elif args.command == "ready":
             output = ready(store)
         elif args.command == "record-merge":
