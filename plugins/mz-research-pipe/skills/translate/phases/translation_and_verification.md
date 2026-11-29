@@ -45,7 +45,6 @@ Each dispatch description contains only:
 - `task_dir` (absolute path), unit spec (source path + optional `chunk_range` + `chunk_id`), `source_lang` / `target_lang` (ISO 639-1), `output_path`, `output_mode`.
 - `glossary_path` pointer (read-only) and a one-line reminder to emit the glossary delta to `<task_dir>/glossary_delta_<chunk_id>.json`.
 - Search pointers at the reference files, not inline content: `Search <SKILL_DIR>/references/placeholder-patterns.md for the framework section and Combined Regex`, and `Search <SKILL_DIR>/references/markdown-preservation-rules.md for the element type you need (e.g. rg -A5 'fenced code')`.
-- `mode: translate`.
 - One explicit line: `run Tier-1 structural verification and emit the confidence report to <task_dir>/confidence_<chunk_id>.json before returning`.
 
 Example dispatch shape (fill task-specific fields per unit):
@@ -56,7 +55,6 @@ unit: docs/guide.md chunk_id=guide_md_h2_install lines 42-118
 source_lang: en  target_lang: ru
 output_path: docs/guide.ru.md  output_mode: sidecar
 glossary_path: <task_dir>/glossary.json (read-only; emit delta to glossary_delta_<chunk_id>.json)
-mode: translate
 references: grep <SKILL_DIR>/references/placeholder-patterns.md and <SKILL_DIR>/references/markdown-preservation-rules.md
 Required: run Tier-1 and emit confidence_<chunk_id>.json before returning.
 ```
@@ -114,7 +112,7 @@ Terms with frequency ≤ 3 are excluded: drift on tiny counts is statistical noi
 
 ### 3.3 Targeted Re-Translation
 
-For each flagged chunk, re-dispatch `pipeline-translator` in `mode: translate` with a task-specific prompt naming the divergent terms, their required target translations from the merged glossary, and the output file to rewrite. Include the standard reminder to run Tier-1 and emit a fresh confidence report. Re-dispatches count against `MAX_VERIFICATION_ATTEMPTS` per chunk. Group into waves of ≤ `MAX_PARALLEL_TRANSLATORS`, emit each wave in a single parallel message. Status handling follows the four-status protocol from Phase 2.2.
+For each flagged chunk, re-dispatch `pipeline-translator` with a task-specific prompt naming the divergent terms, their required target translations from the merged glossary, and the output file to rewrite. Include the standard reminder to run Tier-1 and emit a fresh confidence report. Re-dispatches count against `MAX_VERIFICATION_ATTEMPTS` per chunk. Group into waves of ≤ `MAX_PARALLEL_TRANSLATORS`, emit each wave in a single parallel message. Status handling follows the four-status protocol from Phase 2.2.
 
 For each wave of two or more re-dispatches, emit the pre-dispatch manifest and the post-wave rollup in the same form as Phase 2.2, headed `Dispatching consistency re-translation` with `Purpose: fix glossary term drift in <N> chunks`. Pass each role label as the agent's `description`.
 
@@ -127,6 +125,8 @@ ______________________________________________________________________
 **Goal**: run an LLM-as-Judge review over every produced chunk with priority-ordered review targets, wave-split to keep individual reviewer contexts tractable on large jobs.
 
 ### 4.1 Judge Wave-Split
+
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify every judge before dispatch. Use fresh instances, never forks or resumes; source chunks, translations, glossary and confidence reports are explicit permitted evidence for this semantic review. Finish independent batches before reporting unavailable isolation. A missing or unqualified required judge leaves verification incomplete and blocks completion without `VERDICT: PASS`. Preserve valid findings from the other batches.
 
 Compute `judge_batches = ceil(total_chunks / MAX_JUDGE_BATCH)`. If `judge_batches == 1`, dispatch a single `pipeline-code-reviewer`. Otherwise dispatch the `judge_batches` reviewers as parallel tool calls, at most 6 per orchestrator message; more than 6 batches run as sequential waves of 6. Within a wave, never sequentialize — parallel dispatch + finding merge is the only way to avoid context blowup on long jobs.
 
@@ -238,26 +238,30 @@ Hard-mismatch rule: different **subjects** or different **action verbs** → `Cr
 
 Run back-translation **only** on chunks whose Tier-2 finding set contains at least one `Critical:` entry. This is the most expensive Tier-3 probe; gate it strictly.
 
-Dispatch `pipeline-translator` with `mode: back_translate` and a task-specific prompt containing only:
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify a new source-bound reviewer instance for each chunk, never a fork or resume.
+
+Dispatch `pipeline-back-translator` with a task-specific prompt containing only:
 
 - The already-translated chunk content.
 - The reversed language pair (`source_lang` becomes the target, original `target_lang` becomes the source).
-- An explicit line: `mode: back_translate — plain text only, no glossary, no structural checks, no confidence report`.
+- The chunk id and a plain-text return request. Do not supply the original text, glossary, structural checks, confidence report or earlier findings.
 
 When more than one chunk needs back-translation, emit the pre-dispatch manifest before launching, with role labels passed as `description` as in Phase 2.2:
 
 ```
 Dispatching back-translation — <N> agents in parallel
 Purpose: round-trip check chunks with Critical findings
-- pipeline-translator — back-translate chunk <chunk_id>
-- pipeline-translator — back-translate chunk <chunk_id>
+- pipeline-back-translator — back-translate chunk <chunk_id>
+- pipeline-back-translator — back-translate chunk <chunk_id>
 ```
 
 Batch the back-translation dispatches for a single Phase-5 pass into a **single orchestrator message** as parallel tool calls when more than one chunk needs it, bounded by `MAX_PARALLEL_TRANSLATORS`.
 
 When more than one back-translation was dispatched and every agent has reported, emit the post-wave rollup in the same form as Phase 2.2 before computing similarity.
 
-Collect each response (the agent returns plain back-translated text inline). Compute similarity against the original source chunk:
+Parse each response's terminal STATUS separately from its inline back-translated text. Compare only the translated text, never the status line, isolation metadata or explanation. A missing/partial response or unavailable isolation has no similarity score. Finish the other independent probes, retain their results, then report incomplete checks and block completion without a passing verification claim.
+
+For a completed response with verified isolation, compute similarity against the original source chunk:
 
 ```bash
 python3 -c "import difflib,sys; print(difflib.SequenceMatcher(None, sys.argv[1], sys.argv[2]).ratio())" "<orig>" "<back>"
@@ -281,7 +285,7 @@ ______________________________________________________________________
 
 **Goal**: re-translate every chunk that still has an unresolved `Critical:` finding after Tiers 1-3, with a deterministic termination bound.
 
-For each chunk whose merged finding set (Tier-2 + Tier-3) contains at least one `Critical:` entry, re-dispatch `pipeline-translator` in `mode: translate` with a task-specific prompt that contains only:
+For each chunk whose merged finding set (Tier-2 + Tier-3) contains at least one `Critical:` entry, re-dispatch `pipeline-translator` with a task-specific prompt that contains only:
 
 - The unit spec (source path + `chunk_range` + `chunk_id`) and the existing `output_path`.
 - The exact `Critical:` findings for this chunk, verbatim from `tier2_findings.md`.

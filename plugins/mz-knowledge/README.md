@@ -109,6 +109,8 @@ Dispatched by the skills, not called directly.
 - **sonnet:** `link-suggester`, `provenance-tracer`, `vault-query-answerer`, `vault-refactor-scanner`, `vault-refactor-writer`, `vault-audit-collector`, `moc-gap-detector` (topics with no Map of Content)
 - **haiku:** `capture-normalizer` (transcription and OCR), `triage-scorer`, `schema-validator`
 
+`vault-query-answerer` starts as a new instance with the question and explicit vault scope under the [review isolation contract](shared/review-isolation.md). It uses vault evidence, never earlier answers or inherited conversation. Startup instruction omission still needs runtime qualification for later rules and hook context. Independent work finishes before isolation failures are reported. An unavailable source-bound answer is not counted as completed; diagnostic reports may still finish with their missing checks disclosed.
+
 ## Data and network
 
 Nothing is sent to the author: no script or agent in this plugin contacts the author or reports telemetry. Notes Claude reads become part of your Claude session, so they go to Anthropic under your own account's terms ([PRIVACY.md](https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md)).

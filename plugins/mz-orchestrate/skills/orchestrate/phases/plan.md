@@ -51,6 +51,8 @@ Handle the compiler's `STATUS:` as the Error Handling section in SKILL.md says. 
 
 ## Step 4: Review loop
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before reviewer dispatch. Qualify a fresh reviewer instance for the schema, source plan, DAG, compiler notes, skill catalog and relevant repository evidence below. Do not inherit compiler reasoning or earlier reviewer history. An unavailable review cannot pass the DAG gate; retain the compiled plan and report the missing review after independent work finishes.
+
 Set `Phase: review` and `review_round: 1`.
 
 1. Dispatch `orchestrate-dag-reviewer` (model: **sonnet**, as pinned):
@@ -67,7 +69,7 @@ Set `Phase: review` and `review_round: 1`.
    Write the review to <TASK_DIR>/review_<n>.md.
    ```
 
-1. Check that the review file exists and take its last `VERDICT:` line.
+1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result.
 
 1. `VERDICT: PASS`: go to Step 5.
 

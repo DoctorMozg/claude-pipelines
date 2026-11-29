@@ -36,6 +36,8 @@ The artifact follows where the decision will stand when the run ends:
 
 `gov-review` scores one record at a time, so it can't see a problem that sits between records. `gov-validate` reads the whole set. A script checks the links first. Then a consistency critic reads the accepted ADRs together, a blind probe tests each design doc against the ADRs it cites, a code scan looks for choices no record holds, and a thread finder lists the questions records left open. Nothing gets edited, and every finding names its next step.
 
+Critics, claim auditors and probe agents use new instances with explicit drafts, records, rubrics and source lists under the [review isolation contract](shared/review-isolation.md). Coverage answerers never receive the private answer key, and each direction reads only its permitted source set. Startup instruction omission needs runtime qualification for later rules and hook context too. Independent reviews finish before isolation failures are reported. An unavailable mandatory check cannot pass a gate; diagnostic reports may finish with the missing checks disclosed.
+
 ## Skills
 
 | Skill               | Command            | Inputs                                                                    | Output                                                                                                 |

@@ -235,6 +235,7 @@ class Catalog(FrozenModel):
     transforms: tuple[ExactTransformSpec, ...] = ()
     # The plugin's shared/ folder, a generated copy of mz-base's; renders to shared/ in the package.
     shared_root: RepositoryPath | None = None
+    references_root: RepositoryPath | None = None
 
     @model_validator(mode="after")
     def names_are_unique(self) -> Self:

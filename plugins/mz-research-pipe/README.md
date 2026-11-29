@@ -13,7 +13,7 @@ claude plugin marketplace add DoctorMozg/claude-pipelines
 claude plugin install mz-research-pipe
 ```
 
-Installing it also pulls in its dependencies, mz-base and mz-dev-pipe, which supply the researcher agents the four skills dispatch. `pipeline-translator` ships in this plugin (see Agents below).
+Installing it also pulls in its dependencies, mz-base and mz-dev-pipe, which supply the researcher agents the four skills dispatch. `pipeline-translator` and `pipeline-back-translator` ship in this plugin (see Agents below).
 
 ## Pick a skill in 5 seconds
 
@@ -76,6 +76,8 @@ Then up to six `pipeline-translator` agents run in parallel. They swap placehold
 
 A chunk with a `Critical:` finding is re-translated, at most twice. Anything still unresolved is listed as a concern in the final summary.
 
+Back-translation uses a separate `pipeline-back-translator`: it sees the translated text and reversed language pair, with no original, glossary or persistent memory, and returns text without editing files. The Tier-2 judges and back-translator follow the [review isolation contract](shared/review-isolation.md). An unavailable required review is reported after independent checks finish and prevents verification from being marked complete.
+
 **Pipeline**: Discovery, language detect, glossary seed, plan, user approval, parallel translation + Tier 1, cross-file consistency, Tier 2 judge, Tier 3 deep verify (flagged chunks only), re-translation loop, summary
 
 **Output modes**:
@@ -119,14 +121,17 @@ Per skill:
 
 ## Agents
 
-| Agent                       | Ships in    | Used by                                                                   | What it does                                                                                                                                                                                |
-| --------------------------- | ----------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **pipeline-translator**     | this plugin | `/translate`                                                              | Translates one file or chunk, keeping markdown structure, code fences and placeholders intact. Runs Tier-1 checks and reports its own confidence.                                           |
-| **pipeline-web-researcher** | mz-base     | `/deep-research` (one per subtopic), `/combine` (gap-fill)                | Searches and reads web pages, cites sources and rates confidence per finding. Read-only.                                                                                                    |
-| **pipeline-researcher**     | mz-base     | `/combine` (one per lens), `/explain`, `/translate` (discovery, glossary) | Reads code and files and returns findings in its reply. Read-only. It can also search the web.                                                                                              |
-| **pipeline-code-reviewer**  | mz-dev-pipe | `/translate` (Tier-2 judge)                                               | Reviews translated chunks for meaning, glossary use, placeholder parity, structure and natural phrasing. Labels findings `Critical:`, `Nit:`, `Optional:` or `FYI:`. No Write or Edit tool. |
+| Agent                        | Ships in    | Used by                                                                   | What it does                                                                                                                                                                                |
+| ---------------------------- | ----------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pipeline-translator**      | this plugin | `/translate`                                                              | Translates one file or chunk, keeping markdown structure, code fences and placeholders intact. Runs Tier-1 checks and reports its own confidence.                                           |
+| **pipeline-web-researcher**  | mz-base     | `/deep-research` (one per subtopic), `/combine` (gap-fill)                | Searches and reads web pages, cites sources and rates confidence per finding. Read-only.                                                                                                    |
+| **pipeline-researcher**      | mz-base     | `/combine` (one per lens), `/explain`, `/translate` (discovery, glossary) | Reads code and files and returns findings in its reply. Read-only. It can also search the web.                                                                                              |
+| **pipeline-code-reviewer**   | mz-dev-pipe | `/translate` (Tier-2 judge)                                               | Reviews translated chunks for meaning, glossary use, placeholder parity, structure and natural phrasing. Labels findings `Critical:`, `Nit:`, `Optional:` or `FYI:`. No Write or Edit tool. |
+| **pipeline-back-translator** | this plugin | `/translate` (flagged back-translation)                                   | Reads only supplied translated text and returns an inline translation without the original, glossary or project memory.                                                                     |
 
-`pipeline-translator`, `pipeline-researcher` and `pipeline-code-reviewer` are pipeline-only: their definitions say skills dispatch them, not your own session.
+`pipeline-back-translator` is the inline-only blind check for flagged translated chunks. It has only Read access and keeps no project memory; the ordinary translator retains its glossary and terminology memory.
+
+`pipeline-translator`, `pipeline-back-translator`, `pipeline-researcher` and `pipeline-code-reviewer` are pipeline-only: their definitions say skills dispatch them, not your own session.
 
 ## Data and network
 

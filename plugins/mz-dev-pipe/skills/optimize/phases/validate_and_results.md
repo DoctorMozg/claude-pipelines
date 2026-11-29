@@ -33,6 +33,8 @@ Apply the gates again to the validation run:
 
 ## 5.2 Review the change
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated reviewer dispatch. Qualify the runtime and allowed evidence, and use a new instance, never a fork or resume. Pass the promoted diff and measured correctness/performance evidence explicitly. The over-engineering lens keeps its deliberate justification context; non-code targets still skip this review as specified below. Finish all independent reviews before reporting isolation failures; unavailable isolation or a missing mandatory reviewer blocks advancement without `VERDICT: PASS`, regardless of finding severity. Preserve valid findings and write the incomplete checks to state.
+
 For a `code` or `build_pipeline` target — and the `code`-domain components of a `system` target — dispatch `pipeline-code-reviewer` on the promoted diff:
 
 ```
@@ -82,6 +84,8 @@ Rate confidence in the banked change from **measured signals only** — never fr
 - **Low** — the win is marginal, or a review finding or correctness concern is unresolved. A low-confidence change is not banked without explicit user direction.
 
 ## 5.4 Validation sign-off gate
+
+For targets requiring code review, this gate is reachable only after that review completed with verified isolation. Otherwise finish independent measurements/checks, report the unavailable review and block banking the change.
 
 **Approval gate.** Present the iteration's result for sign-off. See `<PLUGIN_ROOT>/shared/approval-gate.md` for the two-surface pattern and the `MZ_DEV_PIPE_AUTO_APPROVE` bypass.
 

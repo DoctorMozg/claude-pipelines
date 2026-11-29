@@ -535,6 +535,96 @@ class TestSharedFolder:
         assert not (spec.package_root / "shared").exists()
 
 
+class TestReferenceFolder:
+    @pytest.fixture
+    def spec(
+        self,
+        tmp_path: Path,
+        source_tree: SourceTree,
+        package_spec_factory: Callable[[Path, str], CodexPackageSpec],
+    ) -> CodexPackageSpec:
+        spec = package_spec_factory(tmp_path, "0.49.0")
+        catalog = spec.catalog.model_copy(
+            update={"references_root": "plugins/mz-dev-pipe/references"}
+        )
+        return spec.model_copy(update={"catalog": catalog})
+
+    def test_linked_reference_folder_renders_adapted_files(
+        self, spec: CodexPackageSpec, source_tree: SourceTree
+    ) -> None:
+        assert spec.catalog.references_root is not None
+        references = spec.source_root / spec.catalog.references_root
+        references.symlink_to(os.path.relpath(source_tree.shared, references.parent))
+
+        render_codex_package(spec)
+
+        rendered = spec.package_root / "references"
+        assert not rendered.is_symlink()
+        assert (rendered / "scope.md").read_text(encoding="utf-8") == "Scope from ${PLUGIN_ROOT}.\n"
+        assert (rendered / "nested/deep.md").read_text(encoding="utf-8") == "Deep reference.\n"
+
+    def test_reference_loop_uses_python_312_resolution_error(
+        self, spec: CodexPackageSpec, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert spec.catalog.references_root is not None
+        references = spec.source_root / spec.catalog.references_root
+        references.symlink_to(references.name)
+        resolve = Path.resolve
+
+        def resolve_like_python_312(path: Path, strict: bool = False) -> Path:
+            if path == references:
+                # Python 3.12 reports symlink loops differently from Python 3.13+.
+                raise RuntimeError(f"Symlink loop from {path}")
+            return resolve(path, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", resolve_like_python_312)
+
+        with pytest.raises(RenderError) as caught:
+            render_codex_package(spec)
+
+        assert caught.value.kind is RenderFailure.INVALID_SOURCE
+        assert not spec.package_root.exists()
+
+    @pytest.mark.parametrize(
+        "unsafe_source",
+        [
+            "root-outside",
+            "root-missing",
+            "root-loop",
+            "file-outside",
+            "file-missing",
+            "directory-cycle",
+        ],
+    )
+    def test_unsafe_reference_sources_block_rendering(
+        self, spec: CodexPackageSpec, tmp_path: Path, unsafe_source: str
+    ) -> None:
+        assert spec.catalog.references_root is not None
+        references = spec.source_root / spec.catalog.references_root
+        if unsafe_source == "root-outside":
+            outside = tmp_path / "outside"
+            outside.mkdir()
+            references.symlink_to(outside)
+        elif unsafe_source == "root-loop":
+            references.symlink_to(references.name)
+        elif unsafe_source != "root-missing":
+            references.mkdir()
+            if unsafe_source == "file-outside":
+                outside = tmp_path / "outside.md"
+                outside.write_text("Outside.\n", encoding="utf-8")
+                (references / "linked.md").symlink_to(outside)
+            elif unsafe_source == "file-missing":
+                (references / "linked.md").symlink_to("missing.md")
+            else:
+                (references / "cycle").symlink_to(".", target_is_directory=True)
+
+        with pytest.raises(RenderError) as caught:
+            render_codex_package(spec)
+
+        assert caught.value.kind is RenderFailure.INVALID_SOURCE
+        assert not spec.package_root.exists()
+
+
 @pytest.fixture
 def rendered_handoff(tmp_path: Path) -> Path:
     repository = Path(__file__).parents[2]
@@ -680,6 +770,31 @@ def test_frontmatter_hook_normalizes_all_files_from_codex_patch(
     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "first.md" in context
     assert "second note.md" in context
+
+
+@pytest.mark.parametrize("reference_name", ["branch_review_wave_b.md", "branch_review_report.md"])
+def test_branch_review_ships_its_plugin_root_references(
+    tmp_path: Path, reference_name: str
+) -> None:
+    repository = Path(__file__).parents[2]
+    source = repository / "plugins/mz-dev-git/references" / reference_name
+    canonical = source.read_bytes()
+    plan = load_migration_plan(repository / "data/codex_migration.toml")
+    package = next(
+        item for item in discover_packages(plan, repository) if item.plan.name == "mz-dev-git"
+    )
+    target = tmp_path / "dev-git"
+
+    render_codex_package(build_codex_package_spec(package, repository, target))
+
+    role = target / "skills/review-branch/references/roles/branch-reviewer.md"
+    assert f"${{PLUGIN_ROOT}}/references/{reference_name}" in role.read_text(encoding="utf-8")
+    reference = target / "references" / reference_name
+    assert reference.is_file(), f"Branch review requires the missing reference {reference_name}"
+    assert reference.read_text(encoding="utf-8") == canonical.decode("utf-8").replace(
+        "${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}"
+    )
+    assert source.read_bytes() == canonical
 
 
 def test_gov_init_reads_the_rendered_portable_manifest_version(tmp_path: Path) -> None:

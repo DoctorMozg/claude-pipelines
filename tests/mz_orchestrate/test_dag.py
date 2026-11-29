@@ -1,13 +1,16 @@
 import json
+import re
 import shutil
 import subprocess
 import time
 from collections.abc import Callable
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
 
 DAG = Path(__file__).resolve().parents[2] / "plugins" / "mz-orchestrate" / "scripts" / "dag.sh"
+FINAL_PHASE = DAG.parent.parent / "skills" / "orchestrate" / "phases" / "final.md"
 BASH = shutil.which("bash") or "/bin/bash"
 REPO = "/work/app"
 
@@ -436,6 +439,57 @@ class TestAdd:
         assert message in result.stderr
         assert dag_path.read_text() == before
         assert not list(tmp_path.glob("dag.json.*"))
+
+
+class TestFinalReviewTemplate:
+    @pytest.fixture
+    def template(self) -> str:
+        match = re.search(r'`(\{"id": "FR[^\n]+\})`', FINAL_PHASE.read_text())
+        assert match is not None, "final.md must provide the final-review unit JSON"
+        return match.group(1)
+
+    @pytest.fixture
+    def review_pattern(self) -> str:
+        match = re.search(r"`(FR<final_round>[^`]*\*[^`]*)`", FINAL_PHASE.read_text())
+        assert match is not None, "final.md must identify its final-review units"
+        return match.group(1).replace("<final_round>", "1")
+
+    @pytest.mark.parametrize("basename", ["app", "api.v2-prod", "long-repository-name-" * 3])
+    def test_prescribed_review_unit_can_be_added_and_dispatched(
+        self,
+        basename: str,
+        template: str,
+        review_pattern: str,
+        write: Callable[[list[Unit]], None],
+        run: Run,
+        tmp_path: Path,
+        dag_path: Path,
+    ) -> None:
+        write([])
+        review_ids: list[str] = []
+        for repo_index in (1, 2):
+            replacements = {
+                "<final_round>": "1",
+                "<repo_index>": str(repo_index),
+                "<base>": basename,
+                "<repo>": f"/work/{repo_index}/{basename}",
+                "<spec>": "Base branch: main. Review every change.",
+            }
+            rendered = template
+            for placeholder, value in replacements.items():
+                rendered = rendered.replace(placeholder, value)
+            review: Unit = json.loads(rendered)
+            review_id = str(review["id"])
+            path = tmp_path / "review.json"
+            path.write_text(json.dumps(review))
+
+            result = run("add", str(path), check=False)
+
+            assert result.returncode == 0, result.stderr
+            assert status(dag_path)[review_id] == "pending"
+            assert fnmatchcase(review_id, review_pattern)
+            review_ids.append(review_id)
+        assert run("ready").stdout.splitlines() == review_ids
 
 
 class TestRender:

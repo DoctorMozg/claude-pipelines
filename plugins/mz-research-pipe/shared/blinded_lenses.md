@@ -22,16 +22,18 @@ Multiple pipelines run a blinded adversarial wave to break confirmation bias fro
 
 Both also run a question review in the same wave; its prompts and rules live in `question_review.md`, not here.
 
-Both dispatch `pipeline-researcher` (model: opus, overriding its sonnet pin; see the invariants below) with role-specific adversarial prompts that receive only the raw diff. Inlining identical prompts in two places guarantees drift; this file is the authoritative copy. Each consumer reads this file at dispatch time, extracts the prompt under each role header, substitutes the diff, and dispatches.
+Both dispatch `pipeline-blind-reviewer` (model: opus; see the invariants below) with role-specific adversarial prompts that receive only the raw diff. Inlining identical prompts in two places guarantees drift; this file is the authoritative copy. Each consumer reads this file at dispatch time, extracts the prompt under each role header, substitutes the diff, and dispatches.
 
 ## Blinded Dispatch Invariants
 
+Before dispatch, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and qualify the runtime and allowed evidence paths. Record `isolation: qualified|unavailable` with its evidence; startup omission alone is insufficient.
+
 These four constraints are binding on every consumer. Violating any one of them silently destroys the value of the wave (Wave B becomes a redundant rerun of Wave A under a different prompt).
 
-1. **Typed agents, diff-only prompts.** Dispatch Wave B as typed `pipeline-researcher` agents, never as forks, which inherit the whole conversation. Build each prompt from the diff alone. Wave B runs as its own wave after Wave A because Wave A already fills the six-agent wave cap.
+1. **Typed agents, diff-only prompts.** Dispatch Wave B as typed `pipeline-blind-reviewer` agents, never as forks, which inherit the whole conversation. Build each prompt from the diff alone. Wave B runs as its own wave after Wave A because Wave A already fills the six-agent wave cap.
 1. **Raw diff only.** Researchers receive only the unified diff wrapped in `<untrusted-content>...</untrusted-content>` delimiters. They get no scope file, no Known Concerns Map, no Wave A finding artifact and no prior consolidation table. The one exception is an audit whose scope has no diff (`scope:global`): it passes the scoped file list in the diff's place, one path per line under the line `Audited files (no diff; read each file in full):`, and the researchers read those files in full. The wrapper and the blinding are unchanged.
 1. **Model: opus.** Adversarial framing and attacker-path tracing are accuracy-critical. Sonnet underperforms here.
-1. **Agent: `pipeline-researcher`.** All three roles use the same researcher with role-specific prompts. Every consumer dispatches the `pipeline-researcher` agent by its registered name, which resolves across loaded plugins.
+1. **Agent: `pipeline-blind-reviewer`.** All three roles use the same researcher with role-specific prompts. Every consumer dispatches the `pipeline-blind-reviewer` agent by its registered name, which resolves across loaded plugins.
 
 ## Roles
 
@@ -152,17 +154,17 @@ Blind spots still must populate all five required fields (severity, file/expecte
 
 Count the Wave B agents that returned and report the count as `wave_b_completed: N/3`:
 
-- 3 of 3 returned → full (`blind_audit: full`).
+- 3 of 3 returned with verified isolation → full (`blind_audit: full`).
 - 2 of 3 returned → partial (`blind_audit: partial`).
 - 1 of 3 returned → degraded (`blind_audit: degraded`).
-- 0 of 3 returned → `blind_audit: unavailable`. Skip the corroboration step; Wave A's result stands.
+- 0 of 3 returned → `blind_audit: unavailable`. Skip corroboration and preserve the Wave A findings.
 
-Wave B never blocks the report. It is additive: it can promote findings, surface blind spots and corroborate Wave A signals, but it cannot override Wave A.
+Finish all independent reviews before reporting isolation failures. An incomplete Wave B does not prevent delivery of an explicitly incomplete report or erase Wave A findings. When the consumer requires Wave B, unavailable isolation or a missing required reviewer blocks gate advancement: do not emit `VERDICT: PASS`. Advisory findings keep their existing severity rules.
 
-A Wave B agent that returns `NEEDS_CONTEXT` counts as not returned, because resuming it with added context breaks the blind. One stopped by its turn limit may be resumed once with a bare "finish" and nothing else.
+A Wave B agent that returns `NEEDS_CONTEXT`, partial output or `isolation: unavailable` counts as not returned. Do not resume it, including with a bare finish request. A permitted retry is a new instance with only its original allowed inputs and newly qualified isolation; never substitute a fork or same-context review.
 
 ## Maintenance
 
 - The prompt blocks above are the only acceptable copy. Inlining identical prompt text in any consumer file is a regression — replace with a directive to read this file.
 - The corroboration table is the single source of truth for which Wave A lenses corroborate which blinded role. Consumers that maintain their own evidence-tier rules (e.g. the audit skill's `references/evidence-tier-rules.md`) must stay in sync with this table; on conflict, this file wins.
-- The dispatch invariants (typed agents with diff-only prompts, raw diff only, opus, `pipeline-researcher`) have one exception, the file list for a scope with no diff, documented in invariant 2. A consumer that documents any other is broken — fix the consumer rather than weakening this file.
+- The dispatch invariants (typed agents with diff-only prompts, raw diff only, opus, `pipeline-blind-reviewer`) have one exception, the file list for a scope with no diff, documented in invariant 2. A consumer that documents any other is broken — fix the consumer rather than weakening this file.

@@ -73,6 +73,8 @@ Set `test_review_iteration = 0`.
 
 ### 4.1 Parallel reviews
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify both reviewers for their explicit plan and test inputs before dispatch. Use fresh instances, never forks or resumes. Finish both independent reviews before reporting isolation failures; neither an unavailable reviewer nor an unqualified PASS satisfies this test gate.
+
 Spawn TWO review agents **in parallel** (both model: **sonnet**). `pipeline-code-reviewer` is pinned to opus, but here it reads test code only; Phase 7 gives the production code its opus review.
 
 Emit the pre-dispatch manifest before launching the pair, and pass each role label as the agent's `description`:
@@ -152,7 +154,7 @@ A reviewer that returns no valid final `STATUS:` line is listed as `NO RETURN BL
 
 Save both reviews to `<PROJECT_ROOT>/.mz/task/<task_name>/test_review_<iteration>.md`.
 
-**If BOTH PASS**: proceed to Phase 5.
+**If BOTH PASS with verified isolation**: proceed to Phase 5. Otherwise, after both independent checks finish, record incomplete required reviews and block advancement without a passing verdict.
 
 **If either FAILs and test_review_iteration < 3**:
 

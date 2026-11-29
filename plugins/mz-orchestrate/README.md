@@ -2,7 +2,7 @@
 
 # Mozg Orchestrate (`mz-orchestrate`)
 
-Runs a plan you have already settled as parallel units on workers, each unit in its own git worktree. Plan the work wherever you like: with `/orchestrate-plan`, in a conversation, with `/govern`, with `/build`'s planner, in an ADR or a design doc. Then hand the plan to `/orchestrate`. It splits the plan into units with dependencies, asks you to approve that split once, and runs the units through the mozg skill that fits each one (`build`, `debug`, `polish`, `document`, or a review). As each unit finishes, it is merged into an integration branch and verified, and every unit it unblocked starts. After the DAG gate you are asked only when something leaves the plan, when the final review finds something to fix, and at the final gate.
+Runs a plan you have already settled as parallel units on workers, each unit in its own git worktree. Plan the work wherever you like: with `/orchestrate-plan`, in a conversation, with `/govern`, with `/build`'s planner, in an ADR or a design doc. Then hand the plan to `/orchestrate`. It splits the plan into units with dependencies, asks you to approve that split once, and runs the units through the mozg skill that fits each one (`build`, `debug`, `polish`, `document`, or a review). Each finished unit is merged and verified on an integration branch; its dependents start after production review passes. After the DAG gate you are asked only when something leaves the plan, when the final review finds something to fix, and at the final gate.
 
 It is for plans with at least a few units that don't touch the same files. For one small change, run `/build` or `/debug` directly: orchestration adds a compile, a DAG review and a gate.
 
@@ -32,7 +32,7 @@ Worker mode needs mz-dev-pipe installed in every session that runs units, mz-cre
 
 1. Read the DAG gate. It shows the unit graph, and for each unit its skill, backend, owned paths, verify command, dependencies and full spec. Answer **Approve**, **Reject**, or type feedback and the DAG is recompiled.
 
-1. Wait. Units 1 and 4 start together. Unit 2 starts when 1 is merged, and unit 3 when 2 is merged.
+1. Wait. Units 1 and 4 start together. Unit 2 starts when 1 is merged and its production review passes; unit 3 waits for the same evidence from 2.
 
 1. Answer the gates that come up, if any, then the final gate. On **Approve**, your branch is fast-forwarded to `orchestrate/<task>`. The report is at `.mz/reports/<task>.md`.
 
@@ -52,6 +52,8 @@ With a goal but no plan yet, `/orchestrate-plan <goal>` writes one that is ready
 
 Planning costs a few researchers, one opus planner and up to 3 sonnet reviews, roughly $2-4. With `MZ_DEV_PIPE_AUTO_APPROVE=1` it asks nothing: open points become assumptions listed in the plan, the gate is approved and logged, and the run that follows never lands on your branch.
 
+DAG reviewers start as new instances with the plan, DAG, schema, compiler notes and skill catalog explicitly supplied under the [review isolation contract](shared/review-isolation.md). They do not inherit the planning conversation. Startup instruction omission still needs runtime qualification for later rules and hook context. Independent reviews finish before isolation failures are reported. An unavailable mandatory DAG or final review cannot count as a passing gate.
+
 ## Flow
 
 ```mermaid
@@ -69,12 +71,13 @@ flowchart TD
     S --> M[merge into orchestrate/task + verify on merged tree]
     F --> M
     A --> M
-    M -->|more units ready| D
+    M --> GR[bounded code and design review]
+    GR -->|passing review releases dependents| D
     M -->|every 3 merges| K[checkpoint: full suite on a probe worktree]
     K -->|red: bisect, add a fix unit| D
     M -->|unit fails, blocks or leaves its files| G2{{out-of-plan gate}}
     G2 -->|Retry / Re-plan / Skip| D
-    M -->|nothing ready or running| Y[sync with start branch]
+    GR -->|all units reviewed, nothing running| Y[sync with start branch]
     Y --> T[full suite, lint, types and benchmarks per repository]
     T --> V[review unit per repository]
     V --> G3{{findings gate}}
@@ -85,7 +88,17 @@ flowchart TD
     G4 -->|Reject| RP
 ```
 
-A script, not the model, computes ready sets, lint results and unit statuses (`scripts/dag.sh`), and does every git step on the integration and unit branches (`scripts/integrate.sh`).
+A script computes DAG readiness and statuses (`scripts/dag.sh`). `scripts/execution.py` filters dispatch by current review evidence, freezes review snapshots and records command/phase receipts. `scripts/integrate.sh` owns integration merges and landing.
+
+## Lean execution and separate reviews
+
+Complete approved orchestration build units automatically use `approved-unit-v1`. Standalone `/build` keeps its full workflow. Lean workers reuse the approved spec, dependency context, test strategy and tooling rather than repeating research and planning. They retain test authorship, two independent test reviewers, demonstrated RED, implementation and deterministic GREEN/lint/type checks. Missing testable criteria or context is an explicit blocker.
+
+Production code/design reviews run separately on immutable integration snapshots, grouped by repository and dependency frontier: at most three units or 400 added/deleted lines. Auth, schema, interface and security risks review individually. Every member retains design-question coverage; dependent units wait for passing review evidence. Unrelated ready work continues. Final integration review still checks the complete plan and cross-group interactions after syncing with the start branch.
+
+Known commands run directly through the helper with bounded summaries and full disk logs. Successful checks reuse evidence only with an explicitly complete hermetic context and matching worktree, Git index/HEAD, tracked/untracked inputs, environment, toolchain and declared external inputs. Unknown context reruns. Recovery reuses validated named phase artifacts in a compatible surviving worktree; reviewers always start fresh. Backends unable to re-enter a worktree report that recovery limit and start a fresh attempt.
+
+The saved DAG format is unchanged. Execution evidence lives in versioned `execution.json`; unsupported versions fail closed. A merged commit and an implemented unit are distinct from a reviewed unit. See [execution receipts and grouped review](skills/orchestrate/phases/review_groups.md) for commands and evidence contracts. These changes remove repeated coordination calls; measured token and latency savings still require paired runtime evaluation.
 
 ## Skills
 

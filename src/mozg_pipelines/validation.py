@@ -163,6 +163,8 @@ def validate_catalog(catalog: Catalog, source_root: Path) -> ValidationReport:
         issues.extend(_validate_script_source(root, script))
     if catalog.shared_root is not None:
         issues.extend(_shared_root_issues(root, catalog.shared_root))
+    if catalog.references_root is not None:
+        issues.extend(_references_root_issues(root, catalog.references_root))
 
     report = ValidationReport(issues=tuple(issues))
     logger.info(
@@ -293,7 +295,7 @@ def validate_package(
 def _is_contained(root: Path, candidate: Path) -> bool:
     try:
         candidate.resolve().relative_to(root)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         return False
     return True
 
@@ -351,6 +353,29 @@ def _shared_root_issues(root: Path, shared_root: str) -> tuple[ValidationIssue, 
             ),
         )
     return _symlink_issues(root, shared_path, "shared")
+
+
+def _references_root_issues(root: Path, references_root: str) -> tuple[ValidationIssue, ...]:
+    references_path = root / references_root
+    if not _is_contained(root, references_path):
+        return (
+            _error(
+                "path-escape",
+                f"References folder resolves outside the source root: {references_root}",
+                references_root,
+                "references",
+            ),
+        )
+    if not references_path.is_dir():
+        return (
+            _error(
+                "missing-references-source",
+                f"References folder does not exist: {references_root}",
+                references_root,
+                "references",
+            ),
+        )
+    return _symlink_issues(root, references_path, "references")
 
 
 def _symlink_target_issue(

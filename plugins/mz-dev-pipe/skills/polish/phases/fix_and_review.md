@@ -129,6 +129,8 @@ Update criteria checklist in state.md.
 
 ### 4.4 Review changes
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated reviewer dispatch. Qualify the runtime and allowed evidence, and use a new instance, never a fork or resume. The code reviewer may receive explicit criteria and changed files; the questioner keeps its separately listed evidence boundary. Finish all independent reviews before reporting isolation failures; unavailable isolation or a missing mandatory reviewer blocks advancement without `VERDICT: PASS`, regardless of finding severity. Preserve valid findings and write the incomplete checks to state.
+
 Count each run of this step as a review pass, the first being 1, and keep the count as `review_pass` in `state.md`. The reviewer goes out together with one question-review agent (4.4.5): the questioner on pass 1, the answerer on a later pass that has open questions. Emit the pre-dispatch manifest and post-wave rollup in the same form as 4.2, labeled `code review`, with one line per agent (`pipeline-design-questioner — design questions on the diff` or `pipeline-design-answerer — re-answer open design questions`), and pass each role label as the agent's `description`. With no open questions on a later pass, the reviewer goes alone and needs neither.
 
 Spawn a `pipeline-code-reviewer` agent (use the agent's declared default model) with:
@@ -171,9 +173,9 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 ### 4.5 Handle review result
 
-**If review PASS AND all criteria PASS**: proceed to Phase 5 (read `phases/optimize_and_finalize.md`).
+**If review PASS with verified isolation for all mandatory reviews AND all criteria PASS**: proceed to Phase 5 (read `phases/optimize_and_finalize.md`).
 
-**If review PASS AND some criteria still FAIL**:
+**If review PASS with verified isolation for all mandatory reviews AND some criteria still FAIL**:
 
 - Increment `iteration`
 - If `iteration < MAX_FIX_ITERATIONS` → **Go to Loop start**

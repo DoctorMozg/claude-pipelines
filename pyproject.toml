@@ -32,7 +32,7 @@ testpaths = ["tests/codex_migration", "tests/mz_memory", "tests/mz_handoff", "te
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = [".claude", "plugins"]
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 select = ["ANN", "B", "E", "F", "I", "PT", "RUF", "SIM", "UP"]
@@ -41,5 +41,5 @@ select = ["ANN", "B", "E", "F", "I", "PT", "RUF", "SIM", "UP"]
 python_version = "3.12"
 strict = true
 explicit_package_bases = true
-mypy_path = "src"
-files = ["src", "tests/conftest.py", "tests/codex_migration", "tests/mz_memory", "tests/mz_handoff", "tests/mz_knowledge", "tests/mz_dev_pipe", "tests/mz_creative", "tests/mz_base", "tests/mz_dev_git", "tests/mz_research_pipe", "tests/mz_orchestrate", "tests/mz_gov", "tests/plugin_lint", "tests/e2e", "tests/eval_tools"]
+mypy_path = ["src", "plugins/mz-orchestrate/scripts"]
+files = ["src", "plugins/mz-orchestrate/scripts/execution.py", "plugins/mz-orchestrate/scripts/execution_state.py", "plugins/mz-orchestrate/scripts/execution_reviews.py", "plugins/mz-orchestrate/scripts/execution_checks.py", "tests/conftest.py", "tests/codex_migration", "tests/mz_memory", "tests/mz_handoff", "tests/mz_knowledge", "tests/mz_dev_pipe", "tests/mz_creative", "tests/mz_base", "tests/mz_dev_git", "tests/mz_research_pipe", "tests/mz_orchestrate", "tests/mz_gov", "tests/plugin_lint", "tests/e2e", "tests/eval_tools"]

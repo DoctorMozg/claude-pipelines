@@ -106,6 +106,8 @@ A panelist with no usable artifact shows as `<agent>: NO RETURN BLOCK`, never dr
 
 ## Step 2.4 — Dispatch round synthesizer
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify a new synthesizer instance before dispatch. Its evidence is the current round's listed panel artifacts and panel roster only; it does not inherit earlier rounds or parent reasoning. This restriction does not remove the earlier-round material deliberately supplied to the panelists. If synthesis isolation is unavailable, preserve the completed panel results and report the incomplete round; do not generate a substitute summary or advance rounds that depend on it.
+
 Once all 5 (or however many succeeded) panelist outputs are on disk, dispatch `expert-round-synthesizer` (model: **sonnet**):
 
 ```

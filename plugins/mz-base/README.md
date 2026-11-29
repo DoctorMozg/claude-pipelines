@@ -2,9 +2,9 @@
 
 # Mozg Base (`mz-base`)
 
-mz-base is the foundation plugin of the mozg-pipelines marketplace. It ships seven agents (a code reviewer, a technical writer, two researchers, an over-engineering lens used by review and cleanup pipelines, and a design questioner and answerer for question review) and two skills. One drafts new skills for a plugin. The other routes a task to the right skill across the `mz-*` plugins. It's for developers who want a reviewer, a researcher or a doc writer on call, and for users of other mozg plugins, whose skills dispatch these agents.
+mz-base is the foundation plugin of the mozg-pipelines marketplace. It ships eight agents (a code reviewer, a technical writer, two researchers, a blind adversarial reviewer, an over-engineering lens, and a design questioner and answerer) and two skills. One drafts new skills for a plugin. The other routes a task to the right skill across the `mz-*` plugins. It's for developers who want a reviewer, a researcher or a doc writer on call, and for users of other mozg plugins, whose skills dispatch these agents.
 
-**Works in:** Claude Code and Cowork. claude.ai chat loads skills without their agents: `/using-mozg-pipelines` dispatches none, but `/construct-skill` can dispatch a subagent, and the seven agents aren't available there.
+**Works in:** Claude Code and Cowork. claude.ai chat loads skills without their agents: `/using-mozg-pipelines` dispatches none, but `/construct-skill` can dispatch a subagent, and the eight agents aren't available there.
 
 ## Installation
 
@@ -43,12 +43,17 @@ You can invoke `code-reviewer`, `technical-writer` and `pipeline-web-researcher`
 | **code-lens-over-engineering** | Pipeline-only. Flags code that should not exist or should be smaller. Dispatched by branch-reviewer and the build, polish, cleanup and optimize skills                                                                               |
 | **pipeline-design-questioner** | Pipeline-only. Asks why a change made its non-obvious choices, then grades the answers as sound, unclear or not optimal. Question review in branch-reviewer, `/audit`, `/build`, `/debug` and `/polish`                              |
 | **pipeline-design-answerer**   | Pipeline-only. Answers the design questions from the code, the coder's `decisions.md`, git history and design docs, citing a source or saying none is recorded                                                                       |
+| **pipeline-blind-reviewer**    | Pipeline-only. Independent adversarial Wave B review from explicit evidence, without author rationale or other reviewers' findings.                                                                                                  |
+
+`pipeline-blind-reviewer` is a separate read-only role for the adversarial Wave B in branch review and deep audit. It receives the diff or scoped files without author rationale or the other reviewers' findings. Ordinary `pipeline-researcher` calls retain their normal context.
+
+Independent and source-bound reviewers follow the shared [review isolation contract](shared/review-isolation.md). They start fresh with explicit inputs and no persistent agent memory. Startup omission alone does not prevent nested rules or hook context from loading. The orchestrator must qualify the execution path or report the review unavailable, finish independent reviews, and block any mandatory gate that lacks its review. Codex exports retain these requirements; fresh history does not itself omit ambient instructions.
 
 For local branch review (`/review-branch`) and GitHub PR workflows (`/github-review-pr`, `/github-scan-prs`) plus their lens agents and PR collectors, see [`mz-dev-git`](https://github.com/DoctorMozg/claude-pipelines/tree/master/plugins/mz-dev-git).
 
 ## Data and network
 
-mz-base has no hooks, scripts or MCP servers, so nothing it ships runs outside your Claude Code session. Nothing is sent to the author: no telemetry, no analytics, no crash reports.
+mz-base has no hooks or MCP servers. Skills call its shared scripts when needed; an isolation fallback may use a separately qualified reviewer process under your normal permissions. Nothing is sent to the author: no telemetry, no analytics, no crash reports.
 
 What gets written, and where:
 
@@ -59,13 +64,13 @@ What gets written, and where:
 - `code-lens-over-engineering` writes one findings file, at the path the dispatching skill gives it.
 - `pipeline-design-questioner` writes its questions, rubric and grades, and `pipeline-design-answerer` its answers, to the paths the dispatching skill gives them. The answerer runs Bash for read-only `git log`, `git blame` and `git show` only.
 - `code-reviewer` reads your code and has Bash access. It has no Write or Edit tool and returns its report in the reply.
-- `pipeline-researcher` and `pipeline-web-researcher` are read-only: no Write, Edit or Bash. They return findings in their reply, and the dispatching skill decides what to save.
+- `pipeline-researcher`, `pipeline-web-researcher` and `pipeline-blind-reviewer` are read-only: no Write, Edit or Bash. They return findings in their reply, and the dispatching skill decides what to save.
 - `/using-mozg-pipelines` has no write tool. It reads its routing table and asks questions.
 - The `shared/` folder is plain markdown reference files that skills read.
 
 What goes over the network:
 
-- `pipeline-web-researcher`, `pipeline-researcher` and `technical-writer` use Claude Code's WebSearch and WebFetch tools. They search the web and fetch the pages Claude picks for your question.
+- `pipeline-web-researcher`, `pipeline-researcher`, `pipeline-blind-reviewer` and `technical-writer` use Claude Code's WebSearch and WebFetch tools. They search the web and fetch the pages Claude picks for your question.
 - No other mz-base agent or skill has a web tool.
 - As in any Claude Code session, your prompts and the files Claude reads go to the model you use, under your own account. See PRIVACY.md below.
 

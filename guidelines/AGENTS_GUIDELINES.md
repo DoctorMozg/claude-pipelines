@@ -31,7 +31,7 @@ color: cyan
 ---
 ```
 
-Other optional fields Claude Code supports for plugin agents include `color`, `isolation`, `memory`, `disallowedTools`, `skills`, `background`, `omitClaudeMd`, `autoCompactWindow` and `experimental.cacheTtl` (plugins/components.md; sub-agents.md). This repo uses `color`, `isolation` and `memory` today.
+Other optional fields Claude Code supports for plugin agents include `color`, `isolation`, `memory`, `disallowedTools`, `skills`, `background`, `omitClaudeMd`, `autoCompactWindow` and `experimental.cacheTtl` (plugins/components.md; sub-agents.md). This repo uses `color`, `isolation`, `memory` and `omitClaudeMd`.
 
 - **`tools`**: set it explicitly. Without it the agent gets every tool, MCP tools included. See §4.
 - **`model`**: set an explicit tier. An omitted `model` runs on the session's model, at that model's cost. Repo convention: `model: inherit` is not allowed. It does the same thing, and in a Fable session it runs the agent on Fable. Tiers and the resolution order are in §5.
@@ -39,6 +39,7 @@ Other optional fields Claude Code supports for plugin agents include `color`, `i
 - **`maxTurns`**: caps a runaway loop. When the cap is hit, the agent returns partial output that can be resumed (changelog 2.1.246). §12 covers how an orchestrator treats that output.
 - **`color`**: optional. It only changes how the agent is displayed. The valid values are `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink` and `cyan`, and any other value is ignored without a warning (sub-agents.md, v2.1.316). Repo convention, by role: blue for review and critique; cyan for analysis, research and collection; green for generation; yellow for validation, runners and checkers; red for security only; purple for creative and refactor work. Agents with the same role share a color.
 - **`memory`**: grants Read, Write and Edit automatically (sub-agents.md). Review an agent with `memory:` as if it held all three.
+- **`omitClaudeMd`**: isolated reviewers set it to true and omit persistent memory and preloaded skills. It excludes startup instructions, not nested instructions or hook context; it is ignored for a whole session launched with `--agent` (sub-agents.md; observed Claude Code 2.1.332). Qualify the actual execution path under the shared review-isolation contract before accepting a required review.
 - **Malformed frontmatter fails quietly.** Claude Code ignores unknown keys without a warning in the session; only `--debug` names them (changelog 2.1.296). A plugin agent whose frontmatter doesn't parse still loads under its filename with every field dropped: no description for routing, every tool, and the session's model. The parse error goes only to the debug log (sub-agents.md). A common case: an unindented `When NOT to use:` line inside the frontmatter becomes an unknown key, so that text never reaches the router. Quote any `description` that contains `: ` or starts with `[` or `"`, and check the frontmatter with a strict YAML parser.
 
 ## 2. Fields Plugin Agents Ignore
@@ -121,6 +122,8 @@ A typed subagent starts with (sub-agents.md, v2.1.316):
 - its MEMORY.md, when `memory` is set
 
 It doesn't see the parent conversation. A fork (`subagent_type: "fork"`, on by default since v2.1.232 in the terminal and since v2.1.302 in `-p`, the Agent SDK, desktop and VS Code) inherits the whole conversation, so name the agent type when you want a clean context.
+
+**Independent review boundaries.** `plugins/mz-base/shared/review-isolation.md` owns explicit inputs, qualification, controlled fallback and unavailable-review handling. Each isolated role and its dispatcher reads its shipped copy. Never fork or resume such a reviewer. Preserve legitimate per-mode evidence: the coverage examiner sees both sources, its answerer only one; the questioner excludes author notes while its answerer needs them. Dedicated blind-research and back-translation roles avoid stripping ordinary research or translation context. Actual request captures on Claude Code 2.1.332 show nested rules and SubagentStart injection despite startup omission. Codex 0.172.0 fresh history retains global/project instructions, and zero project-document bytes still retains global instructions. Body-only Codex role exports therefore carry explicit qualification requirements, not an invented native omission control. Controlled standalone profiles passed temporary fixtures, without proving managed-policy or filesystem confinement.
 
 Make the dispatch prompt self-contained first and compact second. The agent file already holds the general process, rules and output format, so the prompt carries only the task:
 
@@ -220,7 +223,7 @@ An agent whose output an orchestrator consumes, or that writes artifacts for lat
 
 - `DONE`: the work is complete. The orchestrator proceeds.
 - `DONE_WITH_CONCERNS`: the work is complete, with concerns flagged. The orchestrator settles correctness and scope concerns before review, and logs the rest to `state.md`.
-- `NEEDS_CONTEXT`: the agent can't continue without specific information. The orchestrator supplies it once, either by resuming the agent with `SendMessage` (changelog 2.1.304) or, where the agent can't be resumed (as on Codex), with a fresh dispatch. If the agent still lacks context, treat the result as `BLOCKED`. An agent in a blinded wave is the exception: resuming it with added context breaks the blind, so it counts as not returned (`branch-reviewer`, Wave B). A blinded agent stopped by `maxTurns` may be resumed once with a bare request to finish, adding no context.
+- `NEEDS_CONTEXT`: the agent can't continue without specific information. The orchestrator supplies it once, either by resuming the agent with `SendMessage` (changelog 2.1.304) or with a fresh dispatch. If the agent still lacks context, treat the result as `BLOCKED`. Isolated reviewers instead follow `plugins/mz-base/shared/review-isolation.md`: never resume them, including a bare finish continuation. If the role permits a corrected input set, use a new instance with only allowed inputs; otherwise record the review unavailable.
 - `BLOCKED`: a fundamental obstacle, such as a broken environment, an impossible constraint or an ambiguous spec. The orchestrator first tries the changes it can make itself: more context, a stronger model or a smaller task. When none applies, it escalates, and how depends on where it runs:
   - An orchestrator in an interactive main session asks the user with AskUserQuestion.
   - An orchestrator that is itself a subagent, or that runs where nobody can answer (`claude -p` without a permission host, `--permission-prompts none`, `dontAsk`), first finishes the work that doesn't depend on the answer. It then returns its own `STATUS: BLOCKED` with the blocker and the options (sub-agents.md; headless.md; permission-modes.md).
@@ -228,7 +231,7 @@ An agent whose output an orchestrator consumes, or that writes artifacts for lat
 
 An orchestrator that consumes `STATUS:` handles all four values. Without a handler, retries can loop silently, or `DONE_WITH_CONCERNS` gets treated as `DONE`.
 
-**Output with no valid final `STATUS:` line is never `DONE`**, and a partial marking overrides any `STATUS:` line in it. If the output is marked partial (`maxTurns`), resume the agent once with `SendMessage` where it can be resumed. If it failed with an API error or a usage limit, or the user stopped it, don't resume or re-dispatch it: treat it as `BLOCKED` and say why (changelog 2.1.246; sub-agents.md).
+**Output with no valid final `STATUS:` line is never `DONE`**, and a partial marking overrides any `STATUS:` line in it. If the output is marked partial (`maxTurns`), resume the agent once where permitted; isolated reviewers are excluded by the shared isolation contract. If it failed with an API error or a usage limit, or the user stopped it, don't resume or re-dispatch it: treat it as `BLOCKED` and say why (changelog 2.1.246; sub-agents.md). Finish independent reviews before reporting unavailable isolation, and never issue aggregate PASS while a mandatory isolated review is unavailable.
 
 **Order of contract tokens.** An agent emits only the tokens its archetype defines. A worker emits `STATUS:`. A reviewer that decides a gate adds `VERDICT:`. A web researcher adds disclosure tokens. When more than one appears, they follow this order so an orchestrator can parse them:
 

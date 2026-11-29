@@ -35,6 +35,8 @@ Each review costs three dispatches: the questioner on opus, the answerer on sonn
 
 ## Dispatch invariants
 
+Before each step, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and qualify the runtime for that mode's allowed inputs. Record its isolation evidence separately from the review outcome.
+
 These are binding on every consumer. Breaking one turns the review into the coder grading its own homework.
 
 1. **Typed agents, never forks.** Dispatch `pipeline-design-questioner` and `pipeline-design-answerer` by their registered names. mz-base registers both, so a plugin prefix on the Agent tool's list is `mz-base:`, never the consumer's own plugin (`mz-dev-pipe:pipeline-design-questioner` fails). A fork inherits the whole conversation, coder notes included.
@@ -202,12 +204,12 @@ A question's latest grade stands. Sound questions are never asked again.
 Report the outcome as `question_review: <value>`:
 
 - All three steps returned → `full`. A `No questions.` result is also `full`, with `questions: 0`.
-- The questioner failed, or wrote no `questions.md` → `unavailable`. Skip the rest; the review stands without this section's findings.
+- The questioner failed, or wrote no `questions.md` → `unavailable`. Skip dependent steps; preserve the other review findings and label this check incomplete.
 - The answerer failed → `unanswered`. List the questions in the report as `FYI:` and raise no findings.
 - The grader failed → `ungraded`. List the questions and answers as `FYI:` and raise no findings.
 - The consumer never reached its review step, such as a polish run whose quick fixes cleared every criterion → `not run`. No section beyond the summary line.
 
-A step counts as failed when it ends without `DONE` or `DONE_WITH_CONCERNS`, or when its output file is missing on disk. A questioner that returns `NEEDS_CONTEXT` may get more of its allowed inputs once, never the forbidden ones. An agent stopped by its turn limit may be resumed once with a bare "finish". Question review never blocks the report beyond what the severity rule allows.
+A step counts as failed when it ends without `DONE` or `DONE_WITH_CONCERNS`, when its output file is missing, or when its isolation is unavailable. A missing allowed input may be supplied once in a fresh dispatch with a new qualification, never by resuming a reviewer or supplying forbidden evidence. Partial output is not a completed review. Finish the other independent reviews before reporting the failure. A report may be delivered as incomplete; when question review is mandatory, do not emit `VERDICT: PASS` or advance its gate until every required step completes with verified isolation. This gate-completeness rule is separate from finding severity.
 
 ## Report section
 

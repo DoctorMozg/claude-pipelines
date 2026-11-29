@@ -110,6 +110,8 @@ The 16 lens agents (all opus) serve both `/brainstorm` and `/expert`.
 | `expert-naturalizer`       | sonnet | AI-pattern rewriter                  |
 | `expert-copywriter`        | opus   | Copy in the six `/copywrite` formats |
 
+The `/expert` round synthesizer starts as a new instance and reads only the current round's panel outputs under the [review isolation contract](shared/review-isolation.md). Startup instruction omission still needs runtime qualification for later rules and hook context. Independent panel work finishes before isolation failures are reported, and an unavailable required synthesis leaves the round incomplete. Later-round critics deliberately receive the earlier summary and their own critique, and the final report writer reads all rounds.
+
 ## Writing pipelines
 
 `/document` and `/copywrite` share one shape. The naturalize pass is mandatory. If it blocks, you get the un-naturalized draft and a warning.

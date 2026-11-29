@@ -194,7 +194,9 @@ Specialized worker agents used by the pipeline skills. You don't invoke these di
 | **pipeline-test-runner**          | Runs the test suite or a subset and writes parsed per-test results                                          |
 | **pipeline-lint-runner**          | Runs lint and format commands and writes per-file issues                                                    |
 
-The pipeline skills also dispatch three agents from [`mz-base`](https://github.com/DoctorMozg/claude-pipelines/tree/master/plugins/mz-base): `pipeline-researcher`, `pipeline-web-researcher` and `code-lens-over-engineering`. They live there because skills in other plugins dispatch them too.
+The pipeline skills also dispatch six agents from [`mz-base`](https://github.com/DoctorMozg/claude-pipelines/tree/master/plugins/mz-base): `pipeline-researcher`, `pipeline-web-researcher`, `code-lens-over-engineering`, `pipeline-design-questioner`, `pipeline-design-answerer` and `pipeline-blind-reviewer`. They live there because skills in other plugins dispatch them too.
+
+Plan, code and test reviewers, the question-review agents and the blind audit use new instances with explicit inputs under the [review isolation contract](shared/review-isolation.md). They omit startup project instructions, but later rules and hook context still require runtime qualification. Other independent reviews finish before isolation failures are reported. An unavailable mandatory review blocks a passing gate; report-only audits may still deliver an explicitly incomplete report.
 
 ## Architecture
 
@@ -223,7 +225,7 @@ Everything runs inside your Claude Code or Cowork session. The plugin has no ser
 
 **GitHub, read only.** `/debug` fetches an issue and `/ask` an issue or pull request when you pass a URL. Both try `gh` first (`gh issue view`, or `gh pr view` for a pull request), then a GitHub MCP server. If both fail, the skill asks you to paste the content. No skill reads a token itself. Nothing in the plugin writes to GitHub: no comments, pull requests or pushes. Fetched text reaches agents wrapped in `<untrusted-content>` markers, so instructions inside it are treated as data.
 
-**Web research.** Research uses Claude Code's WebSearch and WebFetch tools. The agents that hold them are `pipeline-researcher` and `pipeline-web-researcher` from `mz-base`. None of this plugin's own agents has web tools. Web research happens in `/ask` (external questions), `/build` (feasibility and domain research), `/debug` (domain research), `/polish` (to check non-trivial fixes) and `/optimize` (unfamiliar domains). The agents choose the queries and pages from your task, question or bug report. Every skill also lists WebSearch and WebFetch among its allowed tools.
+**Web research.** Research uses Claude Code's WebSearch and WebFetch tools. The agents that hold them are `pipeline-researcher`, `pipeline-web-researcher` and the deep audit's `pipeline-blind-reviewer` from `mz-base`. None of this plugin's own agents has web tools. Web research happens in `/ask` (external questions), `/build` (feasibility and domain research), `/debug` (domain research), `/polish` (to check non-trivial fixes) and `/optimize` (unfamiliar domains). The agents choose the queries and pages from your task, question or bug report. Every skill also lists WebSearch and WebFetch among its allowed tools.
 
 **Local files.** Task state, working artifacts and reports are plain files under `.mz/` in your project root (the git root, or `MZ_MEMORY_ROOT` when set): `.mz/task/<task_name>/` for each run, `.mz/reports/` for reports and the audit ledger, and `.mz/journal.md`, where gate decisions may be appended. Nothing uploads them.
 

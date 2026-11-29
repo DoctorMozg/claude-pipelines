@@ -9,7 +9,9 @@ allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git 
 
 ## Overview
 
-Orchestrates a plan-approve-translate-verify flow for translating documents, READMEs, and i18n resources. Discovery produces a reviewable plan; an approval gate blocks every dispatch until the user confirms; parallel `pipeline-translator` waves produce output with Tier-1 structural checks inside each agent; an LLM-as-Judge sweep runs Tier-2 semantic review across all chunks; uncertainty-driven Tier-3 probes (Wiktionary, MyMemory, back-translation) spend budget only on chunks the earlier tiers flagged. Verification is always on.
+Orchestrates a plan-approve-translate-verify flow for translating documents, READMEs, and i18n resources. Discovery produces a reviewable plan; an approval gate blocks every dispatch until the user confirms; parallel `pipeline-translator` waves produce output with Tier-1 structural checks inside each agent; an LLM-as-Judge sweep runs Tier-2 semantic review across all chunks; uncertainty-driven Tier-3 probes (Wiktionary, MyMemory, dedicated blind back-translation) spend budget only on chunks the earlier tiers flagged. Verification is always on.
+
+Before isolated semantic judging or back-translation, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify each role's allowed context. Ordinary translation retains its glossary and project memory. Finish independent work before reporting unavailable isolated checks; missing required verification blocks completion without a passing claim.
 
 ## When to Use
 
@@ -41,7 +43,7 @@ With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides ever
 - **Output mode.** Use the spec's `mode:`; with none, the default `sidecar`. `inplace` only with a literal `mode:inplace` in the spec. Every output path must match an `owns` glob; a path outside `owns` is a blocker, not an edit. A `FILE_EXISTS` flag on a path inside `owns` is fine to overwrite, since the unit owns it. Name it under `## Concerns` when the file isn't a previous run's output.
 - **Glossary and register.** The spec's glossary and style decisions win over the seeded glossary, and are passed to every translator as hard constraints. For terms the spec doesn't settle, use the seeded glossary as the skill does and record the choices in `glossary.json`. The skill's default register for the target language stands; a term that has no safe rendering and can't stay verbatim is a blocker.
 - **Plan gate (Phase 1.5).** Auto-approve per worker-mode.md, "Gates": write state, emit the plan as the Surface 1 message, skip the AskUserQuestion selector and continue as on Approve. No feedback loop runs, so `approval_iterations` stays 0 and `MAX_APPROVAL_ITERATIONS` never applies. Log it as `outcome: auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`.
-- **Pipeline.** Run every phase and dispatch every agent: `pipeline-researcher` for discovery and glossary, `pipeline-translator` for each chunk, the Tier-2 judges and the Tier-3 probes. Translating inline skips the structural and semantic checks the merge relies on. Pass the `owns` globs to every translator as a hard constraint.
+- **Pipeline.** Run every phase and dispatch every agent: `pipeline-researcher` for discovery and glossary, `pipeline-translator` for each chunk, the Tier-2 judges and `pipeline-back-translator` for required blind back-translation alongside the other Tier-3 probes. Translating inline skips the structural and semantic checks the merge relies on. Pass the `owns` globs to every translator as a hard constraint.
 - **Blockers.** A translator `BLOCKED`, a second `NEEDS_CONTEXT` from the same chunk, and any other point where the skill would ask: finish the chunks that don't depend on the answer, record the question and its options in `state.md`, set `Status: blocked` and end `STATUS: BLOCKED`. A chunk with an unresolved `Critical:` after Phase 6 is `DONE_WITH_CONCERNS`, as the skill already reports it.
 - **Final message.** After the Verification block, add `## Files changed` (one translated output path per line), then `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` or `## Blocker` when they apply, and the status line last. Don't commit.
 
@@ -136,13 +138,13 @@ Read `phases/translation_and_verification.md` on entry to Phase 2 and keep it lo
 - **Phase 2** — parallel `pipeline-translator` waves, each running Tier-1 structural verification before returning. State → `translation_complete`.
 - **Phase 3** — merge every `glossary_delta_<chunk_id>.json`, sweep for cross-file term drift, re-dispatch drifted chunks. State → `consistency_complete`.
 - **Phase 4** — LLM-as-Judge on every chunk via `ceil(total_chunks / MAX_JUDGE_BATCH)` parallel `pipeline-code-reviewer` dispatches. State → `judge_complete`.
-- **Phase 5** — Tier-3 only on chunks flagged uncertain or carrying a Tier-2 `Critical:`. Wiktionary and MyMemory bounded by their constants; back-translation only on chunks with a Tier-2 `Critical:`. State → `deep_verify_complete`.
+- **Phase 5** — Tier-3 only on chunks flagged uncertain or carrying a Tier-2 `Critical:`. Wiktionary and MyMemory bounded by their constants; `pipeline-back-translator` runs only on chunks with a Tier-2 `Critical:`. State → `deep_verify_complete`.
 - **Phase 6** — bounded re-translation on chunks with an unresolved `Critical:` finding, capped per chunk by `MAX_VERIFICATION_ATTEMPTS` shared with Phase 3.3 consistency re-dispatches. Phase 2.2 `NEEDS_CONTEXT` re-dispatches use a separate per-chunk `MAX_CONTEXT_RETRIES` counter. State → `retranslation_complete`.
 
 ### Phase 7: Finalization
 
 - Write `<task_dir>/summary.md` per the Phase 7.1 shape in `phases/translation_and_verification.md`.
-- Set `Status: complete`, `Phase: complete`, `phase_complete: true` and `what_remains: []` in `state.md`, and record `ended_at`, `final_outputs`, `escalations`, `phase_history`, `tier3_ledger_path`.
+- Set `Status: complete`, `Phase: complete`, `phase_complete: true` and `what_remains: []` only after all required isolated verification completed with verified isolation. Otherwise keep the task blocked with incomplete checks in `what_remains` and deliver an explicitly incomplete summary. Record `ended_at`, `final_outputs`, `escalations`, `phase_history`, `tier3_ledger_path` in either case.
 - Print the summary block to the user as the terminal orchestrator message.
 
 ## Common Rationalizations

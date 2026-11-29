@@ -1,5 +1,7 @@
 # Coverage Check
 
+Before each reviewer dispatch, read `<PLUGIN_ROOT>/shared/review-isolation.md`, qualify its runtime and permitted inputs, and use a new instance. Apply each mode's source boundary below; never share the private key with an answerer. If isolation is unavailable, finish the other independent checks, record that review as unavailable, and skip its dependent checks. Do not interpret missing evidence as a coverage gap or a clean result.
+
 ## Contents
 
 - What it proves
@@ -132,6 +134,7 @@ Output: <TASK_DIR>/coverage_<N>/probe.md
 
 Coverage passes when all of these hold:
 
+- every required review is qualified and complete under the isolation contract;
 - the audit has zero `contradicted` or `absent` claims after the quote check;
 - `probe.md` reads `VERDICT: PASS`;
 - `consistency.md` reads `VERDICT: PASS`, when it ran.

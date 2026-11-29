@@ -2,6 +2,8 @@
 
 Subject the draft to adversarial review, scaled to the decision's weight. A `heavy` decision earns the full four-lens opus panel plus a synthesizer, looped until it converges; a `light` decision gets one consolidated quick critic whose verdict stands alone. An exempt change (`ARTIFACT: none`) never reaches this phase.
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before critic dispatch. Qualify each critic's execution path and provide its explicit discussion inputs below to a new instance; no fork or resume. A critic with `isolation: unavailable` cannot supply a passing verdict. Finish all independent critics, preserve their findings, then report unavailable reviews together. Do not synthesize a complete panel or advance to Phase 4 until every required critic is qualified and complete.
+
 ## Inputs (from Phase 2)
 
 - `<PROJECT_ROOT>/.mz/task/<task_name>/draft.md` — the populated artifact, the single thing critics judge.

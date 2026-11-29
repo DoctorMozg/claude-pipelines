@@ -2,6 +2,8 @@
 
 Full detail for the critique-loop phase. Covers parallel dispatch of four specialist critics per iteration, synthesis, revision, and exit conditions.
 
+Before each critic wave, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify the four execution paths with only their listed design inputs and lens references. Use fresh instances, never forks or resumes. Finish the independent critics before reporting isolation failures. An unavailable critic is not a returned passing lens; preserve available findings but do not synthesize an aggregate PASS or WCAG PASS, or advance the design gate, while any mandatory critic is unavailable.
+
 ## Goal
 
 Iterate the draft until all four critics return `VERDICT: PASS` and the accessibility-specialist returns `WCAG_GATE: PASS`, or until `MAX_DESIGN_ITERATIONS` is hit.

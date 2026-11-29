@@ -81,6 +81,8 @@ After each wave, apply `discuss.md`'s rules per child. A heavy child's verdict a
 
 ## Step 3.5: Consistency across the children
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify a new consistency reviewer for the listed drafts, records, ledger and givens. If unavailable, finish other independent child work and report the missing check without a consistency PASS; do not advance to composition as though it succeeded. Earlier child critics use the same contract through govern's discussion phase.
+
 When every child is `passed` or `unresolved`, dispatch `gov-critic-consistency` (model: **opus**), single agent:
 
 ```

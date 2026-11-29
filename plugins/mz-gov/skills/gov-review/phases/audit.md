@@ -2,6 +2,8 @@
 
 Resolve the artifact set, fan `gov-audit-reviewer` out across it in bounded parallel waves, collect each artifact's verdict, and write one review report. Read-only throughout — no artifact is edited.
 
+Before reviewer dispatch, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify the execution path for the artifact, rubric and listed supporting sources. Each artifact gets a fresh reviewer. Finish the independent artifact reviews before reporting isolation failures; an unavailable review is unscored with its reason, never PASS. The diagnostic report may complete with unscored records, but cannot claim the whole set passed.
+
 ## Contents
 
 - [1.1 Resolve the artifact set](#11-resolve-the-artifact-set)

@@ -1,0 +1,494 @@
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TypedDict, cast
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "plugins/mz-orchestrate/scripts/execution.py"
+type Json = str | int | float | bool | None | list[Json] | dict[str, Json]
+type Object = dict[str, Json]
+
+
+class Unit(TypedDict):
+    id: str
+    title: str
+    kind: str
+    repo: str
+    skill: str
+    spec: str
+    owns: list[str]
+    verify: str
+    depends_on: list[str]
+    status: str
+    base_commit: str
+    head_commit: str
+    exclusive: bool
+
+
+@dataclass
+class Execution:
+    root: Path
+    repo: Path
+    dag: Path
+    sidecar: Path
+    env: dict[str, str]
+    units: list[Unit]
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=cwd or self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        return result.stdout.strip()
+
+    def write_dag(self) -> None:
+        self.dag.write_text(
+            json.dumps({"task": "t", "project": str(self.repo), "units": self.units})
+        )
+
+    def unit(self, name: str, *depends: str, kind: str = "change") -> Unit:
+        value: Unit = {
+            "id": name,
+            "title": name,
+            "kind": kind,
+            "repo": str(self.repo),
+            "skill": "mz-dev-pipe:build",
+            "spec": f"Implement behavior {name}",
+            "owns": [f"src/{name}/*"] if kind == "change" else [],
+            "verify": "true",
+            "depends_on": list(depends),
+            "status": "pending",
+            "base_commit": self.git("rev-parse", "HEAD"),
+            "head_commit": "",
+            "exclusive": False,
+        }
+        self.units.append(value)
+        self.write_dag()
+        return value
+
+    def run(self, *args: str | Path, code: int = 0) -> Json:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dag",
+                str(self.dag),
+                "--state",
+                str(self.sidecar),
+                *map(str, args),
+            ],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert result.returncode == code, result.stdout + result.stderr
+        return cast(Json, json.loads(result.stdout))
+
+    def request(self, name: str, data: Object) -> Path:
+        path = self.root / f"{name}.json"
+        path.write_text(json.dumps(data))
+        return path
+
+    def state(self) -> Object:
+        return cast(Object, json.loads(self.sidecar.read_text()))
+
+    def merge(
+        self, name: str, path: str | None = None, lines: int = 1, *, record: bool = True
+    ) -> Unit:
+        value = next((item for item in self.units if item["id"] == name), None)
+        if value is None:
+            value = self.unit(name)
+        base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "-b", name)
+        target = self.repo / (path or f"src/{name}/value.txt")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("".join(f"line {number}\n" for number in range(lines)))
+        self.git("add", "--", str(target.relative_to(self.repo)))
+        self.git("commit", "-q", "-m", name)
+        value["base_commit"] = base
+        value["head_commit"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", name, "-m", f"merge {name}")
+        value["status"] = "merged"
+        self.write_dag()
+        if record:
+            self.run(
+                "record-merge",
+                "--unit",
+                name,
+                "--worktree",
+                self.repo,
+                "--commit",
+                self.git("rev-parse", "HEAD"),
+            )
+        return value
+
+    def group(self, name: str = "snapshot") -> Object:
+        return cast(
+            Object, self.run("group", "--repo", self.repo, "--snapshot-path", self.root / name)
+        )
+
+    def evidence(self, group: Object, **overrides: Json) -> Path:
+        artifact = self.root / f"{group['id']}-review.md"
+        artifact.write_text("Code and design reviewed at immutable snapshot. PASS.\n")
+        data: Object = {
+            "group": group["id"],
+            "base": group["base"],
+            "head": group["head"],
+            "units": group["units"],
+            "verdict": "PASS",
+            "isolation": "qualified",
+            "artifacts": [
+                {"path": str(artifact), "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest()}
+            ],
+            "roles": ["code", "design"],
+            "coverage": group["units"],
+        }
+        return self.request(f"{group['id']}-evidence", data | overrides)
+
+    def review(self, group: Object, code: int = 0, **overrides: Json) -> Json:
+        return self.run(
+            "review-result",
+            "--group",
+            str(group["id"]),
+            "--evidence",
+            self.evidence(group, **overrides),
+            code=code,
+        )
+
+
+@pytest.fixture
+def execution(tmp_path: Path) -> Execution:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = os.environ | {
+        "GIT_AUTHOR_NAME": "test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+    harness = Execution(tmp_path, repo, tmp_path / "dag.json", tmp_path / "execution.json", env, [])
+    harness.git("init", "-q", "-b", "main")
+    (repo / "base.txt").write_text("base\n")
+    harness.git("add", "base.txt")
+    harness.git("commit", "-q", "-m", "base")
+    harness.write_dag()
+    harness.run("init")
+    return harness
+
+
+def ready_ids(execution: Execution) -> list[str]:
+    return [str(item["id"]) for item in cast(list[Object], execution.run("ready"))]
+
+
+def test_initialization_preserves_dag_and_is_idempotent(execution: Execution) -> None:
+    before = execution.dag.read_bytes()
+    execution.run("init")
+    assert execution.state()["schema_version"] == 1
+    assert execution.dag.read_bytes() == before
+
+
+def test_unknown_schema_is_rejected_without_overwriting_evidence(execution: Execution) -> None:
+    state = execution.state() | {"schema_version": 999}
+    execution.sidecar.write_text(json.dumps(state))
+    before = execution.sidecar.read_bytes()
+    execution.run("init", code=2)
+    assert execution.sidecar.read_bytes() == before
+
+
+def test_ready_preserves_context_and_exclusive_rules(execution: Execution) -> None:
+    context = execution.unit("C_Context", kind="context")
+    execution.unit("A_Unit", "C_Context")
+    exclusive = execution.unit("X_Unit")
+    exclusive["exclusive"] = True
+    execution.write_dag()
+    assert ready_ids(execution) == ["X_Unit"]
+    exclusive["status"] = "running"
+    execution.write_dag()
+    assert ready_ids(execution) == []
+    exclusive["status"] = "failed"
+    context["status"] = "done"
+    execution.write_dag()
+    assert ready_ids(execution) == ["A_Unit"]
+
+
+def test_merged_dependency_waits_for_qualified_review(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    assert ready_ids(execution) == []
+    group = execution.group()
+    execution.review(group)
+    assert ready_ids(execution) == ["B_Unit"]
+
+
+@pytest.mark.parametrize("field", ["spec", "verify", "owns"])
+def test_changed_unit_contract_invalidates_earlier_review(execution: Execution, field: str) -> None:
+    merged = execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    execution.review(execution.group())
+    if field == "owns":
+        merged["owns"] = ["different/*"]
+    elif field == "spec":
+        merged["spec"] = "different acceptance"
+    else:
+        merged["verify"] = "false"
+    execution.write_dag()
+    assert ready_ids(execution) == []
+
+
+def test_group_is_bounded_to_three_units_and_freezes_snapshot(execution: Execution) -> None:
+    for name in ["A_Unit", "B_Unit", "C_Unit", "D_Unit"]:
+        execution.merge(name)
+    group = execution.group()
+    assert group["units"] == ["A_Unit", "B_Unit", "C_Unit"]
+    snapshot = Path(str(group["snapshot_path"]))
+    assert execution.git("rev-parse", "HEAD", cwd=snapshot) == group["head"]
+    assert execution.git("branch", "--show-current", cwd=snapshot) == ""
+    execution.merge("E_Unit")
+    assert execution.git("rev-parse", "HEAD", cwd=snapshot) == group["head"]
+
+
+def test_group_stops_before_400_line_budget_is_exceeded(execution: Execution) -> None:
+    execution.merge("A_Unit", lines=250)
+    execution.merge("B_Unit", lines=200)
+    assert execution.group()["units"] == ["A_Unit"]
+
+
+@pytest.mark.parametrize(
+    "path", ["auth/token.py", "schemas/user.json", "api/user.py", "db/change.sql"]
+)
+def test_risky_unit_is_reviewed_alone(execution: Execution, path: str) -> None:
+    execution.merge("A_Unit")
+    execution.merge("B_Unit", path)
+    execution.merge("C_Unit")
+    first = execution.group("first")
+    assert first["units"] == ["A_Unit"]
+    execution.review(first)
+    second = execution.group("second")
+    assert second["units"] == ["B_Unit"]
+
+
+def test_oversized_unit_is_not_dropped(execution: Execution) -> None:
+    execution.merge("A_Unit", lines=450)
+    assert execution.group()["units"] == ["A_Unit"]
+
+
+def test_existing_snapshot_is_never_forcibly_reused(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    snapshot = execution.root / "snapshot"
+    snapshot.mkdir()
+    marker = snapshot / "keep.txt"
+    marker.write_text("keep")
+    execution.run("group", "--repo", execution.repo, "--snapshot-path", snapshot, code=2)
+    assert marker.read_text() == "keep"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "code"),
+    [
+        ({"isolation": "unavailable"}, 4),
+        ({"verdict": "FAIL"}, 1),
+        ({"coverage": []}, 4),
+        ({"roles": ["code"]}, 4),
+        ({"head": "0" * 40}, 3),
+    ],
+)
+def test_incomplete_or_stale_review_cannot_release_dependency(
+    execution: Execution,
+    overrides: Object,
+    code: int,
+) -> None:
+    execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    execution.review(execution.group(), code=code, **overrides)
+    assert ready_ids(execution) == []
+
+
+def test_modified_review_artifact_invalidates_passing_evidence(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    group = execution.group()
+    execution.review(group)
+    (execution.root / f"{group['id']}-review.md").write_text("changed")
+    assert ready_ids(execution) == []
+
+
+def test_unrelated_descendant_merge_preserves_review(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    group = execution.group()
+    execution.merge("B_Unit")
+    execution.review(group)
+    execution.unit("C_Unit", "A_Unit")
+    assert "C_Unit" in ready_ids(execution)
+
+
+def test_overlapping_unreviewed_merge_does_not_release_dependent(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    execution.review(execution.group())
+    execution.merge("B_Unit", "src/A_Unit/value.txt", lines=2)
+    execution.unit("C_Unit", "A_Unit")
+    assert ready_ids(execution) == []
+
+
+def test_history_rewrite_invalidates_group(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    group = execution.group()
+    execution.git("reset", "--hard", str(group["base"]))
+    execution.review(group, code=3)
+
+
+@pytest.mark.parametrize("mismatch", ["head", "base", "repo", "first_parent", "status"])
+def test_merge_provenance_must_match_actual_unit(execution: Execution, mismatch: str) -> None:
+    unit = execution.merge("A_Unit", record=False)
+    merge = execution.git("rev-parse", "HEAD")
+    if mismatch == "head":
+        unit["head_commit"] = unit["base_commit"]
+    elif mismatch == "base":
+        unit["base_commit"] = unit["head_commit"]
+    elif mismatch == "repo":
+        other = execution.root / "unrelated"
+        other.mkdir()
+        execution.git("init", "-q", str(other))
+        unit["repo"] = str(other)
+    elif mismatch == "first_parent":
+        merge = unit["head_commit"]
+    else:
+        unit["status"] = "pending"
+    execution.write_dag()
+    execution.run(
+        "record-merge",
+        "--unit",
+        "A_Unit",
+        "--worktree",
+        execution.repo,
+        "--commit",
+        merge,
+        code=2 if mismatch == "status" else 3,
+    )
+    assert execution.state()["merges"] == {}
+
+
+def test_legacy_merged_unit_without_receipt_blocks_dependents(execution: Execution) -> None:
+    execution.merge("A_Unit", record=False)
+    execution.unit("B_Unit", "A_Unit")
+    assert ready_ids(execution) == []
+
+
+def test_parallel_check_receipts_do_not_lose_updates_or_hold_command_lock(
+    execution: Execution,
+) -> None:
+    import shlex
+
+    started = execution.root / "started"
+    release = execution.root / "release"
+    slow = execution.request(
+        "slow",
+        {
+            "id": "slow",
+            "worktree": str(execution.repo),
+            "timeout_seconds": 10,
+            "command": f"touch {shlex.quote(str(started))}; "
+            f"while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.01; done",
+            "cache_context": None,
+        },
+    )
+    fast = execution.request(
+        "fast",
+        {
+            "id": "fast",
+            "worktree": str(execution.repo),
+            "timeout_seconds": 10,
+            "command": "printf fast",
+            "cache_context": None,
+        },
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        waiting = pool.submit(execution.run, "check", "--request", slow)
+        try:
+            deadline = time.monotonic() + 5
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert started.exists(), "check never reached synchronization barrier"
+            independent = pool.submit(execution.run, "check", "--request", fast)
+            independent.result(timeout=3)
+        finally:
+            release.touch()
+        waiting.result(timeout=5)
+    assert set(cast(dict[str, Json], execution.state()["checks"])) == {"fast", "slow"}
+
+
+def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
+    execution: Execution,
+) -> None:
+    unit = execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    failed = execution.group("failed-snapshot")
+    execution.review(failed, code=1, verdict="FAIL")
+    records = cast(dict[str, Object], execution.state()["merges"])
+    assert records["A_Unit"]["review_group"] is None
+    assert ready_ids(execution) == []
+
+    base = execution.git("rev-parse", "HEAD")
+    execution.git("checkout", "-q", "-b", "A-repair")
+    (execution.repo / "src/A_Unit/fix.txt").write_text("repair\n")
+    execution.git("add", "src/A_Unit/fix.txt")
+    execution.git("commit", "-q", "-m", "repair")
+    unit["base_commit"] = base
+    unit["head_commit"] = execution.git("rev-parse", "HEAD")
+    execution.git("checkout", "-q", "main")
+    execution.git("merge", "-q", "--no-ff", "A-repair", "-m", "merge repair")
+    execution.write_dag()
+    repaired_head = execution.git("rev-parse", "HEAD")
+    execution.run(
+        "record-merge", "--unit", "A_Unit", "--worktree", execution.repo, "--commit", repaired_head
+    )
+    repaired = execution.group("repair-snapshot")
+    assert repaired["units"] == ["A_Unit"]
+    assert repaired["base"] == failed["base"]
+    assert repaired["head"] == repaired_head
+    assert set(cast(list[str], repaired["paths"])) == {
+        "src/A_Unit/value.txt",
+        "src/A_Unit/fix.txt",
+    }
+    assert repaired["changed_lines"] == 2
+    execution.review(repaired)
+    assert ready_ids(execution) == ["B_Unit"]
+
+
+def test_integration_head_as_unit_head_cannot_hide_risky_merge_diff(
+    execution: Execution,
+) -> None:
+    unit = execution.merge("A_Unit", "auth/session.py", lines=500, record=False)
+    unit["head_commit"] = execution.git("rev-parse", "HEAD")
+    execution.write_dag()
+    execution.run(
+        "record-merge",
+        "--unit",
+        "A_Unit",
+        "--worktree",
+        execution.repo,
+        "--commit",
+        unit["head_commit"],
+    )
+    execution.merge("B_Unit")
+    group = execution.group()
+    assert group["units"] == ["A_Unit"]
+    assert group["changed_lines"] == 500
+    assert group["paths"] == ["auth/session.py"]
+    records = cast(dict[str, Object], execution.state()["merges"])
+    assert records["A_Unit"]["risky"] is True

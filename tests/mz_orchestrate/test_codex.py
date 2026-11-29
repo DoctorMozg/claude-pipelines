@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -108,7 +109,91 @@ def notes(stdout: str) -> str:
     return stdout.split("--- notes ---\n")[1].split("\n--- report ---")[0]
 
 
+@pytest.fixture
+def approved_envelope(
+    envelope: Callable[..., Path],
+    repo: Path,
+    tmp_path: Path,
+) -> Callable[..., Path]:
+    def _approved_envelope(*, invalid: str | None = None) -> Path:
+        source_plan = tmp_path / "plan.md"
+        tooling = tmp_path / "tooling.md"
+        source_plan.write_text("Approved mul implementation.\n")
+        tooling.write_text("test_command: pytest\nlint_command: pre-commit\n")
+        selected = {
+            "id": "WU-1",
+            "title": "mul module",
+            "kind": "change",
+            "repo": str(repo),
+            "skill": "mz-dev-pipe:build",
+            "spec": "Add mul(a, b).",
+            "owns": ["calc/mul.py", "tests/test_mul.py"],
+            "verify": "true",
+            "depends_on": [],
+            "base_commit": git(repo, "rev-parse", "HEAD"),
+            "status": "running",
+        }
+        dag = tmp_path / "dag.json"
+        dag.write_text(json.dumps({"task": "t1", "project": str(repo), "units": [selected]}))
+        data: dict[str, object] = {
+            "schema_version": 1,
+            "procedure_version": "v1",
+            "approved": True,
+            "task": "t1",
+            "unit_id": "WU-1",
+            "units": [selected.copy()],
+            "source_plan": str(source_plan),
+            "tooling": str(tooling),
+            "reading_list": [str(repo / "calc/ops.py")],
+            "test_strategy": "Run pytest for multiply including zero and negative operands",
+            "helper_path": str(SCRIPT.parent / "execution.py"),
+            "dag_path": str(dag),
+        }
+        if invalid == "schema":
+            data["schema_version"] = 999
+        elif invalid == "identity":
+            data["unit_id"] = "another-unit"
+        elif invalid == "approval":
+            data["approved"] = False
+        contract = tmp_path / "contract.json"
+        contract.write_text(json.dumps(data))
+        message = envelope()
+        message.write_text(
+            message.read_text().replace(
+                "deadline:",
+                f"execution-profile: approved-unit-v1\nexecution-contract: {contract}\ndeadline:",
+                1,
+            )
+        )
+        return message
+
+    return _approved_envelope
+
+
 class TestDispatch:
+    def test_approved_profile_identity_reaches_actual_codex_brief(
+        self, run: Run, approved_envelope: Callable[..., Path], tmp_path: Path
+    ) -> None:
+        contract = tmp_path / "contract.json"
+        run(approved_envelope())
+        brief = (tmp_path / "codex.brief").read_text()
+        assert "execution-profile: approved-unit-v1" in brief
+        assert f"execution-contract: {contract}" in brief
+
+    @pytest.mark.parametrize("invalid", ["schema", "identity", "approval"])
+    def test_invalid_selected_profile_is_refused_before_worktree_or_codex(
+        self,
+        run: Run,
+        approved_envelope: Callable[..., Path],
+        repo: Path,
+        tmp_path: Path,
+        invalid: str,
+    ) -> None:
+        result = run(approved_envelope(invalid=invalid))
+        assert fields(result.stdout)["status"] == "REFUSED"
+        assert not (repo / ".claude/worktrees/orch-t1-WU-1").exists()
+        assert not (tmp_path / "codex.args").exists()
+
     def test_runs_the_skill_in_a_sandboxed_worktree_on_the_unit_branch(
         self, run: Run, envelope: Callable[..., Path], repo: Path, tmp_path: Path
     ) -> None:

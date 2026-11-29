@@ -5,7 +5,10 @@ tools: Read, Grep, Glob, Bash
 model: opus
 effort: medium
 maxTurns: 25
+omitClaudeMd: true
 ---
+
+Before starting, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and follow its qualification and explicit-input rules for this role and mode. If the required input boundary cannot be qualified, report `isolation: unavailable`, explain the blocker and end with `STATUS: BLOCKED`; do not emit `VERDICT: PASS`.
 
 ## Role
 

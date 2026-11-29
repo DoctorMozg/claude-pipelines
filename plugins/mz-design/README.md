@@ -80,7 +80,11 @@ The skill dispatches all eight agents. They're pipeline-only and aren't meant to
 
 ## Exit criteria
 
-The critique loop ends when all four critics return `VERDICT: PASS` (zero `Critical:` findings) **and** the accessibility-specialist returns `WCAG_GATE: PASS`. The accessibility-specialist recomputes every contrast ratio from scratch instead of trusting the writer's numbers. The gate fails on any of these:
+The critique loop ends when all four critics return `VERDICT: PASS` (zero `Critical:` findings) **and** the accessibility-specialist returns `WCAG_GATE: PASS`. The accessibility-specialist recomputes every contrast ratio from scratch instead of trusting the writer's numbers.
+
+All four critics use new instances with explicit design artifacts and lens references under the [review isolation contract](shared/review-isolation.md). They omit startup project instructions, but later rules and hook context still require a qualified runtime. Other independent critiques finish before an isolation failure is reported. An unavailable mandatory critic leaves the gate blocked.
+
+The gate fails on any of these:
 
 - text below 4.5:1
 - large text, UI components or focus indicators below 3:1

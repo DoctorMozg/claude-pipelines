@@ -4,6 +4,10 @@ Canonical source: AGENTS_GUIDELINES.md, "Status Protocol" and "Review Output" (r
 
 A dispatched agent whose output the orchestrator consumes, or that writes artifacts for a later phase, ends with a `STATUS:` line carrying one of four values. The orchestrator handles all four before it moves on. Without a handler, retries loop silently or `DONE_WITH_CONCERNS` passes as `DONE`.
 
+## Review isolation
+
+For a blind, source-bound or independent review, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` before dispatch. Its qualification and explicit-input rules take precedence over the continuation defaults below. Use a new reviewer instance, never a fork or resumed conversation. `isolation: unavailable` is not `DONE` or a passed check. Finish independent reviews, retain their findings and report the unavailable checks together. A missing mandatory review blocks gate advancement; deliver an explicitly incomplete report without `VERDICT: PASS`. Do not convert unavailable isolation into a fabricated code finding.
+
 ## DONE
 
 The work is complete. Proceed.
@@ -16,7 +20,7 @@ The work is complete, and the agent lists its concerns in a `## Concerns` sectio
 
 The agent can't continue without specific information, which it lists in a `## Required Context` section above the status line. Supply it once: resume the same agent with `SendMessage` and add the missing context, or, where the agent can't be resumed, dispatch it again with the context in the prompt. If it still lacks context, treat the result as `BLOCKED`.
 
-An agent in a blinded wave is the exception. Resuming it with added context breaks the blind, so it counts as not returned, and the wave's partial-completion rule applies (`blinded_lenses.md`, "Partial completion").
+An isolated reviewer is the exception. Do not resume it; a retry uses a fresh instance with only permitted inputs and newly qualified isolation. A blinded-wave reviewer with missing inputs counts as not returned under `blinded_lenses.md`, "Partial completion".
 
 ## BLOCKED
 
@@ -31,7 +35,7 @@ Don't re-run a blocked dispatch unchanged. An unanswered or timed-out question i
 
 Output with no valid final `STATUS:` line is never `DONE`, and a partial marking overrides any `STATUS:` line in it.
 
-- **Partial**, because the agent hit its turn limit (`maxTurns`): resume it once with `SendMessage` and say what is left. Explore and Plan agents can't be resumed.
+- **Partial**, because the agent hit its turn limit (`maxTurns`): for non-review work, resume it once with `SendMessage` and say what is left. Explore and Plan agents can't be resumed. Isolated reviewers instead follow the fresh-instance rule above.
 - **Failed** with an API error or a usage limit, or **stopped** by the user: don't resume or re-dispatch it. Treat it as `BLOCKED` and say why.
 - **Empty or malformed**: re-dispatch once with something changed, as `retry-policy.md` describes.
 
@@ -51,7 +55,7 @@ Every finding carries one label. `Critical:` blocks merge or plan advancement; `
 
 Only the agent that decides a gate emits a verdict, written as a bare line:
 
-- `VERDICT: PASS`: zero `Critical:` findings, however many advisory ones. Proceed.
+- `VERDICT: PASS`: zero `Critical:` findings and every mandatory isolated review completed with verified isolation, however many advisory findings exist. Proceed.
 - `VERDICT: FAIL`: at least one `Critical:` finding. Loop back and fix.
 
 ## Skill-specific overrides

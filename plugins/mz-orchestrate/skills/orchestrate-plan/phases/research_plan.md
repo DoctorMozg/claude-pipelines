@@ -76,6 +76,8 @@ When it returns, check that both files exist, then run `<DAG_SH> <TASK_DIR>/dag.
 
 ## Step 5: Review loop
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify a fresh reviewer instance with the explicit schema, source plan, DAG, brief and skill catalog below. Do not inherit the planner's conversation or previous reviewer history. An unavailable mandatory review blocks the plan gate; retain the artifacts and report the missing review after independent work finishes.
+
 Set `Phase: review` and `review_round: 1`.
 
 1. Dispatch `orchestrate-dag-reviewer` (model: **sonnet**, as pinned):
@@ -92,7 +94,7 @@ Set `Phase: review` and `review_round: 1`.
    Write the review to <TASK_DIR>/review_<n>.md.
    ```
 
-1. Check that the review file exists and take its last `VERDICT:` line.
+1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result.
 
 1. `VERDICT: PASS`: go to the plan gate.
 

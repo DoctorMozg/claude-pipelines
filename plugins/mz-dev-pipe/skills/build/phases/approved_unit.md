@@ -1,0 +1,68 @@
+# Approved Unit Execution
+
+Use this procedure only for an orchestration change unit with `skill: mz-dev-pipe:build`, `execution-profile: approved-unit-v1` and a readable `execution-contract`. Standalone build and ordinary worker mode keep the full build pipeline. This profile replaces research, replanning and repeated production reviews with approved inputs, local TDD and later grouped reviews. It does not change initial planning.
+
+## Entry and approved inputs
+
+Read the brief, the contract and `<PLUGIN_ROOT>/shared/worker-mode.md`. Require `approved: true`, `procedure_version: v1`, `unit_id`, exactly the matching approved unit in `units`, `source_plan`, `tooling`, `reading_list` and `test_strategy`. The contract supplies absolute `helper_path` and `dag_path`; check these identify the orchestrator helper and approved DAG, rather than deriving either from the build plugin directory. Confirm unit id, spec, owns, verify, repository and dependency identities match the dispatched unit. Read the named plan, tooling evidence and relevant reading list. A plan path or approval flag alone is insufficient: acceptance criteria, owned paths, verification command, test strategy and dependency/interface context must be explicit and internally consistent. Missing inputs return `STATUS: BLOCKED` with the missing facts. Do not invent a plan, run new research or silently downgrade a malformed selected profile.
+
+Resolve PROJECT_ROOT inside the unit worktree. Create the usual v2 build state, including `worker_unit`, `unattended: worker`, branch and starting commit. Use a stable task directory for this unit within that worktree. Record the profile, contract identity and required remaining stages. Preserve valid artifacts on recovery; never reset or overwrite them before checking receipts.
+
+Write `plan.md` as an execution projection of the approved unit: its original spec, acceptance criteria, owns, dependencies, test strategy and verification. This does not constitute a new planning or approval pass. Write `context.md` naming the approved reading list and required dependency/interface context, and `tooling.md` from validated supplied tooling evidence. Do not fabricate `research.md`. If the test writer or coder needs additional facts, return the precise blocker instead of dispatching research/planner agents.
+
+Check test authorability before dispatch: the contract must identify observable behaviors, runnable test framework/command, expected interfaces and required fixtures or boundary substitutes. An infrastructure failure, absent runner or unclear interface is not an expected RED result. Missing authorability blocks implementation.
+
+## Local command and phase receipts
+
+Use the supplied absolute `helper_path` under the caller's authorized Bash permissions; the helper belongs to mz-orchestrate, not mz-dev-pipe. Do not add an unrestricted Python grant. If those permissions are unavailable, return the required command as a blocker. The worker's state is `<PROJECT_ROOT>/.mz/orchestrate/execution.json`, never the controller's writable sidecar. Controller DAG and metadata are read-only.
+
+Expand all placeholders to absolute paths and use:
+
+```text
+python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json init
+python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <check-request.json>
+python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-save --request <phase-request.json>
+python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-resume --unit <unit_id> --phase <phase>
+```
+
+Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Read the returned log artifact as well as the exit code and bounded output. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
+
+After each completed stage, write a phase request containing `unit`, `phase`, `worktree`, nonempty `inputs` and `artifacts` path lists, `status: complete`, `procedure_version: v1` and `dependency_identity`. Dependency identity binds every dependency to its current semantic digest and head commit, or context result artifact hash; use `{}` only with no dependencies. Inputs include the approved contract, approved plan/context, relevant tooling and actual stage source/test files. Artifacts include the real stage report and output files. Never record an agent summary or a successful helper invocation as proof that a semantic gate passed.
+
+On retry in the same retained worktree, query `phase-resume` for `test_author`, `test_review`, `red`, `implementation` and `verification` in order. Read recovered artifacts and obey invalidation of changed stages and successors. A new worktree cannot reuse old worktree receipts. No agent is resumed or forked. If a review must run again, instantiate every reviewer fresh and qualify it again; valid artifact recovery is not an agent session continuation.
+
+## test_author
+
+Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require happy paths, boundaries, errors and required cross-unit interactions. It may edit only owned test paths, never production code or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it.
+
+Write `tests.md` mapping each acceptance criterion to test files and test names, with any cross-unit integration cases called out. Re-read those test files. Save `test_author` receipt with the written tests and coverage map. Verify: every promised behavior has an executable test target and production code remains untouched.
+
+## test_review
+
+Read `<PLUGIN_ROOT>/shared/review-isolation.md`. Before dispatch, qualify two fresh independent reviewers with explicit allowed inputs and rubric; neither uses forks, resumes, author transcript or inherited findings. Mandatory isolation unavailable means this gate is unavailable and implementation remains blocked. Finish both independent reviews before reporting qualification failures; an unqualified PASS is never approval.
+
+Dispatch the same two local roles as full build, in parallel with their explicit test-only sonnet model selection: `pipeline-test-reviewer` for coverage and quality, and `pipeline-code-reviewer` for test craftsmanship. Emit the normal manifest and rollup. Give them approved plan/acceptance criteria, tests.md, actual test files and a named minimal reading list. Require both valid PASS verdicts. Preserve the review artifacts separately as `test_review_<n>.md` and `test_code_review_<n>.md`.
+
+Repair findings through the opus test writer, retaining test-only scope, then run fresh qualified reviewers again. Keep the full build limit of three review rounds; exhaustion blocks. Save `test_review` receipt only after both pass. Verify: behavior coverage, meaningful assertions and test code quality pass before any coder dispatch.
+
+## red
+
+Run the newly authored test targets through a check request and write `red_run.md`: command, full output log path, each expected failure/error, unexpected passes and iteration count. Assert failures reflect missing behavior or required missing implementation symbols. Missing tools, fixture/setup failures, syntax errors, permission failures and unrelated dependency errors block rather than satisfy RED.
+
+Every new behavioral test must fail for its expected reason. Return unexpected passes to the test writer; after any test edit invalidate its test_review receipt and repeat fresh local reviews before rerunning RED. Keep the full build limit of two RED repair iterations. Save `red` phase receipt only once the expected failures are demonstrated; the failing command itself is not a successful check receipt. Verify: zero unexpected passes and no infrastructure failures.
+
+## implementation
+
+After validated RED only, dispatch one `pipeline-coder` using its existing opus pin for this already approved unit. Supply plan.md, context.md, owns, the exact failing test names from tests.md and red_run.md. Require exact approved behavior, no test edits or deletion, no weakened assertions, no unrelated refactoring, and `decisions.md` for non-obvious choices. A disputed test returns NEEDS_CONTEXT and blocks; the coder cannot repair it unilaterally.
+
+Run GREEN checks through the helper while implementing, reserving the exact unit verify command for the wrapper as below; tell the coder this command assignment explicitly. Have the coder remove any dead code/debug artifacts introduced by its own changes once GREEN is restored, then recheck. Do not dispatch the standalone optimizer/research/planner or production reviewers here. Check changed paths and test hashes against approved ownership and reviewed tests. Record the production file list and acceptance map in `implementation.md`, then save `implementation` receipt. Verify: approved behavior implemented without altering the reviewed tests.
+
+## verification and return
+
+Run the approved target tests, relevant regression tests, lint/format and configured type checks through check requests, using supplied tooling rather than rediscovery agents. Follow repository rules for command selection; where pre-commit is configured, run lint/format through `pre-commit run --files <changed files>`. Report absent tooling explicitly. Save actual command/log paths and outcomes in `checks.md`. Any failing required check blocks success and triggers a scoped coder fix followed by invalidated checks.
+
+The worker wrapper owns the unit's exact `verify` command and its verification receipt after build returns. Do not run that same command again here: mark it `pending-wrapper` in checks.md; when it is identical to a planned GREEN/lint/type check, leave that command to the wrapper once and say which checks it covers. Never claim a pending command passed. Distinct required checks still run locally. The wrapper completes the `verification` stage only after its unit verify and the local required checks pass; it must not skip a null-cache-context command by calling it reused.
+
+Return files, acceptance coverage, test review verdicts, RED evidence, checks, decisions and pending wrapper verification. Set `implementation: implemented`, `review: pending`, and `verify: pending-wrapper`. A local `STATUS: DONE` means this selected build procedure finished; the wrapper may still fail verification. It does not mean the unit or its dependents are review-approved. Leave build state `Status: running` with `what_remains` explicit about wrapper verification and cohort production code/design review; do not label all full-build phases complete or invent question-review telemetry. The wrapper records its local completion independently, and the controller tracks pending grouped review.
+
+The orchestrator owns fresh qualified production code/design reviews on immutable grouped integration snapshots, immediate individual risk reviews, dependency release and final integration completeness. None of those gates is satisfied by local implementation or merge status. Preserve user model selections and existing role pins throughout.

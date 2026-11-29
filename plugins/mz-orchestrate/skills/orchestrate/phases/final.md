@@ -4,7 +4,7 @@ Expand `<PROJECT_ROOT>`, `<SKILL_DIR>`, `<PLUGIN_ROOT>` and `<TASK_DIR>` before 
 
 The units are merged. This phase checks each integration branch as a whole, fixes what that check finds when the user says so, and brings each branch into the user's branch only after the final gate. It never pushes.
 
-Every check here runs through its agents, however small the change: the suite through the tooling detector and the test runner, lint and types through the lint runner, benchmarks through the measure runner, and the review as a unit through run.md. Running the tests yourself, or reading the diff in place of the review unit, skips the check this phase exists for. Every git step goes through `integrate.sh`; when it fails, report its message rather than retrying with `git` by hand.
+Mechanical suite, lint and type commands run directly through `EXEC check`, as run.md and review_groups.md define. Do not start a model session only to execute a known command. Tooling detection runs only when its named configuration evidence is missing or stale. Benchmarks retain their specialized measurement runner; independent final integration review retains its review unit. Git integration steps use `integrate.sh`; immutable review snapshots and evidence use execution.py.
 
 Set `Phase: final`, `phase_complete: false`, and `final_round: 1` unless state already has one. A resumed run starts again at Step 1, which is safe to repeat.
 
@@ -17,15 +17,15 @@ The user's branch may have moved during the run. For each repository, bring it i
 
 ## Step 2: Full suite, lint and types
 
-Reuse `<TASK_DIR>/final/<base>/tooling.md` from run.md Step 1; dispatch `mz-dev-pipe:pipeline-tooling-detector` (model as pinned) with `project_root: <worktree>` and that `output_path` only for a repository without one.
+Reuse validated `<TASK_DIR>/final/<base>/tooling.md` from run.md Step 1; dispatch `mz-dev-pipe:pipeline-tooling-detector` (model as pinned) only when the artifact or its configuration identity is missing or stale.
 
 The run's files in a repository are those `git -C <worktree> diff --name-only --diff-filter=d <start_branch>...HEAD` prints. Then, in one wave, for each repository:
 
-- When its tooling names a test command, dispatch `mz-dev-pipe:pipeline-test-runner` with `test_command: cd <worktree> && <test command>` and `output_path: <TASK_DIR>/final/<base>/tests_<final_round>.md`. Without one, record `suite: not-run` and ask nothing.
-- When it names a lint or format command, dispatch `mz-dev-pipe:pipeline-lint-runner` with `lint_command: cd <worktree> && <lint command>`, `format_command: cd <worktree> && <format command in check mode>`, such as `ruff format --check` or `prettier --check`, `scope_files:` the run's files, and `output_path: <TASK_DIR>/final/<base>/lint_<final_round>.md`. Never pass a format command that rewrites files.
-- When it names a type check command, dispatch `mz-dev-pipe:pipeline-lint-runner` with `lint_command: cd <worktree> && <type check command>`, no `format_command`, and `output_path: <TASK_DIR>/final/<base>/types_<final_round>.md`. A type check covers the whole project, since a change in one file breaks types in another.
+- When tooling names a test command, write a check request naming this worktree, the command, timeout, `id: final-tests-<base>-<final_round>` and `cache_context: null`, then run `EXEC check --request <path>`. Save its receipt and log with the final artifacts. Without a test command, record `suite: not-run` and ask nothing.
+- Run the configured lint/format checks the same way with distinct IDs. For projects using pre-commit, use `pre-commit run --files <run files>`; do not bypass it with direct linters. Otherwise use tooling's check-mode commands. Never silently rewrite files during final verification.
+- Run the configured whole-project type check through `EXEC check` with its own ID and receipt. Record explicitly when no type checker is configured. A changed sync/index/worktree identity invalidates earlier receipts; uncertainty always executes.
 
-Emit the wave manifest and rollup in run.md's format, with `Purpose: suite, lint and types per repository`. When a runner returns, read its artifact, not its summary:
+Report command IDs, actual exit status and log paths as checks finish. Commands in different repositories may run concurrently; commands that mutate one worktree must serialize. Read full failure artifacts when needed, forwarding at most 20 diagnostic lines:
 
 - Green, with a sync staged: `integrate.sh conclude <worktree>` and record the new `tip`.
 - Red, with a sync staged: `integrate.sh abort <worktree>`; record `suite: red after sync` and the failing tests.
@@ -36,16 +36,18 @@ Emit the wave manifest and rollup in run.md's format, with `Purpose: suite, lint
 
 ## Step 3: Review each integration branch
 
+First ensure every merged change has current qualified cohort evidence; pending, failed or unavailable groups remain open items. Final integration review covers the actual post-sync tree, original plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts as explicitly named evidence only to roles whose inputs permit it; do not inject findings or author notes into blind reviewers. Reuse neither old reviewer sessions nor pre-sync verification as final proof. Keep the full final review below once per repository; it is separate from bounded per-cohort production review.
+
 First run `git -C <worktree> diff --quiet <start_branch>...HEAD` for each repository. Exit 0 means the run changed nothing there (a sync merge alone doesn't count, since the three-dot diff starts at the merge base): record `review: no changes`, which Step 4 treats as a review with no findings, and add no unit for it. A review of an empty diff checks nothing, and a report of one reads like a pass.
 
-For each other repository whose suite isn't red, add a review unit and run it through the normal loop, so it goes to a review-role peer when one fits and to a subagent or a session otherwise:
+For each other repository whose suite isn't red, add a review unit and run it through the normal loop, so it goes to a review-role peer when one fits and to a subagent or a session otherwise. `<repo_index>` is its stable 1-based position among all repositories under `integration` in state, including those skipped here. Keep that order across review rounds and resumes. The numeric reference keeps IDs valid and distinct even when repository basenames contain punctuation, are long or repeat.
 
 1. Gather the coder notes. Concatenate the `<TASK_DIR>/units/<id>_decisions.md` files of this repository's `merged` change units that have one into `<TASK_DIR>/final/<base>/decisions.md`, each unit's text preceded by a line `# Unit <id>: <title>`; the entries keep their `## <choice>` headings. Skip this when no unit has notes.
 1. Write `<TASK_DIR>/final/<base>/review_<final_round>.json`:
-   `{"id": "FR<final_round>-<base>", "title": "Final review of <base>", "kind": "review", "repo": "<repo>", "skill": "mz-dev-git:review-branch", "owns": [], "verify": "true", "depends_on": [], "backend": "auto", "spec": "<spec>"}`. The spec opens with `Base branch: <start_branch>.`, which review-branch's worker mode diffs against, and says: review every change between `<start_branch>` and this branch's head (`git diff <start_branch>...HEAD`), the work of the whole run, whose plan is `<TASK_DIR>/source_plan.md`; report findings with a severity of `critical`, `major` or `minor`, a `file:line` and a one-line fix; change nothing. When the notes file exists, the spec ends with the line `Coder notes: <absolute path of <TASK_DIR>/final/<base>/decisions.md>`; keep the JSON valid, so the line sits in the string as `\n`.
+   `{"id": "FR<final_round>-<repo_index>_Review", "title": "Final review of <base>", "kind": "review", "repo": "<repo>", "skill": "mz-dev-git:review-branch", "owns": [], "verify": "true", "depends_on": [], "backend": "auto", "spec": "<spec>"}`. The spec opens with `Base branch: <start_branch>.`, which review-branch's worker mode diffs against, and says: review every change between `<start_branch>` and this branch's head (`git diff <start_branch>...HEAD`), the work of the whole run, whose plan is `<TASK_DIR>/source_plan.md`; report findings with a severity of `critical`, `major` or `minor`, a `file:line` and a one-line fix; change nothing. When the notes file exists, the spec ends with the line `Coder notes: <absolute path of <TASK_DIR>/final/<base>/decisions.md>`; keep the JSON valid, so the line sits in the string as `\n`.
 1. `dag.sh DAG add <that file> <REGISTRY>` (leave the registry out when there is none). It prints `lint: ok`.
 
-Then run run.md Steps 2 to 4 until no `FR<final_round>-*` unit is `running` or `pending`, and come back to Step 4 here instead of going on to run.md Step 6. Each report lands at `<TASK_DIR>/units/<id>.md`. A review unit that ends anything but `done` counts as `review: not-run` for its repository, with the reason.
+Then run run.md Steps 2 to 4 until no `FR<final_round>-*_Review` unit is `running` or `pending`, and come back to Step 4 here instead of going on to run.md Step 6. Each report lands at `<TASK_DIR>/units/<id>.md`. A review unit that ends anything but `done` counts as `review: not-run` for its repository, with the reason.
 
 ## Step 4: Triage
 

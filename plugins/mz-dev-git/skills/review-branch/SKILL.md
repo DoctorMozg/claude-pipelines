@@ -11,7 +11,7 @@ allowed-tools: Agent, Bash(git rev-parse *), Bash(git branch --show-current *), 
 
 Launch the `branch-reviewer` agent to perform a comprehensive review of all changes on the current git branch against a base branch (default `main`). Produces a report under `.mz/reviews/`.
 
-The agent runs a two-wave analysis: Wave A is a 6-lens parallel fan-out (bugs, security, architecture, performance, maintainability, over-engineering) with full repo context; Wave B is a 3-researcher blinded adversarial pass (production reliability, security adversary, ops/SRE) dispatched as its own wave of typed `pipeline-researcher` agents with only the raw diff. Wave B is always-on — there is no opt-out — and surfaces "Blind Spots" that Wave A missed because of confirmation bias. Wave B's blinded prompts are shared with `audit depth:deep` via `<PLUGIN_ROOT>/shared/blinded_lenses.md` (single source of truth, no duplication).
+The agent runs a two-wave analysis: Wave A is a 6-lens parallel fan-out (bugs, security, architecture, performance, maintainability, over-engineering) with full repo context; Wave B is a 3-researcher blinded adversarial pass (production reliability, security adversary, ops/SRE) dispatched as its own wave of typed `pipeline-blind-reviewer` agents with only the raw diff. Wave B is always-on — there is no opt-out — and surfaces "Blind Spots" that Wave A missed because of confirmation bias. Wave B's blinded prompts are shared with `audit depth:deep` via `<PLUGIN_ROOT>/shared/blinded_lenses.md` (single source of truth, no duplication).
 
 ## When to Use
 
@@ -67,6 +67,8 @@ If on main/master, inform the user there is nothing to review and set `state.md`
 
 ### 2. Launch the branch-reviewer agent
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before requesting the isolated child reviews. The branch-reviewer keeps its consolidation context; its required independent reviewers need qualified, fresh explicit-input contexts.
+
 Dispatch `Agent(branch-reviewer)` with the following prompt and wait for its report:
 
 ```
@@ -81,7 +83,7 @@ Use researcher agents for domain research if the implementation topic is complex
 Save the report to <PROJECT_ROOT>/.mz/reviews/ using the naming convention: <YYYY_MM_DD>_review_branch_<branch_name><_vN>.md (append _v2, _v3 etc. if a report with the same base name already exists).
 ```
 
-Update `state.md` to `Phase: 2` before dispatch. When the agent returns, check that the report file exists on disk and isn't empty, then set `Phase: 3` and `Status: complete`.
+Update `state.md` to `Phase: 2` before dispatch. When the agent returns, check that the report file exists and is not empty. Inspect its required-review isolation and completion results before setting `Phase: 3`: unavailable isolation or a missing mandatory review means `Status: blocked`, no `VERDICT: PASS`, and a user summary of the incomplete checks after all independent work finishes. Otherwise set `Status: complete`. Preserve the report and its valid findings in either case.
 
 ### 3. Report to user
 

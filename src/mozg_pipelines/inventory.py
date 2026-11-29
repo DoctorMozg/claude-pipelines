@@ -83,6 +83,7 @@ class PackageInventory(MarketplaceModel):
     hook_config: RepositoryPath | None = None
     script_sources: tuple[RepositoryPath, ...] = ()
     shared_root: RepositoryPath | None = None
+    references_root: RepositoryPath | None = None
 
 
 class MigrationPlanLoadFailure(StrEnum):
@@ -259,6 +260,7 @@ def discover_packages(plan: MigrationPlan, repository_root: Path) -> tuple[Packa
                 hook_config=_source_file(root, source_root / "hooks" / "hooks.json"),
                 script_sources=_source_files(root, source_root / "scripts", "*"),
                 shared_root=_source_directory(root, source_root / "shared"),
+                references_root=_source_directory(root, source_root / "references"),
             )
         )
     return tuple(packages)
@@ -313,6 +315,7 @@ def build_codex_package_spec(
         hooks=_build_hook_specs(package),
         scripts=_build_script_specs(package),
         shared_root=package.shared_root,
+        references_root=package.references_root,
     )
     policy = ProviderPolicy(
         provider=Provider.CODEX,

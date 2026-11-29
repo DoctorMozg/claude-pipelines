@@ -23,6 +23,10 @@ command -v codex >/dev/null || fail "the codex CLI is not on PATH"
 field() { sed -n "/^$1: /{s///p;q;}" "$envelope"; }
 task=$(field task) unit=$(field unit) title=$(field title) kind=$(field kind) skill=$(field skill)
 base=$(field base-commit) branch=$(field branch) owns=$(field owns) verify=$(field verify)
+profile=$(field execution-profile) contract=$(field execution-contract)
+profile=${profile:-full}
+contract=${contract:-none}
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 spec=$(sed -n '/^--- spec ---$/,/^END ORCH-UNIT$/{/^--- spec ---$/d;/^END ORCH-UNIT$/d;p;}' "$envelope")
 for key in task unit kind skill base branch; do
   [ -n "${!key}" ] || fail "the envelope in $envelope has no ${key/base/base-commit} line"
@@ -55,14 +59,53 @@ if [ "$skill" != direct ]; then
     result REFUSED not-run none "" "skill not installed: $plugin is not installed and enabled in Codex"
 fi
 
+case $profile in
+full) ;;
+approved-unit-v1)
+  if [ "$kind" != change ] || [ "$skill" != mz-dev-pipe:build ] || [ ! -r "$contract" ]; then
+    result REFUSED not-run none "" "invalid approved-unit-v1 contract or skill"
+  fi
+  if ! jq -e --arg unit "$unit" --arg repo "$repo" --arg base "$base" \
+    --arg spec "$spec" --arg verify "$verify" --arg owns "$owns" \
+    --arg helper "$script_dir/execution.py" \
+    '.schema_version == 1 and .procedure_version == "v1" and .approved == true
+     and .unit_id == $unit and .helper_path == $helper
+     and (.source_plan | type == "string" and length > 0)
+     and (.tooling | type == "string" and length > 0)
+     and (.dag_path | type == "string" and length > 0)
+     and (.reading_list | type == "array")
+     and (.test_strategy | type == "string" and length > 0)
+     and ([.units[] | select(.id == $unit)] | length == 1)
+     and ([.units[] | select(.id == $unit)][0] |
+       .repo == $repo and .base_commit == $base and .spec == $spec
+       and .verify == $verify and (.verify | length > 0)
+       and .skill == "mz-dev-pipe:build" and .kind == "change"
+       and (.owns | type == "array" and length > 0)
+       and (.owns == ($owns | split(",") | map(gsub("^\\s+|\\s+$"; "")))))' "$contract" >/dev/null; then
+    result REFUSED not-run none "" "approved execution identity does not match envelope"
+  fi
+  dag_path=$(jq -r .dag_path "$contract")
+  for input in "$dag_path" "$(jq -r .source_plan "$contract")" "$(jq -r .tooling "$contract")"; do
+    [ -r "$input" ] || result REFUSED not-run none "" "missing approved input: $input"
+  done
+  if ! jq -e --arg unit "$unit" --slurpfile dag "$dag_path" \
+    'def binding: {id,kind,repo,skill,spec,owns,verify,depends_on,base_commit};
+     [.units[] | select(.id == $unit) | binding] ==
+     [$dag[0].units[] | select(.id == $unit) | binding]' "$contract" >/dev/null; then
+    result REFUSED not-run none "" "execution contract is stale against current DAG"
+  fi
+  ;;
+*) result REFUSED not-run none "" "unknown execution-profile: $profile" ;;
+esac
+
 if ! git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
   ! git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
   result FAILED not-run none "" "worktree: $(cat "$out/git.log")"
 fi
 
 mkdir -p "$wt/.mz/orchestrate"
-printf '# Unit %s: %s\n\n- task: %s\n- kind: %s\n- skill: %s\n- owns: %s\n- verify: %s\n\n## Spec\n\n%s\n' \
-  "$unit" "$title" "$task" "$kind" "$skill" "$owns" "$verify" "$spec" >"$wt/.mz/orchestrate/unit.md"
+printf '# Unit %s: %s\n\n- task: %s\n- kind: %s\n- skill: %s\n- owns: %s\n- verify: %s\n- execution-profile: %s\n- execution-contract: %s\n\n## Spec\n\n%s\n' \
+  "$unit" "$title" "$task" "$kind" "$skill" "$owns" "$verify" "$profile" "$contract" "$spec" >"$wt/.mz/orchestrate/unit.md"
 
 if [ "$skill" = direct ]; then
   prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
@@ -85,6 +128,10 @@ DONE | DONE_WITH_CONCERNS | BLOCKED) ;;
 *) result FAILED not-run none "" "codex exited $code without a STATUS line: $(tail -n 5 "$out/stderr.log")" ;;
 esac
 
+if [ "$status" = BLOCKED ]; then
+  result BLOCKED not-run none "" "$notes"
+fi
+
 if [ "$kind" != change ]; then
   # A review or context skill names its report under `## Report`; the text goes back whole,
   # because a context unit's dependents read it after this worktree is gone.
@@ -100,7 +147,36 @@ fi
 verified=not-run
 if [ -n "$verify" ]; then
   verified=fail
-  (cd "$wt" && bash -c "$verify") >"$out/verify.log" 2>&1 && verified=pass
+  if [ "$profile" = approved-unit-v1 ]; then
+    local_state=$wt/.mz/orchestrate/execution.json
+    for phase in test_author test_review red implementation; do
+      if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
+        phase-resume --unit "$unit" --phase "$phase" --worktree "$wt" >"$out/phase-$phase.json"; then
+        result BLOCKED not-run none "" "missing or stale $phase evidence; see $out/phase-$phase.json"
+      fi
+    done
+    request=$wt/.mz/orchestrate/verify-request.json
+    jq -n --arg id "unit-verify-$unit" --arg worktree "$wt" --arg command "$verify" \
+      '{id:$id,worktree:$worktree,command:$command,timeout_seconds:600,cache_context:null}' >"$request"
+    python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
+      check --request "$request" >"$out/verify-receipt.json" && verified=pass
+    [ "$verified" = pass ] || result FAILED fail none "" "verify failed; see $out/verify-receipt.json"
+    # The wrapper records its own stage only after the build's required artifacts validate.
+    inputs=$(git -C "$wt" ls-files --cached --others --exclude-standard -z | jq -Rs 'split("\u0000")[:-1]')
+    jq -n --arg unit "$unit" --arg wt "$wt" --arg receipt "$out/verify-receipt.json" \
+      --arg brief "$wt/.mz/orchestrate/unit.md" --argjson inputs "$inputs" \
+      --slurpfile implementation "$out/phase-implementation.json" \
+      '{unit:$unit,phase:"verification",worktree:$wt,status:"complete",procedure_version:"v1",
+        dependency_identity:$implementation[0].dependency_identity,
+        inputs:([$brief] + ($inputs | map($wt + "/" + .))),artifacts:[$receipt]}' \
+      >"$wt/.mz/orchestrate/verification-phase.json"
+    python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
+      phase-save --request "$wt/.mz/orchestrate/verification-phase.json" >"$out/verification-phase.json" ||
+      result BLOCKED pass none "" "verification evidence unavailable; see $out/verification-phase.json"
+    notes=$(printf 'implementation: implemented\nreview: pending\nevidence: %s\n%s' "$local_state" "$notes")
+  else
+    (cd "$wt" && bash -c "$verify") >"$out/verify.log" 2>&1 && verified=pass
+  fi
 fi
 
 IFS=, read -ra globs <<<"$owns"

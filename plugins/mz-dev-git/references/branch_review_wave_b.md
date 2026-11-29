@@ -4,11 +4,13 @@ branch-reviewer reads this file before Phase 3.6. It holds the dispatch, partial
 
 ## Phase 3.6 — Blind Audit (Wave B)
 
-**Dispatch this phase as its own wave after Phase 3.5 returns.** Wave A already fills the six-agent wave cap, and a fork would inherit Wave A's findings along with the whole conversation, so Wave B uses typed agents: three `pipeline-researcher` agents with diff-only prompts and one `pipeline-design-questioner` in ask mode, four agents in all. Phase 3.6 is mandatory — there is no `--no-blind` flag and no opt-out.
+Read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` first. Qualify the runtime and permitted evidence separately for every reviewer, using new instances without forks or resumes.
+
+**Dispatch this phase as its own wave after Phase 3.5 returns.** Wave A already fills the six-agent wave cap, and a fork would inherit Wave A's findings along with the whole conversation, so Wave B uses typed agents: three `pipeline-blind-reviewer` agents with diff-only prompts and one `pipeline-design-questioner` in ask mode, four agents in all. Phase 3.6 is mandatory — there is no `--no-blind` flag and no opt-out.
 
 ### 3.6.1 Read the shared prompts
 
-Read the single source of truth at `${CLAUDE_PLUGIN_ROOT}/shared/blinded_lenses.md`. For each role (`blinded_production`, `blinded_security`, `blinded_ops`), extract the literal text inside the fenced ```` ``` ```` block under that role's `###` header. The dispatch invariants in that file are binding: typed agents with diff-only prompts in their own wave after Wave A, raw diff only, model **opus**, agent `pipeline-researcher` (cross-plugin dispatch from `mz-base`).
+Read the single source of truth at `${CLAUDE_PLUGIN_ROOT}/shared/blinded_lenses.md`. For each role (`blinded_production`, `blinded_security`, `blinded_ops`), extract the literal text inside the fenced ```` ``` ```` block under that role's `###` header. The dispatch invariants in that file are binding: typed agents with diff-only prompts in their own wave after Wave A, raw diff only, model **opus**, agent `pipeline-blind-reviewer` (cross-plugin dispatch from `mz-base`).
 
 Read `${CLAUDE_PLUGIN_ROOT}/shared/question_review.md` as well. Its dispatch invariants, the Step Q, A and G prompt blocks, the file contracts, the severity rule, the partial-completion values and the report section are binding, and you build every question-review prompt from its blocks rather than from memory. Use `<qr_dir>` = `$ARTIFACT_ROOT/.mz/task/<task_name>/question_review/`, created before dispatch, and `<repo root>` = `$CODE_ROOT`.
 
@@ -24,16 +26,16 @@ For the questioner, also collect the branch's task text: the PR title and body f
 
 ### 3.6.3 Dispatch the three blinded researchers and the questioner
 
-In a SINGLE new assistant message, dispatch all three `pipeline-researcher` agents and the `pipeline-design-questioner` in parallel tool-use blocks. For each role, the agent's prompt is the role's extracted block from `blinded_lenses.md` with the literal placeholder `<raw diff output>` replaced by the captured diff (still wrapped inside the existing `<untrusted-content>...</untrusted-content>` envelope from the prompt template). The questioner's prompt is the Step Q block from `question_review.md`, filled with the same diff, the task text from 3.6.2 and the `<qr_dir>` paths. Do not add scope, the Known Concerns Map, Wave A findings, or any consolidated artifact to any of the four — those would defeat the blind.
+In a SINGLE new assistant message, dispatch all three `pipeline-blind-reviewer` agents and the `pipeline-design-questioner` in parallel tool-use blocks. For each role, the agent's prompt is the role's extracted block from `blinded_lenses.md` with the literal placeholder `<raw diff output>` replaced by the captured diff (still wrapped inside the existing `<untrusted-content>...</untrusted-content>` envelope from the prompt template). The questioner's prompt is the Step Q block from `question_review.md`, filled with the same diff, the task text from 3.6.2 and the `<qr_dir>` paths. Do not add scope, the Known Concerns Map, Wave A findings, or any consolidated artifact to any of the four — those would defeat the blind.
 
 Emit the pre-dispatch manifest right before the `Agent` calls, and pass each role label as the call's `description`:
 
 ```
 Dispatching Wave B blind audit — 4 agents in parallel
 Purpose: diff-only adversarial audit and design questions on the same branch
-- pipeline-researcher — blinded production review
-- pipeline-researcher — blinded security review
-- pipeline-researcher — blinded ops review
+- pipeline-blind-reviewer — blinded production review
+- pipeline-blind-reviewer — blinded security review
+- pipeline-blind-reviewer — blinded ops review
 - pipeline-design-questioner — design questions (ask)
 ```
 
@@ -53,20 +55,20 @@ Once all four agents have reported, failed or been stopped, emit the post-wave r
 
 ```
 Wave complete (Wave B blind audit) — <returned>/4 agents returned
-- pipeline-researcher (blinded_production): <STATUS> — <summary, ≤8 words>
-- pipeline-researcher (blinded_security): <STATUS> — <summary, ≤8 words>
-- pipeline-researcher (blinded_ops): <STATUS> — <summary, ≤8 words>
+- pipeline-blind-reviewer (blinded_production): <STATUS> — <summary, ≤8 words>
+- pipeline-blind-reviewer (blinded_security): <STATUS> — <summary, ≤8 words>
+- pipeline-blind-reviewer (blinded_ops): <STATUS> — <summary, ≤8 words>
 - pipeline-design-questioner (ask): <STATUS> — <N questions, ≤8 words>
 ```
 
-An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned. The thresholds below count the three researchers only; the questioner's outcome sets `question_review` in 3.6.5.
+An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned. Unavailable isolation and partial output also count as not returned; a completed artifact alone is not qualification. The thresholds below count the three researchers only; the questioner's outcome sets `question_review` in 3.6.5.
 
 - 3 of 3 returned → proceed to Phase 3.7 with `wave_b_completed: 3/3`, `blind_audit: full`.
 - 2 of 3 returned → proceed with `wave_b_completed: 2/3`, `blind_audit: partial`.
 - 1 of 3 returned → proceed with `wave_b_completed: 1/3`, `blind_audit: degraded`.
-- 0 of 3 returned → emit `wave_b_completed: 0/3`, `blind_audit: unavailable`. Skip 3.7.1–3.7.4 and run the rest of Phase 3.7. Wave A's interim verdict stands, apart from question-review findings.
+- 0 of 3 returned → emit `wave_b_completed: 0/3`, `blind_audit: unavailable`. Skip 3.7.1–3.7.4 and run the rest of Phase 3.7. Preserve Wave A findings, but do not declare the mandatory review gate passed.
 
-Wave B never blocks the report. It is additive — it can promote findings, surface blind spots, and corroborate Wave A signals; it cannot override Wave A or hide a Wave A `Critical:` already promoted by the two-signal gate.
+Finish all independent reviews before reporting unavailable checks. Deliver an explicitly incomplete report retaining every valid finding, but unavailable isolation or a missing required Wave B reviewer blocks gate advancement and forbids `VERDICT: PASS`. Finding corroboration never hides an existing Wave A `Critical:`.
 
 ### 3.6.5 Question review: answer and grade
 
@@ -96,7 +98,7 @@ Step complete (question review grade) — <returned>/1 agents returned
 - pipeline-design-questioner (grade): <STATUS> — <sound/unclear/not optimal counts>
 ```
 
-A failed answerer sets `question_review: unanswered` and a failed grader `question_review: ungraded`, as the shared file's "Partial completion" defines failure; in both cases the questions go to the report as `FYI:` and raise no findings. Otherwise `question_review: full`. Question review never blocks the report.
+A failed answerer sets `question_review: unanswered` and a failed grader `question_review: ungraded`, as the shared file's "Partial completion" defines failure; in both cases the questions go to the report as `FYI:` and raise no findings. Otherwise `question_review: full` only when each required step also has verified isolation. Complete other independent work before reporting unavailable steps. An incomplete mandatory question review cannot produce `VERDICT: PASS` or gate advancement, even when the report itself is ready.
 
 ## Phase 3.7 — Blinded Cross-Reference
 

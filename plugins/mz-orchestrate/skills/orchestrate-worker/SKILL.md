@@ -3,7 +3,7 @@ name: orchestrate-worker
 description: 'Runs one orchestration envelope as a worker: attaches, detaches, or runs a unit in its own worktree through the named skill. Use when an ORCH-ATTACH, ORCH-UNIT, ORCH-CANCEL, ORCH-STATUS or ORCH-DETACH message arrives.'
 argument-hint: <envelope text> [from:<sender address>]
 user-invocable: false
-allowed-tools: Skill, SendMessage, ListAgents, EnterWorktree, ExitWorktree, Read, Write, Edit, Glob, Grep, Bash(git rev-parse *), Bash(git status *), Bash(git worktree *), Bash(git checkout *), Bash(git add *), Bash(git commit *), Bash(git diff *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(pwd), Bash(claude --version)
+allowed-tools: Skill, SendMessage, ListAgents, EnterWorktree, ExitWorktree, Read, Write, Edit, Glob, Grep, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(git rev-parse *), Bash(git status *), Bash(git worktree *), Bash(git checkout *), Bash(git add *), Bash(git commit *), Bash(git diff *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(pwd), Bash(claude --version)
 ---
 
 # Orchestrate Worker
@@ -60,14 +60,16 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
 
 1. **Worktree.**
 
-   - Subagent, headless or started `--bg` worker (prompt-borne): stay in the current worktree and run `git checkout -B <branch> <base-commit>`.
+   - Subagent, headless or started `--bg` worker (prompt-borne): stay in the current worktree and run `git checkout -B <branch> <base-commit>` for a fresh attempt. For an explicitly retained approved-unit recovery, first validate the matching contract, branch, worktree and phase receipts; preserve its partial changes and do not reset it. An incompatible retained worktree blocks rather than discarding changes.
    - Peer: call EnterWorktree with `name: <UNIT_WORKTREE>`, which moves the session into a new worktree, then run `git checkout -B <branch> <base-commit>`. A `--bg` session can only edit inside a worktree, and an interactive one keeps its own checkout untouched this way.
-   - Check that `git rev-parse HEAD` equals `base-commit`. Otherwise the result is `FAILED` with the git output.
+   - Check that `git rev-parse HEAD` equals `base-commit` on a fresh attempt. A retained recovery must instead satisfy the exact recorded base and compatible receipts. Otherwise the result is `FAILED` with the git output.
    - A peer sends `ORCH-PROGRESS stage: worktree-ready`.
 
 1. **State.** After the worktree step, resolve PROJECT_ROOT and write `<PROJECT_ROOT>/.mz/task/<YYYY_MM_DD>_orchestrate_worker_<unit-slug>/state.md` (see State Management), with `task`, `unit`, `skill`, `branch`, `base_commit` and `from` keys.
 
 1. **Brief.** Write BRIEF in the format of `<PLUGIN_ROOT>/shared/worker-mode.md`, "Unit brief", from the envelope fields and its `spec` section.
+
+   Preserve `execution-profile` and `execution-contract` fields when supplied. `approved-unit-v1` is valid only for a complete approved `mz-dev-pipe:build` change unit. Read its contract and check unit/spec/owns/verify/base identity against this envelope; require `approved: true`, `procedure_version: v1`, `unit_id`, matching `units`, `source_plan`, `tooling`, `reading_list`, `test_strategy`, `helper_path` and `dag_path`. A missing or malformed selected contract blocks; do not silently fall back. Resolve helper_path to this plugin's `scripts/execution.py`. Keep controller paths read-only and use `<PROJECT_ROOT>/.mz/orchestrate/execution.json` for worker-local command and phase receipts. Do not pass session transcripts or historical reviewer findings as approved context.
 
 1. **Run.** A peer sends `ORCH-PROGRESS stage: skill-started`.
 
@@ -78,6 +80,8 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
 
 1. **Verify.** Run the unit's `verify` command in the worktree under this session's own permissions, and record `pass`, `fail` or `not-run` with the reason. A peer sends `ORCH-PROGRESS stage: verifying`.
 
+   For `approved-unit-v1`, the wrapper owns this exact command once after the build returns, including when it also covers GREEN/lint/type checks deferred as `pending-wrapper`. Write a local check request with `id: unit-verify`, `worktree`, the envelope's exact `command`, `timeout_seconds` and `cache_context: null`, then run `python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <request-path>`. Read its actual log and outcome; null cache context always executes. A duplicate may be omitted only with a valid helper receipt under complete proven input identity, never merely matching command text. Do not create a test/lint runner agent to run this command. Failed or unavailable verify prevents a successful result and commit. Once local required checks and wrapper verify pass, save a `verification` phase receipt using `phase-save --request <phase-request-path>` with unit, worktree, actual inputs/artifacts, status complete, procedure_version v1 and dependency_identity, as the approved-unit build procedure defines.
+
 1. **Commit.** Stage only the unit's `owns` paths, one `:(glob)<glob>` pathspec each: `git add -A -- ':(glob)<glob>' …`. Then `git commit -m "orch <unit>: <title>"`. Other changed or untracked files (caches, build output, an edit outside `owns`) stay uncommitted and are listed in `notes`. Nothing to commit for a `change` unit makes the result `DONE_WITH_CONCERNS` with note `no changes`. Record `head-commit`.
 
 1. **Result.** Build `ORCH-RESULT`:
@@ -85,6 +89,8 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
    - status: the skill's `STATUS`, or `FAILED` when the skill or a git step failed;
    - files: `git diff --name-only <base-commit>..HEAD`;
    - notes: the skill's `## Concerns` or `## Blocker` section, verbatim.
+
+   For the approved profile, include `implementation: implemented` only after local TDD and checks plus wrapper verification succeeded, otherwise `not-implemented`; include `review: pending`, never a reviewed claim. Attach the local phase/check evidence and acceptance coverage to the result's report text, including the wrapper verification outcome, so the controller can persist it before cleanup. Any command/evidence path is worker-local and cannot be assumed to survive worktree removal. The controller's grouped qualified review gate releases dependents; a successful implementation result alone does not.
 
    When the skill wrote a report, put its full text in the `--- report ---` section. For a `kind: change` unit, put the full text of the skill's `decisions.md` in the `--- decisions ---` section: the skill's task folder is the one under `<PROJECT_ROOT>/.mz/task/` whose `state.md` has a `worker_unit:` line naming BRIEF (`Grep` for it), and a folder without `decisions.md`, or no such folder, gives `none`. `.mz/` is gitignored, so these notes don't reach the integration branch, and the final review reads them from the result. The result is the only thing that leaves a subagent: it can't write outside its worktree, and a worktree that gained no commits is removed as soon as the subagent ends.
 

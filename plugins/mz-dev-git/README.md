@@ -34,7 +34,7 @@ Reviews every change on the current branch against a base branch (default `main`
 /review-branch develop      # compare against develop
 ```
 
-`branch-reviewer` walks each changed file and runs six lenses in parallel with full repo context. It then runs a blind audit: three adversarial researchers (production reliability, security, ops/SRE) see only the raw diff and surface "Blind Spots" the first wave missed. Alongside them, a question review asks up to eight questions about the branch's non-obvious choices ("why a hand-rolled retry loop instead of the existing helper?"), another agent answers them from the code, git history and design records, and the questioner grades each answer as sound, unclear or not optimal. A branch in an unfamiliar domain also gets a web research pass. The report is saved to `.mz/reviews/`.
+`branch-reviewer` walks each changed file and runs six lenses in parallel with full repo context. It then runs a blind audit: three `pipeline-blind-reviewer` instances (production reliability, security, ops/SRE) receive only the raw diff and surface "Blind Spots" the first wave missed. Alongside them, a question review asks up to eight questions about the branch's non-obvious choices ("why a hand-rolled retry loop instead of the existing helper?"), another agent answers them from the code, git history and design records, and the questioner grades each answer as sound, unclear or not optimal. A branch in an unfamiliar domain also gets a web research pass. The report is saved to `.mz/reviews/`.
 
 **Pipeline**: branch-info-collector gathers git metadata and prior review reports. Optional web research comes next, then 6 code-lens agents in parallel, then 3 blinded researchers and the design questioner, the answer and grade passes, and finally the consolidated report.
 
@@ -70,7 +70,9 @@ The scan reads metadata and counts, never diff content, and doesn't review code.
 
 Every finding carries one label: `Critical:`, `Nit:`, `Optional:` or `FYI:`. A new finding becomes `Critical:` only when its confidence is 80 or higher and two independent signals agree, either two lenses or a lens plus a matching blind-audit finding. Findings that only the blind audit raised are capped at `Optional:` or `FYI:` and listed under Blind Spots. Question review is the one exception to the two-signal rule: a choice graded *not optimal* is `Critical:` on its own when the grader names a better alternative, what the current choice costs and a `file:line`. An answer that only lacks a recorded reason stays at `Optional:`. Both are listed under Design Questions.
 
-The verdict line is `VERDICT: PASS` when there are no `Critical:` findings, `VERDICT: FAIL` otherwise.
+The verdict line is `VERDICT: PASS` when there are no `Critical:` findings and every required isolated review completed in a qualified runtime, `VERDICT: FAIL` when there are critical findings. An unavailable mandatory review leaves the gate blocked.
+
+The blind and question-review passes use new instances and explicitly allowed inputs under the [review isolation contract](shared/review-isolation.md). Startup instruction omission alone does not exclude later rules or hook context, so the runtime must be qualified. Independent reviews finish before isolation failures are reported, and a report with an unavailable mandatory review is marked incomplete.
 
 ## Agents
 
@@ -92,7 +94,7 @@ The skills dispatch these agents. Claude can also pick up the three orchestrator
 
 ## Cross-plugin dispatch
 
-`branch-reviewer` dispatches `pipeline-web-researcher`, `pipeline-researcher` and `code-lens-over-engineering`. `github-pr-reviewer` dispatches `pipeline-web-researcher`. Those three agents live in `mz-base` because skills in other plugins dispatch them too. Claude Code resolves agent names across all loaded plugins, and the manifest declares `mz-base` as a dependency, so it installs with `mz-dev-git`.
+`branch-reviewer` dispatches `pipeline-web-researcher`, `pipeline-blind-reviewer`, `code-lens-over-engineering`, `pipeline-design-questioner` and `pipeline-design-answerer`. `github-pr-reviewer` dispatches `pipeline-web-researcher`. Those five agents live in `mz-base` because skills in other plugins dispatch them too. Claude Code resolves agent names across all loaded plugins, and the manifest declares `mz-base` as a dependency, so it installs with `mz-dev-git`.
 
 ## Data and network
 
@@ -104,7 +106,7 @@ The plugin runs inside your Claude session and has no server of its own. As in a
   - The scan reads your login, the PRs in the repos you name that match review-requested, assigned, mentioned or authored by you, and per PR the title, author, labels, dates, draft flag, review decision, file paths, line counts, reviews and comment text. It does not read diff content.
   - The review reads your login, the PR title, description, labels and state, the full diff, reviews, inline and issue comments, review-thread resolution state, and the title and state of issues the PR links with `Fixes #N` or `Closes #N`.
 - **No agent writes to GitHub.** Nothing in the agent or skill files posts a comment, submits a review, applies a label or changes a PR. The one GraphQL call is a read query, and results go only to local reports. The agents' MCP access is a `mcp__github__*` wildcard, so the allowlist doesn't itself block a write tool. No prompt calls one.
-- **Web research uses Claude Code's WebSearch and WebFetch.** `branch-reviewer` and `github-pr-reviewer` have both tools. They use them, directly or through mz-base's `pipeline-web-researcher`, when the change touches an unfamiliar domain. The three blinded researchers (mz-base's `pipeline-researcher`, dispatched on every review) have the same tools. Claude picks the queries and pages. The prompts steer agents toward official docs and away from Stack Overflow, forums and undated blogs, which is guidance rather than a network filter. The scan agents, the collector and the five code-lens agents have no web tools.
+- **Web research uses Claude Code's WebSearch and WebFetch.** `branch-reviewer` and `github-pr-reviewer` have both tools. They use them, directly or through mz-base's `pipeline-web-researcher`, when the change touches an unfamiliar domain. The three blinded reviewers (mz-base's `pipeline-blind-reviewer`, dispatched on every review) have the same tools. Claude picks the queries and pages. The prompts steer agents toward official docs and away from Stack Overflow, forums and undated blogs, which is guidance rather than a network filter. The scan agents, the collector and the five code-lens agents have no web tools.
 - **Reports and state stay in your project.** Reports go to `.mz/reviews/`, task state and working files to `.mz/task/<task_name>/`. The working files include a copy of the branch diff. The plugin ships no hooks and no telemetry, and nothing is sent to the author.
 
 ## Support

@@ -6,6 +6,8 @@ Dispatch `vault-query-answerer` to produce an answer with inline `[[wikilink]]` 
 
 ## Step 1: Dispatch `vault-query-answerer`
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md`, qualify the answerer's source boundary, and use a fresh instance with only the question, vault scope, citation rules and output destinations. Keep hidden task history and earlier answers out. An unavailable or contaminated attempt is blocked, not a thin-vault result. Report that failure rather than reading or presenting an old answer artifact; fresh citation/structure retries must satisfy the same boundary.
+
 Dispatch the `vault-query-answerer` agent (model: sonnet) with this task-specific prompt:
 
 ```

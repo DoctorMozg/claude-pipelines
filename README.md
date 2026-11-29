@@ -235,7 +235,9 @@ Standalone agents and skills for everyday development. No pipeline orchestration
 | ------------------- | --------------------------- | ------------------------------------------------------- |
 | **construct-skill** | `/construct-skill <intent>` | Drafts a plugin skill in a marketplace repo, test-first |
 
-3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 4 shared pipeline agents (pipeline-researcher, code-lens-over-engineering, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
+3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 5 shared pipeline agents (pipeline-researcher, pipeline-blind-reviewer, code-lens-over-engineering, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
+
+Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls; neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude and Codex requirements and controlled fallbacks.
 
 **[Full documentation →](plugins/mz-base/)**
 
@@ -339,7 +341,7 @@ Research and content skills spun off from `mz-dev-pipe` — they produce reports
 | **explain**       | `/explain <scope>`       | Multi-angle code research → comprehensive report with Mermaid diagrams                               |
 | **translate**     | `/translate <request>`   | Discovery → glossary → plan → parallel translation → tiered verification, preserving markdown & code |
 
-1 agent (pipeline-translator). `/deep-research`, `/combine`, and `/explain` reuse `pipeline-web-researcher` and `pipeline-researcher` from `mz-base`.
+2 agents: pipeline-translator for translation with project terminology memory, and pipeline-back-translator for blind checks without the original, glossary or memory. `/deep-research`, `/combine`, and `/explain` reuse `pipeline-web-researcher` and `pipeline-researcher` from `mz-base`.
 
 **[Full documentation →](plugins/mz-research-pipe/)**
 

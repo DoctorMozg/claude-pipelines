@@ -2,7 +2,7 @@
 name: orchestrate
 description: 'Runs an approved plan as parallel units on workers in their own worktrees. Use when the user says "orchestrate this plan" or "split this across agents", or hands over a plan.md or design doc to execute. Not for making the plan (use orchestrate-plan).'
 argument-hint: '[<plan file> | task:<task_name> | this plan | resume [<task_name>]]'
-allowed-tools: Agent, Skill, SendMessage, ListAgents, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+allowed-tools: Agent, Skill, SendMessage, ListAgents, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate
@@ -41,9 +41,10 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 - **SKILL_DIR**: `${CLAUDE_SKILL_DIR}`; **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Expand both before reading a file, running a command or writing a dispatch prompt.
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `source_plan.md`, `skills.md`, `dag.json`, `compile_notes.md`, `review_<n>.md` and `gate.md`.
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`, the only writer of `dag.json` after the compiler. Never compute the ready set, a lint result or a status by hand.
+- **EXECUTION**: `python3 <PLUGIN_ROOT>/scripts/execution.py --dag <TASK_DIR>/dag.json --state <TASK_DIR>/execution.json`; filters DAG readiness by passing review evidence and records cohorts, checks and recoverable phases. Use its `ready` result for dispatch; a merged dependency alone is insufficient.
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_REVIEW_ROUNDS**: 3. A DAG that still fails review after three revisions has a problem the user should see.
-- **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which does every git step on the integration and unit branches.
+- **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns integration merges and landing. The execution helper owns immutable group snapshots and review/check evidence.
 - **MAX_WORKERS**: 3 units at once. Each worker runs a skill that dispatches about 6 agents of its own, and a session runs at most 20 subagents.
 - **MAX_FINAL_ROUNDS**: 2. The final review runs at most twice, so one round of fixes is checked before the final gate.
 - **CHECKPOINT_EVERY**: 3 merges into one repository between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.

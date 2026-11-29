@@ -128,6 +128,8 @@ Set `code_review_iteration = 0`.
 
 ### 7.1 Review code
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated review dispatch, including question ask/answer/grade steps. Qualify each role separately and pass only its listed inputs; the code reviewer may read the explicit plan, implementation file list and tests, while the questioner keeps its stricter evidence boundary. Use new instances, never forks or resumes. Finish independent reviews before reporting unavailable isolation. A missing required review blocks advancement without `VERDICT: PASS`, even when no code finding was raised.
+
 The reviewer goes out together with one question-review agent (7.1.5): the questioner on the first pass (`code_review_iteration = 0`), the answerer on a later pass that has open questions. Emit the pre-dispatch manifest before the pair, and pass each role label as the agent's `description`. With no open questions on a later pass, the reviewer goes alone and needs neither manifest nor rollup.
 
 ```
@@ -193,7 +195,7 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 The verdict is the merged one from 7.1.5.
 
-**If PASS**: proceed to Phase 8.
+**If PASS and every mandatory isolated review completed with verified isolation**: proceed to Phase 8. Otherwise retain findings, record unavailable or missing checks and block advancement without a passing verdict.
 
 **If FAIL and code_review_iteration < 3**:
 

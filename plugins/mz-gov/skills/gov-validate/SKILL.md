@@ -91,6 +91,7 @@ The final block gives the report path, the record counts by kind, the findings b
 ## Error Handling
 
 - `graph` or `check` exits 1 or 2 → record the script's message under `## Checks not run` in the report, and go on with the agents.
+- Reviewer isolation follows `<PLUGIN_ROOT>/shared/review-isolation.md`. Finish independent checks, then disclose unavailable reviews as checks not run; do not retry an unchanged unavailable boundary or count it as PASS. A diagnostic report can finish while explicitly incomplete.
 - An agent returns `NEEDS_CONTEXT` → supply what it names and dispatch once more. `BLOCKED`, no valid `STATUS:` line or no output file → retry once, then record that check as not run and go on.
 - Unreadable record files → list them in the report. They count as findings, since nothing else can check them.
 

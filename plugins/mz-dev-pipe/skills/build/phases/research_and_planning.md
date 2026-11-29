@@ -192,6 +192,8 @@ Set `plan_iteration = 0`.
 
 **Loop start:**
 
+Before this review, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify the runtime for the plan, task, research and relevant repository evidence. Use a new reviewer instance on every iteration, never a fork or resume. Record unavailable isolation as a blocked plan gate; do not request approval based on an unqualified PASS.
+
 Spawn a `pipeline-plan-reviewer` agent (model: **opus**) with:
 
 ```
@@ -225,7 +227,7 @@ Output a structured review:
 
 Save review to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
 
-**If PASS**: proceed to Phase 2.3.
+**If PASS with verified isolation**: proceed to Phase 2.3. Otherwise record `isolation: unavailable`, set the task blocked and preserve the review artifact without advancing.
 
 **If FAIL and plan_iteration < 3**:
 

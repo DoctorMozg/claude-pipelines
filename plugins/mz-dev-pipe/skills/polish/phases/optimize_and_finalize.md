@@ -61,6 +61,8 @@ Re-run all criterion checks and the full test and lint suite to ensure optimizat
 
 ### 5.3 Review optimization
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated reviewer dispatch. Qualify the runtime and allowed evidence, and use a new instance, never a fork or resume. The code reviewers may receive the explicit chunk files and optimization report. The over-engineering lens keeps its deliberate justification context. Finish all independent reviews before reporting isolation failures; unavailable isolation or a missing mandatory reviewer blocks advancement without `VERDICT: PASS`, regardless of finding severity. Preserve valid findings and write the incomplete checks to state.
+
 The reviewers and the over-engineering lens (the simplification pass below) go out together as one wave: one `pipeline-code-reviewer` per chunk optimized in this pass, plus the lens. Emit the pre-dispatch manifest before spawning them, and pass each role label as the agent's `description`:
 
 ```
@@ -101,6 +103,8 @@ Wave complete (optimization review) — <returned>/<dispatched> agents returned
 ```
 
 An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
+
+If any required reviewer is missing or has unavailable isolation, finish the other independent reviews, then block completion without a passing verdict. Do not treat an unreviewed chunk as approved or resume its reviewer.
 
 **If FAIL with one chunk**: Spawn `pipeline-coder`, with the decisions file path, to fix issues, re-run checks, re-review. Max 2 retries.
 

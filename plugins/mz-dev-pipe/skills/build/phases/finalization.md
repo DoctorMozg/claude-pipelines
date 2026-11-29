@@ -18,6 +18,8 @@ ______________________________________________________________________
 
 **Goal**: One last validation pass over all code (implementation + tests) together.
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before the final and post-refactor pipeline-code-reviewer dispatches. Qualify their runtime and explicitly listed evidence, and use a new instance every time, never a fork or resume. Let independent checks finish, then report unavailable isolation together. A missing mandatory isolated review blocks advancement and completion without `VERDICT: PASS`; retain all valid findings. The completeness checker and over-engineering lens keep their explicitly intended context.
+
 This phase dispatches two agents in one message: the final reviewer and the over-engineering lens described below. Emit the pre-dispatch manifest before launching them, and pass each role label as the agent's `description`:
 
 ```

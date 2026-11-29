@@ -208,14 +208,15 @@ An agent that returns no valid `STATUS:` line is listed as `NO RETURN BLOCK` and
 
 ## Wave B — Blinded Adversarial Lenses
 
-Dispatch 3 `pipeline-researcher` agents (model: **opus**, overriding the sonnet pin because blinded attacker-path tracing is accuracy-critical) and one `pipeline-design-questioner` in a **single message**, AFTER Wave A completes. Emit the pre-dispatch manifest before launching, and pass each role label as the agent's `description`:
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated dispatch. Qualify the runtime and allowed evidence for that role and mode; always use a new instance, never a fork or resumed reviewer.
+Dispatch 3 `pipeline-blind-reviewer` agents (model: **opus**, because blinded attacker-path tracing is accuracy-critical) and one `pipeline-design-questioner` in a **single message**, AFTER Wave A completes. Emit the pre-dispatch manifest before launching, and pass each role label as the agent's `description`:
 
 ```
 Dispatching Wave B blind audit — 4 agents in parallel
 Purpose: independent diff-only (or file-list-only for scope:global) adversarial review to break confirmation bias
-- pipeline-researcher — blinded production reliability adversary
-- pipeline-researcher — blinded security attacker
-- pipeline-researcher — blinded ops and SRE adversary
+- pipeline-blind-reviewer — blinded production reliability adversary
+- pipeline-blind-reviewer — blinded security attacker
+- pipeline-blind-reviewer — blinded ops and SRE adversary
 - pipeline-design-questioner — design questions, ask mode
 ```
 
@@ -236,9 +237,9 @@ The three blinded prompt blocks are the single source of truth at `<PLUGIN_ROOT>
 1. Read `<PLUGIN_ROOT>/shared/blinded_lenses.md`.
 1. For each role (`blinded_production`, `blinded_security`, `blinded_ops`), extract the literal text inside the fenced ```` ``` ```` block under that role's `###` header.
 1. Replace the literal placeholder `<raw diff output>` with the contents of `wave_b.diff` (the unified diff, or the labelled file list for `scope:global`; still wrapped inside the existing `<untrusted-content>...</untrusted-content>` envelope from the prompt template).
-1. Dispatch all three `pipeline-researcher` agents (model: **opus**, overriding the sonnet pin as above) in a single message using parallel tool calls. Each role's prompt becomes that agent's full input — do not add scope.md, the Known Concerns Map, Wave A findings, or any prior consolidation table.
+1. Dispatch all three `pipeline-blind-reviewer` agents (model: **opus**) in a single message using parallel tool calls. Each role's prompt becomes that agent's full input — do not add scope.md, the Known Concerns Map, Wave A findings, or any prior consolidation table.
 
-The dispatch invariants in `<PLUGIN_ROOT>/shared/blinded_lenses.md` (typed agents with diff-only prompts in their own wave after Wave A, raw diff only, opus, `pipeline-researcher`) are binding. Inlining the prompt text here would silently drift from `branch-reviewer`'s copy on the next edit — read from the reference instead.
+The dispatch invariants in `<PLUGIN_ROOT>/shared/blinded_lenses.md` (typed agents with diff-only prompts in their own wave after Wave A, raw diff only, opus, `pipeline-blind-reviewer`) are binding. Inlining the prompt text here would silently drift from `branch-reviewer`'s copy on the next edit — read from the reference instead.
 
 ### Wave B Design Questioner Prompt
 
@@ -266,13 +267,13 @@ Once every Wave B agent has reported, failed or been stopped and the responses a
 
 ```
 Wave complete (Wave B blind audit) — <returned>/<dispatched> agents returned
-- pipeline-researcher: <STATUS> — <summary, ≤8 words>
+- pipeline-blind-reviewer: <STATUS> — <summary, ≤8 words>
 - pipeline-design-questioner: <STATUS> — <summary, ≤8 words>
 ```
 
 An agent that returns no valid `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
 
-A Wave B researcher that doesn't return, or returns `NEEDS_CONTEXT`, is handled by the "Partial completion" section of `<PLUGIN_ROOT>/shared/blinded_lenses.md`: it counts as not returned, and with 0 of 3 back the corroboration step is skipped and Wave A's result stands. The questioner is handled by the "Partial completion" section of `<PLUGIN_ROOT>/shared/question_review.md`. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
+A Wave B researcher that doesn't return, or returns `NEEDS_CONTEXT`, is handled by the "Partial completion" section of `<PLUGIN_ROOT>/shared/blinded_lenses.md`: it counts as not returned, and with 0 of 3 back corroboration is skipped while Wave A findings are preserved. Unavailable isolation or partial output also counts as not returned. Finish independent reviews before reporting incomplete checks; a required isolated review cannot yield `VERDICT: PASS` or gate advancement while unavailable. A report-only audit may deliver an explicitly incomplete report. The questioner is handled by the "Partial completion" section of `<PLUGIN_ROOT>/shared/question_review.md`. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 
 ## Question Review — Answer and Grade
 

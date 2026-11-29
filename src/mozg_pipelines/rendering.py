@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from mozg_pipelines.manifest import NonEmptyText, PortableManifest, SemanticVersion
 from mozg_pipelines.models import (
@@ -73,6 +73,20 @@ _CODEX_COMMAND_HANDLER_FIELDS = frozenset(
     }
 )
 _DEPENDENCY_CONTRACT_PATH = Path("mozg-dependencies.json")
+_CODEX_REVIEW_ISOLATION = """## Required review isolation
+
+The orchestrator must read the plugin's shared/review-isolation.md and qualify the
+execution profile before dispatching this role. This requirement is not a native
+Codex instruction-omission control.
+
+Use fork_turns="none" for a new reviewer instance.
+Fresh history does not exclude ambient instructions, memory or hooks.
+Supply only the role's explicitly allowed inputs; never fork or resume a reviewer.
+If the required input boundary cannot be verified, report isolation: unavailable.
+Finish the other independent reviews before reporting the unavailable review.
+Never issue VERDICT: PASS when a mandatory review has isolation: unavailable.
+
+"""
 _CODEX_USER_PROMPT_JOURNAL = """#!/usr/bin/env bash
 set -euo pipefail
 
@@ -103,6 +117,15 @@ class SourceFrontmatter(BaseModel):
 
     name: NonEmptyText
     description: NonEmptyText
+    omit_claude_md: bool = Field(default=False, alias="omitClaudeMd", strict=True)
+    memory: str | None = None
+    skills: tuple[str, ...] | str | None = None
+
+    @model_validator(mode="after")
+    def isolated_roles_have_no_ambient_context(self) -> "SourceFrontmatter":
+        if self.omit_claude_md and (self.memory is not None or self.skills):
+            raise ValueError("isolated roles cannot enable persistent memory or preload skills")
+        return self
 
 
 class MarkdownDocument[FrontmatterT: SourceFrontmatter](FrozenModel):
@@ -185,6 +208,7 @@ def render_codex_package(spec: CodexPackageSpec) -> RenderResult:
             hook_paths = _render_hooks(spec, staging_root)
             script_paths = _render_scripts(spec, staging_root)
             shared_path = _render_shared(spec, staging_root)
+            _render_references(spec, staging_root)
             dependency_contract_path = _render_dependency_contract(spec, staging_root)
             _write_manifest(spec, staging_root)
 
@@ -245,13 +269,22 @@ def _render_shared(spec: CodexPackageSpec, staging_root: Path) -> Path | None:
     return target
 
 
+def _render_references(spec: CodexPackageSpec, staging_root: Path) -> None:
+    if spec.catalog.references_root is None:
+        return
+    _copy_source_tree(
+        spec, spec.source_root / spec.catalog.references_root, staging_root / "references"
+    )
+    logger.info("Rendered references folder %s", spec.catalog.references_root)
+
+
 def _render_role_resources(spec: CodexPackageSpec, staging_root: Path) -> tuple[Path, ...]:
     rendered_paths: list[Path] = []
     roles_by_name = {role.name: role for role in spec.catalog.roles}
     for resource in sorted(spec.catalog.role_resources, key=lambda item: (item.skill, item.role)):
         role = roles_by_name[resource.role]
         source_path = spec.source_root / role.source
-        document = _read_markdown(source_path, SourceFrontmatter)
+        document = _read_markdown(source_path, SourceFrontmatter, strict_yaml=True)
         if document.frontmatter.name != role.name:
             raise RenderError(
                 source_path,
@@ -261,8 +294,12 @@ def _render_role_resources(spec: CodexPackageSpec, staging_root: Path) -> tuple[
 
         target_path = staging_root / resource.target
         target_path.parent.mkdir(parents=True, exist_ok=True)
+        body = _adapt_contents(spec, source_path, document.body)
+        if document.frontmatter.omit_claude_md:
+            body = _CODEX_REVIEW_ISOLATION + body
+            logger.debug("Preserving review isolation requirement from %s", source_path)
         target_path.write_text(
-            _adapt_contents(spec, source_path, document.body),
+            body,
             encoding="utf-8",
         )
         rendered_paths.append(target_path.relative_to(staging_root))
@@ -601,6 +638,8 @@ def _write_manifest(spec: CodexPackageSpec, staging_root: Path) -> None:
 def _read_markdown[FrontmatterT: SourceFrontmatter](
     path: Path,
     frontmatter_type: type[FrontmatterT],
+    *,
+    strict_yaml: bool = False,
 ) -> MarkdownDocument[FrontmatterT]:
     try:
         contents = path.read_text(encoding="utf-8")
@@ -618,8 +657,35 @@ def _read_markdown[FrontmatterT: SourceFrontmatter](
 
     frontmatter_text = contents[4:closing_marker]
     try:
+        node = yaml.compose(frontmatter_text)
+        if isinstance(node, yaml.MappingNode):
+            seen_policy_keys: set[str] = set()
+            for key_node, _ in node.value:
+                if isinstance(key_node, yaml.ScalarNode) and key_node.value in {
+                    "omitClaudeMd",
+                    "memory",
+                    "skills",
+                }:
+                    if key_node.value in seen_policy_keys:
+                        logger.error(
+                            "Duplicate review policy field in %s: %s", path, key_node.value
+                        )
+                        raise RenderError(
+                            path,
+                            RenderFailure.INVALID_FRONTMATTER,
+                            f"duplicate review policy field: {key_node.value}",
+                        )
+                    seen_policy_keys.add(key_node.value)
         payload: object = yaml.safe_load(frontmatter_text)
     except yaml.YAMLError as error:
+        if strict_yaml:
+            # Required-field recovery would silently erase an agent's context policy.
+            logger.error("Cannot preserve role policy from malformed frontmatter in %s", path)
+            raise RenderError(
+                path,
+                RenderFailure.INVALID_FRONTMATTER,
+                "role frontmatter must be strict YAML",
+            ) from error
         logger.warning(
             "Provider frontmatter is not strict YAML in %s; extracting required fields: %s",
             path,
@@ -712,7 +778,11 @@ def _adapt_contents(spec: CodexPackageSpec, source_path: Path, contents: str) ->
 def _adapt_agent_call(spec: CodexPackageSpec, source_path: Path, match: re.Match[str]) -> str:
     role_name = match.group("role")
     if role_name in {role.name for role in spec.catalog.roles}:
-        return f"delegate to a Codex subagent using the {role_name} role prompt"
+        return (
+            f"delegate to a Codex subagent using the {role_name} role prompt; "
+            'read that prompt before spawning a new instance with fork_turns="none", '
+            "and follow its required input boundary"
+        )
     if not spec.catalog.dependencies:
         raise RenderError(
             source_path,
@@ -722,5 +792,7 @@ def _adapt_agent_call(spec: CodexPackageSpec, source_path: Path, match: re.Match
     dependency_names = ", ".join(spec.catalog.dependencies)
     return (
         f"delegate to a Codex subagent for the {role_name} task; consult the relevant installed "
-        f"skills from {dependency_names}, as declared in mozg-dependencies.json"
+        f"skills from {dependency_names}, as declared in mozg-dependencies.json; "
+        'read the role prompt before spawning a new instance with fork_turns="none", '
+        "and follow its required input boundary"
     )

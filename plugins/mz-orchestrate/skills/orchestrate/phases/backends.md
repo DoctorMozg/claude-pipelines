@@ -14,6 +14,10 @@ Resolve each ready unit's `backend` when it is dispatched, not at compile time, 
 
 Subagents, sessions and Codex runs together take at most `MAX_WORKERS` slots. Each peer runs one unit at a time, outside that limit; `fits` leaves out a peer that is busy.
 
+Every backend transports the same `execution-profile` and `execution-contract` fields verbatim; the brief retains them. Complete approved build units use `approved-unit-v1`, as the worker protocol defines; other units use `full`. Do not substitute `direct` for substantive work. The profile names the required procedure and agents, not a deadline shortcut. Keep the existing model and effort pins. Shell commands use the deterministic execution helper rather than another model session.
+
+After a lost worker, preserve a surviving worktree with validated phase artifacts. Start a fresh worker in that worktree, verify its repository, branch, base and contract identity, and enter the first invalid phase. Do not repeat checkout/reset or worktree creation on that recovery path. Use the native existing-worktree session facility when available; when a backend cannot re-enter safely, report that recovery is unavailable there and use a fresh attempt. Never resume isolated reviewer sessions. Codex's current wrapper creates fresh worktrees; recover its artifacts only through a separately validated existing-worktree session, never by silently resetting an old checkout.
+
 ## Subagent
 
 Dispatch `orchestrate-unit-runner` (model: **opus**, as pinned) with the envelope as the whole prompt and `unit <id>: <title>` as the description. Mark it `backend_used=subagent`. Its result arrives as a task notification: the last `ORCH-RESULT` in its output, with `worktreePath` and `worktreeBranch`, which you record with `dag.sh DAG mark <id> running worktree=<worktreePath> worktree_branch=<worktreeBranch>` before Step 3.

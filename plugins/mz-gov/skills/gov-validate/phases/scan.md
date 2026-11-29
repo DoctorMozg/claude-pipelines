@@ -2,6 +2,8 @@
 
 Four checks that need a reader: conflicts between accepted ADRs, threads left open, choices the code makes that no record holds, and design docs whose statements their ADRs can't back. They run in waves of at most **MAX_WAVE** agents, and each wave gets a manifest before it starts and a rollup after it ends.
 
+Read `<PLUGIN_ROOT>/shared/review-isolation.md` before isolated reviewer dispatches. Qualify consistency, thread and probe roles with only their explicit inputs, using fresh instances. Ordinary code research remains context-aware. If a review is unavailable, finish the independent checks, skip only its dependent work and list it under `## Checks not run`; never count it as a passing check or fabricate probe findings from missing answers. This report-only workflow may deliver an explicitly incomplete report.
+
 ## Inputs (from Phase 1)
 
 - `<TASK_DIR>/facts.md`: the record list with statuses and dates, and the design docs.
@@ -84,7 +86,7 @@ Wave complete (validation 1) — <returned>/<dispatched> agents returned
 - gov-coverage-prober: <STATUS>, <design doc>, <n> + <n> questions
 ```
 
-Check that each output file exists. A missing file is retried once, then that check is recorded as not run.
+Check that each output file exists and each isolated review is qualified. A missing file may receive one fresh dispatch with corrected allowed inputs, then that check is recorded as not run. An unavailable isolation boundary is not retried unchanged.
 
 ## Step 2.3: Blind answers
 
