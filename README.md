@@ -9,6 +9,8 @@ Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomou
 > [!TIP]
 > Skills compose. Most real tasks span 3–4 commands across multiple plugins — chain them end-to-end instead of reaching for any single skill in isolation. Click any workflow below to see the flow.
 
+<p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea rolls through /deep-research, /build and /review-branch and comes out as a cited report, tested code and a review verdict" width="100%"></p>
+
 <details open>
 <summary><b>Ship a new feature end-to-end</b> &nbsp;·&nbsp; <code>mz-research-pipe</code> + <code>mz-dev-pipe</code> + <code>mz-dev-git</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
 
@@ -261,6 +263,8 @@ ______________________________________________________________________
 
 Multi-lens deep review for local branches and GitHub pull requests. Runs six parallel code-review specialists (bugs, security, architecture, performance, maintainability, over-engineering) per change, plus a daily GitHub PR triage and per-PR deep-review pipeline.
 
+<p align="center"><img src="assets/gifs/review-branch.gif" alt="/review-branch fans out six lens agents, then three blinded reviewers, and writes one report with severity labels and a verdict" width="100%"></p>
+
 | Skill                | Command                    | What it does                                                                         |
 | -------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
 | **review-branch**    | `/review-branch [base]`    | Walks every branch change, fans out 6 code-lens agents, produces a structured report |
@@ -334,6 +338,8 @@ ______________________________________________________________________
 
 Research and content skills spun off from `mz-dev-pipe` — they produce reports and rewritten artifacts instead of mutating application code.
 
+<p align="center"><img src="assets/gifs/deep-research.gif" alt="/deep-research splits a topic into subtopics, waits for your approval, runs one web researcher per subtopic in parallel and writes a sourced report" width="100%"></p>
+
 | Skill             | Command                  | What it does                                                                                         |
 | ----------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
 | **deep-research** | `/deep-research <topic>` | Decompose → approval → parallel web research → cross-reference synthesis → report                    |
@@ -396,6 +402,8 @@ ______________________________________________________________________
 ### [Mozg Project Memory](plugins/mz-memory/) (`mz-memory`)
 
 Cross-session project memory that persists knowledge automatically — injects on session start and again after `/clear` or compaction, captures completed tasks on session end, and selectively injects relevant memory per prompt. It also collects lessons from review findings, failures and your corrections, curates them in the background, and lets you promote the recurring ones into project rules.
+
+<p align="center"><img src="assets/gifs/memory-lessons.gif" alt="A correction becomes a lesson, its count grows each time it recurs, and /lessons-promote turns it into a rule after approval" width="100%"></p>
 
 | Hook               | Event            | What it does                                                                                           |
 | ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------ |
@@ -484,6 +492,8 @@ User runs /build "add rate limiting to the API"
   ├─ Phase 11: Completeness checker verifies everything
   └─ Final: Summary report
 ```
+
+<p align="center"><img src="assets/gifs/build-tdd.gif" alt="/build runs research, plan, your approval, failing tests, parallel coders turning them green, review and a completeness check" width="100%"></p>
 
 Pipelines are designed around:
 
