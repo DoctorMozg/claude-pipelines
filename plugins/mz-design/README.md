@@ -4,6 +4,8 @@
 
 mz-design turns a UI/UX brief into a design document: ASCII wireframes, Mermaid flow diagrams and a computed WCAG contrast report. It scans your codebase for existing components and design tokens, researches the problem domain, drafts the document, then runs it past four specialist critics in parallel until all of them pass with zero WCAG AA contrast violations, for up to five rounds. It's for developers and designers who want a reviewed design document for a page, screen or flow before anyone builds it.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-design.gif" alt="/design-document drafts design.md, four critics review in parallel, and a WCAG contrast gate stays red until everything passes in iteration 2 of 5" width="100%"></p>
+
 **Works in:** Claude Code and Cowork. claude.ai chat loads the plugin's skill but ignores its agents, so the pipeline can't run there ([component support by app](https://claude.com/docs/plugins/platform-support)).
 
 ## Installation

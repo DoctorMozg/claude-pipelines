@@ -4,6 +4,8 @@
 
 mz-funny roasts your code in a character voice (a pirate, a drill sergeant, Yoda and four others) and ties every joke to a real finding. `/do-roast` first reads the target, measures its structure, checks the docs against the code and compares it with current best practice for your stack. Only then does a persona write the roast, and it may embellish tone but not invent a bug. It is for developers who want a funny read of their code, with receipts.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-funny.gif" alt="/do-roast pirate builds a findings dossier, roasts one finding with a citation, a made-up line is stamped NOT IN DOSSIER, and 7 costumed personas line up" width="100%"></p>
+
 **Works in:** Claude Code and Cowork. `do-roast` hands the writing to a `roast-<persona>` agent, and claude.ai chat loads skills but ignores agents, so nobody is there to deliver the roast.
 
 ## Installation

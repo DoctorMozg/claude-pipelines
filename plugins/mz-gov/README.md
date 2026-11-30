@@ -15,6 +15,8 @@ claude plugin install mz-gov
 
 ## How it works
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-govern-build.gif" alt="An ADR scroll is signed off in /govern, handed to /build where a robot lays a brick wall, then audited in /gov-review" width="100%"></p>
+
 An agent **proposes** a decision, a human **approves** it. Every governed decision carries machine-readable provenance (agent, model, timestamp, trigger) and a recorded sign-off, which closes the rubber-stamp gap that AI-authored changes are prone to.
 
 `govern` first screens the decision. A routine change, such as a behavior-preserving refactor, stops there with a one-line exemption note. For anything else it reads the project, its existing records and the code the decision names, then asks you up to four questions in one go: where the decision stands, which options are in play, what matters most, and whether it replaces an existing record. Researchers look into what your answers point at, and the decision is routed to an ADR, RFC/RFD or design doc, drafted from your answers and the research, critiqued, gated behind your sign-off, and then written to `docs/`.
@@ -50,6 +52,8 @@ Critics, claim auditors and probe agents use new instances with explicit drafts,
 | **gov-validate**    | `/gov-validate`    | `[docs dir] [no-code]`                                                    | A ranked report in `.mz/reviews/`, with a next command for each finding                                |
 
 ## The govern pipeline
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-gov.gif" alt="/govern: a router picks the artifact, four critics pressure-test the draft, a human signs the provenance block, and a numbered record lands in docs/decisions" width="100%"></p>
 
 ```
 /govern "switch the session store from in-memory to Redis"

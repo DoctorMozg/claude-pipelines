@@ -13,6 +13,8 @@ claude plugin install mz-handoff
 
 ## How it works
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-handoff.gif" alt="Each compaction copies a fading page; after 3 a handoff is written from transcript and git, you /clear, and a fresh session picks it up" width="100%"></p>
+
 | Hook                | Event                                | What it does                                                                                            |
 | ------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | **Handoff session** | SessionStart (startup/clear/compact) | Flags each compaction, loads this terminal's handoff after `/clear`, and lists open handoffs on startup |

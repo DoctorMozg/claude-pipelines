@@ -38,6 +38,8 @@ Worker mode needs mz-dev-pipe installed in every session that runs units, mz-cre
 
 ## Planning with `/orchestrate-plan`
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges and fast-forwards your branch" width="100%"></p>
+
 With a goal but no plan yet, `/orchestrate-plan <goal>` writes one that is ready to run:
 
 ```text
@@ -57,6 +59,8 @@ DAG reviewers start as new instances with the plan, DAG, schema, compiler notes 
 Grouped reviews after merges run with optional isolation by default. Fresh code and design reviewers still have to pass every group, and the run records their isolation as unqualified. Start Claude Code normally and run `/orchestrate resume <task_name>` to retry unavailable groups. To require qualification for these reviews, launch with `MZ_ORCHESTRATE_GROUP_REVIEW_ISOLATION=required claude`. DAG, worker and final review policies are separate.
 
 ## Flow
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into orchestrate/<task>, then your branch fast-forwards" width="100%"></p>
 
 ```mermaid
 flowchart TD

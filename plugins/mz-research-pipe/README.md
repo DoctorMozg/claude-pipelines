@@ -4,6 +4,8 @@
 
 mz-research-pipe turns research and content work into files you can review: a sourced web research report, one synthesis of the reports and notes you already have, translated docs and i18n resources, or a diagram-rich explanation of existing code. It's for developers who want a briefing, a consolidated write-up, localized docs or a code walkthrough without leaving Claude Code. `/deep-research`, `/combine` and `/translate` show you a plan first and wait for your approval before the main work starts. `/explain` only reads code and writes a report.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/deep-research.gif" alt="/deep-research splits a topic into four subtopics, waits at an approve gate, sends one web researcher per subtopic, cross-references and writes a report" width="100%"></p>
+
 **Works in:** Claude Code and Cowork. claude.ai chat loads skills without their agents, and all four skills here dispatch agents.
 
 ## Installation

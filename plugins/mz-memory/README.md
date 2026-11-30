@@ -154,6 +154,8 @@ A note goes to **Pinned** by default, or to the **Activity Log** with `--log`, a
 
 ## Promoting Lessons: `/lessons-promote`
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/memory-lessons.gif" alt="A correction becomes a lesson via /memory-note --lesson, its count grows to 3 across sessions, and /lessons-promote writes it into .claude/rules/ after one approval" width="100%"></p>
+
 ```
 /lessons-promote
 /lessons-promote L-0042 L-0017

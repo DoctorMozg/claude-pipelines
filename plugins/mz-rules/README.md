@@ -4,6 +4,8 @@
 
 Curated coding rules for Claude Code, installed per project or for every session by one skill, `/init-rules`. It detects the project's languages and tooling, shows one plan, and writes no rules or settings until you approve it.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-rules.gif" alt="/init-rules detects the project's languages and tooling, lights the matching rules among 19, and one approval writes them to .claude/rules/" width="100%"></p>
+
 ## Installation
 
 ```bash

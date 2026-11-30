@@ -9,7 +9,7 @@ Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomou
 > [!TIP]
 > Skills compose. Most real tasks span 3–4 commands across multiple plugins — chain them end-to-end instead of reaching for any single skill in isolation. Click any workflow below to see the flow.
 
-<p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea rolls through /deep-research, /build and /review-branch and comes out as a cited report, tested code and a review verdict" width="100%"></p>
+<p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea rides a conveyor through /deep-research, /build and /review-branch and ends as a cited report, tested code and a VERDICT: PASS" width="100%"></p>
 
 <details open>
 <summary><b>Ship a new feature end-to-end</b> &nbsp;·&nbsp; <code>mz-research-pipe</code> + <code>mz-dev-pipe</code> + <code>mz-dev-git</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
@@ -32,6 +32,8 @@ flowchart LR
 <details>
 <summary><b>Govern a decision, then build it</b> &nbsp;·&nbsp; <code>mz-gov</code> + <code>mz-dev-pipe</code></summary>
 
+<p align="center"><img src="assets/gifs/wf-govern-build.gif" alt="An ADR scroll is signed off in /govern, handed to /build where a robot lays a brick wall, then audited in /gov-review" width="100%"></p>
+
 ```mermaid
 flowchart LR
     A["/govern"]:::gov --> B["/build"]:::pipe
@@ -49,6 +51,8 @@ flowchart LR
 <details>
 <summary><b>Split a large goal across parallel agents</b> &nbsp;·&nbsp; <code>mz-orchestrate</code></summary>
 
+<p align="center"><img src="assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges and fast-forwards your branch" width="100%"></p>
+
 ```mermaid
 flowchart LR
     A["/orchestrate-attach"]:::orch --> B["/orchestrate-plan"]:::orch
@@ -64,6 +68,8 @@ flowchart LR
 
 <details>
 <summary><b>Hunt a production bug</b> &nbsp;·&nbsp; <code>mz-dev-pipe</code></summary>
+
+<p align="center"><img src="assets/gifs/wf-bug-hunt.gif" alt="A detective robot squashes a bug with /debug, a radar maps the blast radius, /debug certainty:low confirms the same race, and /polish loops until criteria are met" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -82,6 +88,8 @@ flowchart LR
 
 <details>
 <summary><b>Take over a legacy codebase</b> &nbsp;·&nbsp; <code>mz-rules</code> + <code>mz-research-pipe</code> + <code>mz-dev-pipe</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
+
+<p align="center"><img src="assets/gifs/wf-legacy.gif" alt="A crumbling building gets rules scaffolding, a blueprint walkthrough, ranked landmines and a wrecking-ball blast-radius preview before the refactor PR" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -103,6 +111,8 @@ flowchart LR
 <details>
 <summary><b>Security sweep and remediation</b> &nbsp;·&nbsp; <code>mz-dev-pipe</code> + <code>mz-dev-git</code></summary>
 
+<p align="center"><img src="assets/gifs/wf-security.gif" alt="A guard robot flags a castle's weak walls, drops false alarms, patches the real breaches behind tests, then a reviewer checks for fallout" width="100%"></p>
+
 ```mermaid
 flowchart LR
     A["/audit"]:::pipe --> B["/debug certainty:low"]:::pipe
@@ -121,6 +131,8 @@ flowchart LR
 
 <details>
 <summary><b>Design-driven feature</b> &nbsp;·&nbsp; <code>mz-creative</code> + <code>mz-design</code> + <code>mz-dev-pipe</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
+
+<p align="center"><img src="assets/gifs/wf-design-feature.gif" alt="Five lens personas vote on an idea, a Delphi panel critiques it, a design doc clears the WCAG 2.2 AA gate, and /build assembles it against the spec" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -142,6 +154,8 @@ flowchart LR
 <details>
 <summary><b>Performance rescue</b> &nbsp;·&nbsp; <code>mz-dev-pipe</code></summary>
 
+<p align="center"><img src="assets/gifs/wf-perf-rescue.gif" alt="/audit ranks hotspots, /optimize times a baseline, profiles and races candidates and banks only the verified win, and /polish brings the bar under the SLO line" width="100%"></p>
+
 ```mermaid
 flowchart LR
     A["/audit"]:::pipe --> B["/optimize"]:::pipe
@@ -157,6 +171,8 @@ flowchart LR
 
 <details>
 <summary><b>Build a knowledge base from scratch</b> &nbsp;·&nbsp; <code>mz-knowledge</code></summary>
+
+<p align="center"><img src="assets/gifs/wf-knowledge-base.gif" alt="A garden grows a vault: /obsidian-init lays beds, /vault-ingest sows seeds, /vault-triage weeds and promotes, /vault-connect grows vines, /vault-schema validates" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -177,6 +193,8 @@ flowchart LR
 
 <details>
 <summary><b>Ingest research into a knowledge base</b> &nbsp;·&nbsp; <code>mz-knowledge</code> + <code>mz-research-pipe</code></summary>
+
+<p align="center"><img src="assets/gifs/wf-research-vault.gif" alt="Scouts gather web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, /vault-answer cites notes" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -233,6 +251,8 @@ After installation, skills are available as slash commands:
 
 Standalone agents and skills for everyday development. No pipeline orchestration — each tool works independently.
 
+<p align="center"><img src="assets/gifs/mz-base.gif" alt="/construct-skill writes a plugin skill test-first: failures logged in red.md, skill written against them, checklist passed, then you approve it" width="100%"></p>
+
 | Skill               | Command                     | What it does                                            |
 | ------------------- | --------------------------- | ------------------------------------------------------- |
 | **construct-skill** | `/construct-skill <intent>` | Drafts a plugin skill in a marketplace repo, test-first |
@@ -249,6 +269,8 @@ ______________________________________________________________________
 
 One skill that installs curated coding rules for the languages and tooling it detects, as rule files or CLAUDE.md sentinel blocks, plus a few settings entries Claude Code enforces itself. One approval gate covers every write.
 
+<p align="center"><img src="assets/gifs/mz-rules.gif" alt="/init-rules detects the project's languages and tooling, lights the matching rules among 19, and one approval writes them to .claude/rules/" width="100%"></p>
+
 | Skill          | Command                                                    | What it does                                                        |
 | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
 | **init-rules** | `/init-rules [project\|global] [--target=rules\|claudemd]` | Installs curated coding rules as files or CLAUDE.md sentinel blocks |
@@ -263,7 +285,7 @@ ______________________________________________________________________
 
 Multi-lens deep review for local branches and GitHub pull requests. Runs six parallel code-review specialists (bugs, security, architecture, performance, maintainability, over-engineering) per change, plus a daily GitHub PR triage and per-PR deep-review pipeline.
 
-<p align="center"><img src="assets/gifs/review-branch.gif" alt="/review-branch fans out six lens agents, then three blinded reviewers, and writes one report with severity labels and a verdict" width="100%"></p>
+<p align="center"><img src="assets/gifs/review-branch.gif" alt="/review-branch fans six lens agents out from the diff, then three blindfolded reviewers see only the raw diff, and one report ends with a verdict" width="100%"></p>
 
 | Skill                | Command                    | What it does                                                                         |
 | -------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
@@ -280,6 +302,8 @@ ______________________________________________________________________
 ### [Mozg Dev Pipelines](plugins/mz-dev-pipe/) (`mz-dev-pipe`)
 
 Multi-agent orchestration skills that run full development workflows. Each skill coordinates specialized agents through phased pipelines with user approval gates.
+
+<p align="center"><img src="assets/gifs/mz-dev-pipe.gif" alt="/optimize races four candidates in separate worktrees, drops the failing ones, times the rest and keeps only the one that clears the 10% bar" width="100%"></p>
 
 | Skill        | Command                     | What it does                                                                                                                 |
 | ------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -302,6 +326,8 @@ ______________________________________________________________________
 
 Plans a goal with `/orchestrate-plan`, or takes a plan you have already settled, and runs it as parallel units, each in its own git worktree, on subagents, fresh sessions (`claude --bg` or `claude -p`), Claude sessions you attach as workers, and Codex for the units you name. You approve the unit graph once; each unit then runs through the mozg skill that fits it (`build`, `debug`, `polish`, `document` or a review), is merged into an `orchestrate/<task>` branch and verified on the merged tree. A final suite and review run per repository before one final gate fast-forwards your branch. Plans can span several repositories.
 
+<p align="center"><img src="assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into orchestrate/<task>, then your branch fast-forwards" width="100%"></p>
+
 | Skill                  | Command                             | What it does                                                                                          |
 | ---------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | **orchestrate**        | `/orchestrate <plan>`               | Compile plan → DAG review → DAG gate → dispatch and merge units → final suite and review → final gate |
@@ -318,6 +344,8 @@ ______________________________________________________________________
 ### [Mozg Governance](plugins/mz-gov/) (`mz-gov`)
 
 Lightweight governance for AI-assisted development: turn a substantial design decision into a durable, reviewed artifact (ADR, RFC/RFD, or design doc) carrying an AI-provenance block and an explicit human sign-off. An agent proposes the decision, a critic panel pressure-tests it, and a human approves it before anything lands in `docs/`. A whole architecture can be governed as one design doc whose ADRs cover every statement in it.
+
+<p align="center"><img src="assets/gifs/mz-gov.gif" alt="/govern: a router picks the artifact, four critics pressure-test the draft, a human signs the provenance block, and a numbered record lands in docs/decisions" width="100%"></p>
 
 | Skill               | Command                         | What it does                                                                                                   |
 | ------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -338,7 +366,7 @@ ______________________________________________________________________
 
 Research and content skills spun off from `mz-dev-pipe` — they produce reports and rewritten artifacts instead of mutating application code.
 
-<p align="center"><img src="assets/gifs/deep-research.gif" alt="/deep-research splits a topic into subtopics, waits for your approval, runs one web researcher per subtopic in parallel and writes a sourced report" width="100%"></p>
+<p align="center"><img src="assets/gifs/deep-research.gif" alt="/deep-research splits a topic into four subtopics, waits at an approve gate, sends one web researcher per subtopic, cross-references and writes a report" width="100%"></p>
 
 | Skill             | Command                  | What it does                                                                                         |
 | ----------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -356,6 +384,8 @@ ______________________________________________________________________
 ### [Mozg Creative Panels](plugins/mz-creative/) (`mz-creative`)
 
 Two flavors of skill share this plugin. **Panels** — `/brainstorm` and `/expert` — drive a unified roster of **16 lens agents** (engineer, artist, philosopher, mathematician, scientist, economist, storyteller, futurist, psychologist, historian, cto, data, devops, product, security, seo) through ideation or Delphi-style critique. **Writing pipelines** — `/document`, `/naturalize`, `/copywrite` — produce technical documentation, naturalize AI-generated prose, and write promotional copy, with the `document` and `copywrite` skills running an automatic naturalize pass on every output.
+
+<p align="center"><img src="assets/gifs/mz-creative.gif" alt="Five lens robots at a round table ideate and vote across rounds until one idea reaches 3 votes, then the other creative skills appear" width="100%"></p>
 
 | Skill          | Command                     | What it does                                                                    |
 | -------------- | --------------------------- | ------------------------------------------------------------------------------- |
@@ -375,6 +405,8 @@ ______________________________________________________________________
 
 Evidence-anchored code roasting in 7 character voices. Each persona is a first-class agent that can only embellish real findings from a static-analysis-plus-docs-plus-web-research dossier — no fabrication. Pick a voice, point at a file or a branch, get roasted.
 
+<p align="center"><img src="assets/gifs/mz-funny.gif" alt="/do-roast pirate builds a findings dossier, roasts one finding with a citation, a made-up line is stamped NOT IN DOSSIER, and 7 costumed personas line up" width="100%"></p>
+
 | Skill        | Command                        | What it does                                                                            |
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
 | **do-roast** | `/do-roast <persona> <target>` | Resolve target → analyze → dossier → persona dispatch → roast report with inline teaser |
@@ -388,6 +420,8 @@ ______________________________________________________________________
 ### [Mozg Design Docs](plugins/mz-design/) (`mz-design`)
 
 Iterative design-specification skill that drafts a UI/UX document then refines it through four parallel specialist critics (visual layout, UX flows, color/typography, accessibility) with a WCAG 2.2 AA hard gate. Up to 5 critique iterations until all critics approve and zero contrast violations remain.
+
+<p align="center"><img src="assets/gifs/mz-design.gif" alt="/design-document drafts design.md, four critics review in parallel, and a WCAG contrast gate stays red until everything passes in iteration 2 of 5" width="100%"></p>
 
 | Skill               | Command            | What it does                                                                    |
 | ------------------- | ------------------ | ------------------------------------------------------------------------------- |
@@ -403,7 +437,7 @@ ______________________________________________________________________
 
 Cross-session project memory that persists knowledge automatically — injects on session start and again after `/clear` or compaction, captures completed tasks on session end, and selectively injects relevant memory per prompt. It also collects lessons from review findings, failures and your corrections, curates them in the background, and lets you promote the recurring ones into project rules.
 
-<p align="center"><img src="assets/gifs/memory-lessons.gif" alt="A correction becomes a lesson, its count grows each time it recurs, and /lessons-promote turns it into a rule after approval" width="100%"></p>
+<p align="center"><img src="assets/gifs/memory-lessons.gif" alt="A correction becomes a lesson via /memory-note --lesson, its count grows to 3 across sessions, and /lessons-promote writes it into .claude/rules/ after one approval" width="100%"></p>
 
 | Hook               | Event            | What it does                                                                                           |
 | ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------ |
@@ -428,6 +462,8 @@ ______________________________________________________________________
 
 Each compaction summarizes the previous summary, so a long session drifts. After a few compactions, mz-handoff has Claude write down where the work stands, built from the transcript and git rather than from what the context still remembers. You type `/clear`, and the fresh session picks the file up.
 
+<p align="center"><img src="assets/gifs/mz-handoff.gif" alt="Each compaction copies a fading page; after 3 a handoff is written from transcript and git, you /clear, and a fresh session picks it up" width="100%"></p>
+
 | Hook                | Event                                | What it does                                                                                            |
 | ------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | **Handoff session** | SessionStart (startup/clear/compact) | Flags each compaction, loads this terminal's handoff after `/clear`, and lists open handoffs on startup |
@@ -446,6 +482,8 @@ ______________________________________________________________________
 ### [Mozg Obsidian Vault](plugins/mz-knowledge/) (`mz-knowledge`)
 
 Full lifecycle for a personal Obsidian vault — bootstrap, capture, atomize, triage, link, review, and query. Every skill reads the vault's CLAUDE.md for conventions and writes state to `.mz/task/`.
+
+<p align="center"><img src="assets/gifs/mz-knowledge.gif" alt="A fleeting note is atomized into permanent notes, wikilinks connect them in the vault, and /vault-answer cites [[notes]] with an Unknowns list" width="100%"></p>
 
 | Skill                 | Command                             | What it does                                                             |
 | --------------------- | ----------------------------------- | ------------------------------------------------------------------------ |
@@ -493,7 +531,7 @@ User runs /build "add rate limiting to the API"
   └─ Final: Summary report
 ```
 
-<p align="center"><img src="assets/gifs/build-tdd.gif" alt="/build runs research, plan, your approval, failing tests, parallel coders turning them green, review and a completeness check" width="100%"></p>
+<p align="center"><img src="assets/gifs/build-tdd.gif" alt="/build runs research, plan with a reviewer, your approval, failing tests, parallel coders turning them green, review and a final completeness check" width="100%"></p>
 
 Pipelines are designed around:
 

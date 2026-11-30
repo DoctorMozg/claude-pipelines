@@ -4,6 +4,8 @@
 
 mz-base is the foundation plugin of the mozg-pipelines marketplace. It ships eight agents (a code reviewer, a technical writer, two researchers, a blind adversarial reviewer, an over-engineering lens, and a design questioner and answerer) and two skills. One drafts new skills for a plugin. The other routes a task to the right skill across the `mz-*` plugins. It's for developers who want a reviewer, a researcher or a doc writer on call, and for users of other mozg plugins, whose skills dispatch these agents.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-base.gif" alt="/construct-skill writes a plugin skill test-first: failures logged in red.md, skill written against them, checklist passed, then you approve it" width="100%"></p>
+
 **Works in:** Claude Code and Cowork. claude.ai chat loads skills without their agents: `/using-mozg-pipelines` dispatches none, but `/construct-skill` can dispatch a subagent, and the eight agents aren't available there.
 
 ## Installation

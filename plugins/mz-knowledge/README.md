@@ -4,6 +4,8 @@
 
 mz-knowledge manages a personal Obsidian vault from Claude Code. It scaffolds a PARA + Zettelkasten structure, captures voice memos, screenshots, PDFs and YouTube videos as fleeting notes, splits captures into atomic permanent notes, triages the inbox, suggests wikilinks, audits the vault and answers questions from your notes with citations. It's for Zettelkasten-style vault owners who want Claude to do the routine upkeep. The vault workflows wait for your approval before they change notes, but two small hooks run on their own (see Data and network).
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-knowledge.gif" alt="A fleeting note is atomized into permanent notes, wikilinks connect them in the vault, and /vault-answer cites [[notes]] with an Unknowns list" width="100%"></p>
+
 **Works in:** Claude Code and Cowork. claude.ai chat ignores agents and hooks, so only `obsidian-markdown` and `obsidian-bases` work there. `obsidian-init` and `obsidian-cli` work on your local vault, and every other skill dispatches agents.
 
 ## Installation
@@ -69,6 +71,10 @@ Homebrew: `brew install whisper-cpp tesseract poppler yt-dlp`. On macOS, `ocrit`
 | `/obsidian-cli`                           | Run `obsidian` CLI commands (needs the app running)                  |
 
 ## Workflows
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-knowledge-base.gif" alt="A garden grows a vault: /obsidian-init lays beds, /vault-ingest sows seeds, /vault-triage weeds and promotes, /vault-connect grows vines, /vault-schema validates" width="100%"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-research-vault.gif" alt="Scouts gather web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, /vault-answer cites notes" width="100%"></p>
 
 ```
 /obsidian-init ~/Obsidian/MyVault

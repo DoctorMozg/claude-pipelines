@@ -38,6 +38,8 @@ The install also pulls in [`mz-base`](https://github.com/DoctorMozg/claude-pipel
 
 ### `/build`: Test-First Development Pipeline
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/build-tdd.gif" alt="/build runs research, plan with a reviewer, your approval, failing tests, parallel coders turning them green, review and a final completeness check" width="100%"></p>
+
 Researches the codebase and writes a parallelizable plan. After you approve it, the pipeline writes failing tests, dispatches coder agents to make them pass without editing the tests, reviews the code, refactors, and checks completeness.
 
 ```
@@ -68,6 +70,8 @@ Report-only. Scans code through five independent lenses (correctness, security, 
 **`depth:deep`** adds blast-radius tiering, evidence-tiered severity caps, three blinded adversarial lenses, a question review of the code's design choices, a rollback rehearsal, and a ledger of blocking findings at `.mz/reports/audit_ledger.md`.
 
 ### `/debug`: Reactive Bug Investigation & Hypothesis Verification
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-bug-hunt.gif" alt="A detective robot squashes a bug with /debug, a radar maps the blast radius, /debug certainty:low confirms the same race, and /polish loops until criteria are met" width="100%"></p>
 
 Two modes, selected by the `certainty:` parameter.
 
@@ -132,6 +136,8 @@ A scope over 12 files is split by directory into up to 6 chunks, each with its o
 **Pipeline**: Assessment, Approval Gate, Quick Fixes, Research (if needed), Fix-Test-Review Loop (max 5 iterations), Optimization & Cleanup (chunked for large scopes), Final Verification
 
 ### `/optimize`: Measure-First Performance Optimization
+
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-dev-pipe.gif" alt="/optimize races four candidates in separate worktrees, drops the failing ones, times the rest and keeps only the one that clears the 10% bar" width="100%"></p>
 
 Makes a target faster, smaller, or cheaper against a goal that a command can measure. It establishes a baseline, profiles the dominant bottleneck, forms falsifiable hypotheses, builds candidate changes in isolated git worktrees, and keeps a change only if a benchmark proves it faster and a correctness check proves it safe. Every speedup number comes from the measurement harness (`pipeline-measure-runner`), never from model narration.
 
