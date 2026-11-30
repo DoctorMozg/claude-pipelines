@@ -16,7 +16,7 @@ dependencies = [
 dev = [
   "mypy>=1.17,<2",
   "pytest>=8.4,<9",
-  "ruff>=0.12,<0.14",
+  "ruff>=0.12,<0.18",
   "types-pyyaml>=6.0.12,<7",
 ]
 
