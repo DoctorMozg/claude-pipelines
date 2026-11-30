@@ -6,7 +6,7 @@ The units are merged. This phase checks each integration branch as a whole, fixe
 
 Mechanical suite, lint and type commands run directly through `EXEC check`, as run.md and review_groups.md define. Do not start a model session only to execute a known command. Tooling detection runs only when its named configuration evidence is missing or stale. Benchmarks retain their specialized measurement runner; independent final integration review retains its review unit. Git integration steps use `integrate.sh`; immutable review snapshots and evidence use execution.py.
 
-Set `Phase: final`, `phase_complete: false`, and `final_round: 1` unless state already has one. A resumed run starts again at Step 1, which is safe to repeat.
+Set `Phase: final`, `phase_complete: false`, and `final_round: 1` unless state already has one. Before repeating Step 1 on resume, use the saved final-suite requests to reattach to any detached checks. Keep their worktrees fixed until those jobs reach a terminal state.
 
 ## Step 1: Sync with the start branch
 
@@ -21,7 +21,7 @@ Reuse validated `<TASK_DIR>/final/<base>/tooling.md` from run.md Step 1; dispatc
 
 The run's files in a repository are those `git -C <worktree> diff --name-only --diff-filter=d <start_branch>...HEAD` prints. Then, in one wave, for each repository:
 
-- When tooling names a test command, write a check request naming this worktree, the command, timeout, `id: final-tests-<base>-<final_round>` and `cache_context: null`, then run `EXEC check --request <path>`. Save its receipt and log with the final artifacts. Without a test command, record `suite: not-run` and ask nothing.
+- When tooling names a test command, write a check request naming this worktree, the command, timeout, `id: final-tests-<base>-<final_round>` and `cache_context: null`. Use the detached procedure in run.md for a long check against a fixed, clean checkout. Save its request path for resume. Use synchronous `EXEC check` for a staged sync or a command that changes its tracked inputs. Save the receipt and log with the final artifacts. Without a test command, record `suite: not-run` and ask nothing.
 - Run the configured lint/format checks the same way with distinct IDs. For projects using pre-commit, use `pre-commit run --files <run files>`; do not bypass it with direct linters. Otherwise use tooling's check-mode commands. Never silently rewrite files during final verification.
 - Run the configured whole-project type check through `EXEC check` with its own ID and receipt. Record explicitly when no type checker is configured. A changed sync/index/worktree identity invalidates earlier receipts; uncertainty always executes.
 
@@ -36,18 +36,25 @@ Report command IDs, actual exit status and log paths as checks finish. Commands 
 
 ## Step 3: Review each integration branch
 
-First ensure every merged change has current passing cohort evidence under the policy reported by `EXEC init`. Pending, failed or unavailable groups remain open items. Final integration review covers the actual post-sync tree, original plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts as explicitly named evidence only to roles whose inputs permit it; do not inject findings or author notes into blind reviewers. Reuse neither old reviewer sessions nor pre-sync verification as final proof. Keep the full final review below once per repository; it is separate from bounded per-cohort production review.
+First ensure every merged change has current passing cohort evidence under the policy reported by `EXEC init`. Pending, failed or unavailable groups remain open items. The initial full final review covers the actual post-sync tree, original plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts only to roles whose inputs permit them. Start each review with fresh agents and keep prior findings and author notes out of blind reviews.
 
 First run `git -C <worktree> diff --quiet <start_branch>...HEAD` for each repository. Exit 0 means the run changed nothing there (a sync merge alone doesn't count, since the three-dot diff starts at the merge base): record `review: no changes`, which Step 4 treats as a review with no findings, and add no unit for it. A review of an empty diff checks nothing, and a report of one reads like a pass.
 
 For each other repository whose suite isn't red, add a review unit and run it through the normal loop, so it goes to a review-role peer when one fits and to a subagent or a session otherwise. `<repo_index>` is its stable 1-based position among all repositories under `integration` in state, including those skipped here. Keep that order across review rounds and resumes. The numeric reference keeps IDs valid and distinct even when repository basenames contain punctuation, are long or repeat.
 
-1. Gather the coder notes. Concatenate the `<TASK_DIR>/units/<id>_decisions.md` files of this repository's `merged` change units that have one into `<TASK_DIR>/final/<base>/decisions.md`, each unit's text preceded by a line `# Unit <id>: <title>`; the entries keep their `## <choice>` headings. Skip this when no unit has notes.
+1. For the first final round, use full scope. On later rounds, start with the most recent complete **full** review of this integration worktree. Trace the fix and its affected callers, contracts, tests and cross-group interactions. Use `EXEC final-review-scope --request <JSON>` with `worktree`, `start_ref` (the original start branch), `plan` (the absolute source plan path), `prior` (the full review record), `affected_paths` (repository-relative paths from the impact analysis), `impact_complete` and `high_risk_impact`. Set `impact_complete: true` only when you have bounded the impact. Set `high_risk_impact: false` only after checking for public interface, schema, auth and security changes. The helper returns `mode: full` for uncertain impact, moved start refs, unknown or risky merges, stale reports or dirty snapshots.
+1. Gather the coder notes. Concatenate the `<TASK_DIR>/units/<id>_decisions.md` files of this repository's `merged` change units that have one into `<TASK_DIR>/final/<base>/decisions.md`, each unit's text preceded by a line `# Unit <id>: <title>`; the entries keep their `## <choice>` headings. For a delta, include only notes relevant to the affected scope. Skip this when no unit has notes.
 1. Write `<TASK_DIR>/final/<base>/review_<final_round>.json`:
    `{"id": "FR<final_round>-<repo_index>_Review", "title": "Final review of <base>", "kind": "review", "repo": "<repo>", "skill": "mz-dev-git:review-branch", "owns": [], "verify": "true", "depends_on": [], "backend": "auto", "spec": "<spec>"}`. The spec opens with `Base branch: <start_branch>.`, which review-branch's worker mode diffs against, and says: review every change between `<start_branch>` and this branch's head (`git diff <start_branch>...HEAD`), the work of the whole run, whose plan is `<TASK_DIR>/source_plan.md`; report findings with a severity of `critical`, `major` or `minor`, a `file:line` and a one-line fix; change nothing. When the notes file exists, the spec ends with the line `Coder notes: <absolute path of <TASK_DIR>/final/<base>/decisions.md>`; keep the JSON valid, so the line sits in the string as `\n`.
 1. `dag.sh DAG add <that file> <REGISTRY>` (leave the registry out when there is none). It prints `lint: ok`.
 
+For `mode: delta`, use the returned prior full-review commit as `Base branch:` in the review unit, and include `Final review scope: delta`, `Expected head: <head>`, and the returned list of affected paths. Keep prior findings outside the Unit spec. Ask the controller to confirm each prior open item as fixed or carry it forward by ID using the new review's evidence.
+
+If a delta worker reports `final_review_scope: full required` or its checkout differs from the expected tip, handle that result here in place of the generic retry gate in run.md. Record the delta attempt as incomplete. Add one full review with a distinct ID `FR<final_round>-<repo_index>_Full_Review` in the same round and use its report at triage.
+
 Then run run.md Steps 2 to 4 until no `FR<final_round>-*_Review` unit is `running` or `pending`, and come back to Step 4 here instead of going on to run.md Step 6. Each report lands at `<TASK_DIR>/units/<id>.md`. A review unit that ends anything but `done` counts as `review: not-run` for its repository, with the reason.
+
+Save a prior full review record only after all required reviewers actually complete. Store `mode: "full"`, `complete: true`, canonical `worktree`, exact `start_commit` and reviewed `head`, `plan_sha256`, absolute `report` and `report_sha256`. Bind these fields to the reviewed tree and artifacts at completion. Carry unresolved findings forward even when a delta review finds no new issues.
 
 ## Step 4: Triage
 

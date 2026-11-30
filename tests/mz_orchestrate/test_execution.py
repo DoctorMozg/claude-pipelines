@@ -158,6 +158,8 @@ class Execution:
             "roles": ["code", "design"],
             "coverage": group["units"],
         }
+        if "repair_scope" in group:
+            data["repair_scope"] = group["repair_scope"]
         return self.request(f"{group['id']}-evidence", data | overrides)
 
     def review(self, group: Object, code: int = 0, **overrides: Json) -> Json:
@@ -350,6 +352,49 @@ def test_existing_snapshot_is_never_forcibly_reused(execution: Execution) -> Non
     assert marker.read_text() == "keep"
 
 
+@pytest.mark.parametrize("with_questions", [False, True])
+def test_batched_design_review_requires_distinct_artifacts_for_each_unit(
+    execution: Execution, with_questions: bool
+) -> None:
+    execution.merge("A_Unit")
+    execution.merge("B_Unit")
+    execution.unit("C_Unit", "B_Unit")
+    group = execution.group()
+    batch: Object = {}
+    artifacts: list[Json] = []
+    for name in ("A_Unit", "B_Unit", "code"):
+        path = execution.root / f"{name}.md"
+        path.write_text("No questions.\n" if name != "code" else "PASS\n")
+        artifacts.append(
+            {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        )
+        if name != "code":
+            batch[name] = {"questions": str(path)}
+    if with_questions:
+        questions = execution.root / "B_Unit.md"
+        questions.write_text("## Q1\nWhy this design?\n")
+        artifacts[1] = {
+            "path": str(questions),
+            "sha256": hashlib.sha256(questions.read_bytes()).hexdigest(),
+        }
+        execution.review(group, code=4, design_batch=batch, artifacts=artifacts)
+        member = cast(Object, batch["B_Unit"])
+        for role in ("answers", "grades"):
+            path = execution.root / f"B_Unit_{role}.md"
+            path.write_text("## Q1\nSound.\n")
+            member[role] = str(path)
+            artifacts.append(
+                {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            )
+    execution.review(group, code=4, design_batch={"A_Unit": batch["A_Unit"]}, artifacts=artifacts)
+    execution.review(
+        group, code=4, design_batch=batch | {"B_Unit": batch["A_Unit"]}, artifacts=artifacts
+    )
+    assert ready_ids(execution) == []
+    execution.review(group, design_batch=batch, artifacts=artifacts)
+    assert ready_ids(execution) == ["C_Unit"]
+
+
 @pytest.mark.parametrize(
     ("overrides", "code"),
     [
@@ -484,8 +529,9 @@ def test_parallel_check_receipts_do_not_lose_updates_or_hold_command_lock(
     assert set(cast(dict[str, Json], execution.state()["checks"])) == {"fast", "slow"}
 
 
+@pytest.mark.parametrize("overlapping", [False, True])
 def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
-    execution: Execution,
+    execution: Execution, overlapping: bool
 ) -> None:
     unit = execution.merge("A_Unit")
     execution.unit("B_Unit", "A_Unit")
@@ -494,6 +540,14 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
     records = cast(dict[str, Object], execution.state()["merges"])
     assert records["A_Unit"]["review_group"] is None
     assert ready_ids(execution) == []
+
+    execution.merge("Unrelated_Unit", "auth/unrelated.py", lines=450)
+    affected: list[Object] = []
+    if overlapping:
+        execution.merge("Overlapping_Unit", "src/A_Unit/value.txt", lines=2)
+        affected = [
+            {"commit": execution.git("rev-parse", "HEAD"), "paths": ["src/A_Unit/value.txt"]}
+        ]
 
     base = execution.git("rev-parse", "HEAD")
     execution.git("checkout", "-q", "-b", "A-repair")
@@ -509,6 +563,13 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
     execution.run(
         "record-merge", "--unit", "A_Unit", "--worktree", execution.repo, "--commit", repaired_head
     )
+    unrelated = execution.group("unrelated-snapshot")
+    assert unrelated["units"] == ["Unrelated_Unit"]
+    execution.review(unrelated)
+    if overlapping:
+        intervening = execution.group("overlapping-snapshot")
+        assert intervening["units"] == ["Overlapping_Unit"]
+        execution.review(intervening)
     repaired = execution.group("repair-snapshot")
     assert repaired["units"] == ["A_Unit"]
     assert repaired["base"] == failed["base"]
@@ -517,7 +578,13 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
         "src/A_Unit/value.txt",
         "src/A_Unit/fix.txt",
     }
-    assert repaired["changed_lines"] == 2
+    assert repaired["changed_lines"] == (3 if overlapping else 2)
+    assert repaired["repair_scope"] == {
+        "paths": ["src/A_Unit/fix.txt", "src/A_Unit/value.txt"],
+        "intervening_merges": affected,
+    }
+    execution.review(repaired, code=3, repair_scope=None)
+    assert ready_ids(execution) == []
     execution.review(repaired)
     assert ready_ids(execution) == ["B_Unit"]
 

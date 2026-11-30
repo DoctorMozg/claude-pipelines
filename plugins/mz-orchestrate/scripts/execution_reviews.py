@@ -30,6 +30,22 @@ def records(state: Object, key: str) -> list[Object]:
     return [obj(value) for value in obj(state[key]).values()]
 
 
+def changed_paths(worktree: Path, base: str, head: str, paths: list[str]) -> list[str]:
+    output = git(
+        worktree,
+        "--literal-pathspecs",
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        base,
+        head,
+        "--",
+        *paths,
+    )
+    return [path for path in output.split("\0") if path]
+
+
 def unclaim_group(state: Object, group: Object) -> None:
     merges = obj(state["merges"])
     for member in strings(group.get("units")):
@@ -74,12 +90,59 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         or not ancestor(worktree, unit_base, parent)
     ):
         raise ExecutionError("merge/base/head provenance does not match unit", 3)
-    existing = obj(store.read()["merges"]).get(name)
-    # Repairs must review the original implementation as well as its fix; the
-    # new merge parent already contains code whose review previously failed.
+    recorded = obj(store.read()["merges"]).get(name)
+    existing = recorded if isinstance(recorded, dict) else None
     initial_base = unit_base if unit_head == commit else parent
-    diff_base = text(existing.get("parent_commit")) if isinstance(existing, dict) else initial_base
-    raw = git(worktree, "diff", "--no-renames", "--numstat", "-z", diff_base, commit)
+    diff_base = initial_base
+    repair_scope: Object = {}
+    attempts = [commit]
+    if existing is not None:
+        diff_base = text(existing.get("parent_commit"))
+        previous_commit = text(existing.get("merge_commit"))
+        attempts = strings(existing.get("review_attempts", [previous_commit]))
+        if previous_commit != commit:
+            if previous_commit not in first_parent or not ancestor(
+                worktree, previous_commit, parent
+            ):
+                raise ExecutionError("repair does not descend from the recorded merge", 3)
+            attempts = [*attempts, commit]
+            previous_scope = obj(existing.get("repair_scope", {}))
+            # Keep paths from earlier attempts even when a repair restores their original bytes.
+            scope = sorted(
+                set(strings(previous_scope.get("paths", existing.get("paths"))))
+                | set(changed_paths(worktree, initial_base, commit, []))
+            )
+            intervening: list[Json] = []
+            if scope:
+                for revision in git(
+                    worktree, "rev-list", "--first-parent", "--reverse", f"{diff_base}..{parent}"
+                ).splitlines():
+                    if revision not in attempts:
+                        overlap = changed_paths(worktree, f"{revision}^1", revision, scope)
+                        if overlap:
+                            intervening.append(
+                                {"commit": revision, "paths": cast(list[Json], overlap)}
+                            )
+            repair_scope = {"paths": cast(list[Json], scope), "intervening_merges": intervening}
+        else:
+            repair_scope = obj(existing.get("repair_scope", {}))
+    scope = strings(repair_scope.get("paths", []))
+    raw = (
+        git(
+            worktree,
+            "--literal-pathspecs",
+            "diff",
+            "--no-renames",
+            "--numstat",
+            "-z",
+            diff_base,
+            commit,
+            "--",
+            *scope,
+        )
+        if scope or not repair_scope
+        else ""
+    )
     paths: list[str] = []
     changed = 0
     risky = unit.get("risk") is True
@@ -123,19 +186,25 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         "merge_commit": commit,
         "parent_commit": diff_base,
         "merge_parent": parent,
-        "paths": cast(list[Json], paths),
+        "paths": cast(list[Json], scope if repair_scope else paths),
         "changed_lines": changed,
         "risky": risky,
         "review_group": None,
     }
+    if repair_scope:
+        merge["repair_scope"] = repair_scope
+    if existing is None or "review_attempts" in existing or repair_scope:
+        merge["review_attempts"] = cast(list[Json], attempts)
     with store.edit() as state:
         merges = obj(state["merges"])
-        existing = merges.get(name)
-        if isinstance(existing, dict):
-            comparable = dict(existing)
-            comparable["review_group"] = None
-            if comparable == merge:
-                return existing
+        live = merges.get(name)
+        if (None if not isinstance(live, dict) else live | {"review_group": None}) != (
+            None if existing is None else existing | {"review_group": None}
+        ):
+            raise ExecutionError("merge evidence changed while recording repair scope", 3)
+        if isinstance(live, dict):
+            if live | {"review_group": None} == merge:
+                return live
             for group in records(state, "groups"):
                 if name in strings(group.get("units")):
                     group["status"] = "failed"
@@ -176,6 +245,7 @@ def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
                 or count + size > 400
                 or candidate.get("risky") is True
                 or selected[-1].get("risky") is True
+                or candidate.get("repair_scope") is not None
                 or candidate.get("parent_commit") != selected[-1].get("merge_commit")
                 or strings(store.unit(text(candidate.get("unit"))).get("depends_on", []))
                 != frontier
@@ -183,7 +253,11 @@ def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
                 break
             selected.append(candidate)
             count += size
-            if candidate.get("risky") is True or size > 400:
+            if (
+                candidate.get("risky") is True
+                or size > 400
+                or candidate.get("repair_scope") is not None
+            ):
                 break
         groups = obj(state["groups"])
         name = f"review-{len(groups) + 1:04d}"
@@ -205,6 +279,8 @@ def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
             "status": "pending",
             "evidence": None,
         }
+        if "repair_scope" in selected[0]:
+            group["repair_scope"] = selected[0]["repair_scope"]
         groups[name] = group
         for item in selected:
             item["review_group"] = name
@@ -235,8 +311,35 @@ def group_review_isolation() -> str:
     return "required"
 
 
+def design_batch_valid(batch: Object, units: list[str], artifacts: set[Path]) -> None:
+    if len(units) < 2 or set(batch) != set(units):
+        raise ExecutionError("batched design evidence must cover every group member", 4)
+    used: set[Path] = set()
+    for unit in units:
+        files = obj(batch[unit], "batched design member")
+        questions = Path(text(files.get("questions"))).resolve()
+        if questions not in artifacts:
+            raise ExecutionError(f"batched questions unavailable for {unit}", 4)
+        with questions.open("r", encoding="utf-8", errors="replace") as source:
+            content = source.read(4097)
+        body = [line.strip() for line in content.splitlines() if line.strip()]
+        if body and body[0].startswith("# "):
+            body.pop(0)
+        required = {"questions"}
+        if len(content) > 4096 or body != ["No questions."]:
+            required |= {"answers", "grades"}
+        if set(files) != required:
+            raise ExecutionError(f"incomplete batched design evidence for {unit}", 4)
+        member = {Path(text(value)).resolve() for value in files.values()}
+        if len(member) != len(files) or not member <= artifacts or member & used:
+            raise ExecutionError(f"batched design artifacts are missing or shared for {unit}", 4)
+        used.update(member)
+    if not artifacts - used:
+        raise ExecutionError("batched review is missing its code review artifact", 4)
+
+
 def evidence_valid(group: Object, evidence: Object) -> None:
-    for key in ("base", "head", "units"):
+    for key in ("base", "head", "units", "repair_scope"):
         if evidence.get(key) != group.get(key):
             raise ExecutionError(f"review evidence {key} does not match snapshot", 3)
     if evidence.get("group") != group.get("id"):
@@ -253,10 +356,17 @@ def evidence_valid(group: Object, evidence: Object) -> None:
     artifacts = evidence.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise ExecutionError("required review artifacts unavailable", 4)
+    artifact_paths: set[Path] = set()
     for value in artifacts:
         artifact = obj(value)
-        if file_hash(Path(text(artifact.get("path")))) != artifact.get("sha256"):
+        path = Path(text(artifact.get("path")))
+        if file_hash(path) != artifact.get("sha256"):
             raise ExecutionError("review artifact has changed", 3)
+        artifact_paths.add(path.resolve())
+    if "design_batch" in evidence:
+        design_batch_valid(
+            obj(evidence["design_batch"]), strings(group.get("units")), artifact_paths
+        )
     if evidence.get("verdict") != "PASS":
         if evidence.get("verdict") == "FAIL":
             raise ExecutionError("review failed", 1)

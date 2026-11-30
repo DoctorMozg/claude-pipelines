@@ -116,7 +116,7 @@ The saved DAG format is unchanged. Execution evidence lives in versioned `execut
 
 ## What a unit is
 
-The compiler turns the plan into `dag.json`. Each unit is one piece of work a single `build` or `debug` run finishes well: about 10 files and 400 changed lines at most.
+The compiler turns the plan into `dag.json`. Each unit delivers one independently verifiable outcome with its tests and wiring. Around 10 files or 400 changed lines, the planner checks whether a real dependency, risk, or verification boundary justifies splitting. Cohesive outcomes can be larger.
 
 ```json
 {

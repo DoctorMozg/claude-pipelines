@@ -37,7 +37,17 @@ def check_context(request: Object) -> Object | None:
     return context
 
 
-def fingerprint(worktree: Path, request: Object, context: Object | None) -> str:
+def check_environment_digest() -> str:
+    return digest({key: value for key, value in os.environ.items()})
+
+
+def fingerprint(
+    worktree: Path,
+    request: Object,
+    context: Object | None,
+    *,
+    environment_digest: str | None = None,
+) -> str:
     names = git(worktree, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(
         "\0"
     )
@@ -52,7 +62,7 @@ def fingerprint(worktree: Path, request: Object, context: Object | None) -> str:
         "files": [file_identity(worktree / name) for name in paths],
         "command": request.get("command"),
         "timeout_seconds": request.get("timeout_seconds"),
-        "environment_digest": digest({key: value for key, value in os.environ.items()}),
+        "environment_digest": environment_digest or check_environment_digest(),
         "cache_context": context,
         "extra_inputs": [
             file_identity(Path(path)) for path in strings(context.get("extra_inputs", []))
@@ -88,7 +98,12 @@ def log_directory(store: Store, worktree: Path, context: Object | None) -> Path:
     return directory
 
 
-def run_check(store: Store, request: Object) -> tuple[Object, int]:
+def run_check(
+    store: Store,
+    request: Object,
+    *,
+    lease: tuple[int, str] | None = None,
+) -> tuple[Object, int]:
     name = text(request.get("id"), "check.id")
     command = text(request.get("command"), "check.command")
     timeout = request.get("timeout_seconds", 600)
@@ -100,10 +115,13 @@ def run_check(store: Store, request: Object) -> tuple[Object, int]:
     context = check_context(request)
     directory = log_directory(store, worktree, context)
     before = fingerprint(worktree, request, context)
+    if lease is not None and lease[1] != before:
+        raise ExecutionError("durable check inputs changed before execution", 3)
     with store.edit() as state:
         previous = obj(state["checks"]).get(name)
         if (
-            context is not None
+            lease is None
+            and context is not None
             and isinstance(previous, dict)
             and previous.get("fingerprint") == before
             and previous.get("cacheable") is True
@@ -127,6 +145,7 @@ def run_check(store: Store, request: Object) -> tuple[Object, int]:
             stdout=output,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            pass_fds=() if lease is None else (lease[0],),
         )
         try:
             exit_code = process.wait(timeout=timeout)
@@ -165,8 +184,14 @@ def run_check(store: Store, request: Object) -> tuple[Object, int]:
         "tail": cast(list[Json], tail),
         "reused": False,
     }
-    # Reload while locked: other checks can finish while this command is running.
+    result_code = 1 if exit_code != 0 else 4 if fingerprint_error is not None else 0
+    if lease is not None and before != after:
+        result_code = 3
+    result = {key: value for key, value in receipt.items() if key != "command"}
     with store.edit() as state:
         obj(state["checks"])[name] = receipt
-    result_code = 1 if exit_code != 0 else 4 if fingerprint_error is not None else 0
-    return {key: value for key, value in receipt.items() if key != "command"}, result_code
+        if lease is not None:
+            job = obj(obj(state["check_jobs"])[name])
+            job.pop("request")
+            job.update({"status": "complete", "result": result, "code": result_code})
+    return result, result_code

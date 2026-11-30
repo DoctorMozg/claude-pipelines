@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 from execution_checks import run_check
+from execution_final import final_review_scope
+from execution_jobs import check_job, supervise_check
 from execution_reviews import (
     group_create,
     group_review_isolation,
@@ -43,8 +45,11 @@ def parser() -> argparse.ArgumentParser:
     review = commands.add_parser("review-result")
     review.add_argument("--group", required=True)
     review.add_argument("--evidence", type=Path, required=True)
-    for name in ("check", "phase-save"):
+    for name in ("check", "check-start", "check-status", "phase-save", "final-review-scope"):
         commands.add_parser(name).add_argument("--request", type=Path, required=True)
+    supervisor = commands.add_parser("check-supervise")
+    supervisor.add_argument("--id", required=True)
+    supervisor.add_argument("--lease-fd", type=int, required=True)
     resume = commands.add_parser("phase-resume")
     resume.add_argument("--unit", required=True)
     resume.add_argument("--phase", required=True)
@@ -76,6 +81,15 @@ def main() -> int:
             output = review_result(store, args.group, read_json(args.evidence))
         elif args.command == "check":
             output, code = run_check(store, read_json(args.request))
+        elif args.command in ("check-start", "check-status"):
+            output, code = check_job(
+                store, read_json(args.request), start=args.command == "check-start"
+            )
+        elif args.command == "check-supervise":
+            supervise_check(store, args.id, args.lease_fd)
+            return 0
+        elif args.command == "final-review-scope":
+            output = final_review_scope(store, read_json(args.request))
         elif args.command == "phase-save":
             output = phase_save(store, read_json(args.request))
         elif args.command == "phase-resume":

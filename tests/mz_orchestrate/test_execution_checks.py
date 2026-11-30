@@ -1,16 +1,135 @@
 import hashlib
 import json
 import shlex
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from tests.mz_orchestrate.test_execution import Execution, Object, ready_ids
+from tests.mz_orchestrate.test_execution import SCRIPT, Execution, Object, ready_ids
 from tests.mz_orchestrate.test_execution import execution as execution_fixture
 
 execution = execution_fixture
+
+
+def test_durable_check_survives_controller_death_without_duplicate_execution(
+    execution: Execution,
+) -> None:
+    started = execution.root / "started"
+    release = execution.root / "release"
+    request = check_request(execution, cacheable=False)
+    request["command"] = (
+        f"{request['command']}; touch {shlex.quote(str(started))}; "
+        f"while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.03; done"
+    )
+    path = execution.request("durable", request)
+    assert (
+        cast(Object, execution.run("check-status", "--request", path, code=4))["status"]
+        == "unknown"
+    )
+    command = [
+        sys.executable,
+        str(SCRIPT),
+        "--dag",
+        str(execution.dag),
+        "--state",
+        str(execution.sidecar),
+        "check-start",
+        "--request",
+        str(path),
+    ]
+    controller_code = (
+        "import subprocess, sys, time\nsubprocess.run(sys.argv[1:], check=True)\ntime.sleep(30)\n"
+    )
+    controller = subprocess.Popen(
+        [sys.executable, "-c", controller_code, *command],
+        env=execution.env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while not started.exists() and controller.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.03)
+        assert started.exists()
+        controller.kill()
+        controller.communicate(timeout=5)
+        execution.env["CLAUDE_CODE_SESSION_ID"] = "replacement-controller"
+        current = cast(Object, execution.run("check-start", "--request", path))
+        assert current["status"] == "running"
+    finally:
+        if controller.poll() is None:
+            controller.kill()
+        controller.communicate(timeout=5)
+        release.touch()
+    deadline = time.monotonic() + 5
+    while True:
+        result = cast(Object, execution.run("check-status", "--request", path))
+        if result["status"] == "complete":
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.03)
+    assert result["exit_code"] == 0
+    assert cast(Object, execution.state()["checks"])["test-check"] is not None
+    assert cast(Object, execution.run("check-start", "--request", path))["status"] == "complete"
+    assert (execution.root / "executions").read_text().splitlines() == ["run"]
+    (execution.repo / "base.txt").write_text("Changed inputs\n")
+    assert (
+        cast(Object, execution.run("check-status", "--request", path, code=3))["status"] == "stale"
+    )
+
+
+@pytest.mark.parametrize("fallback", ["", "artifact", "sync", "risk", "impact", "unrecorded"])
+def test_final_review_delta_requires_current_full_review_and_bounded_impact(
+    execution: Execution, fallback: str
+) -> None:
+    start = execution.git("rev-parse", "HEAD")
+    execution.git("branch", "start")
+    execution.merge("Original_Unit")
+    base = execution.git("rev-parse", "HEAD")
+    plan = execution.root / "plan.md"
+    report = execution.root / "review.md"
+    plan.write_text("Approved behavior\n")
+    report.write_text("Full review completed\n")
+    prior: Object = {
+        "mode": "full",
+        "complete": True,
+        "worktree": str(execution.repo),
+        "start_commit": start,
+        "head": base,
+        "plan_sha256": hashlib.sha256(plan.read_bytes()).hexdigest(),
+        "report": str(report),
+        "report_sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
+    }
+    execution.merge(
+        "Fix_Unit",
+        "auth/session.py" if fallback == "risk" else None,
+        record=fallback != "unrecorded",
+    )
+    if fallback == "artifact":
+        report.write_text("Changed review\n")
+    if fallback == "sync":
+        execution.git("branch", "-f", "start", base)
+    request = execution.request(
+        "final-scope",
+        {
+            "worktree": str(execution.repo),
+            "start_ref": "start",
+            "plan": str(plan),
+            "prior": prior,
+            "impact_complete": fallback != "impact",
+            "high_risk_impact": False,
+            "affected_paths": ["src/Original_Unit/value.txt"],
+        },
+    )
+    result = cast(Object, execution.run("final-review-scope", "--request", request))
+    assert result["mode"] == ("full" if fallback else "delta")
+    if not fallback:
+        assert result["base"] == base
+        assert result["paths"] == ["src/Fix_Unit/value.txt", "src/Original_Unit/value.txt"]
 
 
 def check_request(execution: Execution, *, cacheable: bool = True) -> Object:

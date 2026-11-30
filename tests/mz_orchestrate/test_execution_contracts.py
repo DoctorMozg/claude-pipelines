@@ -36,3 +36,37 @@ def test_controller_documentation_smoke_names_execution_gates() -> None:
     assert "review-result" in source
     assert "group" in source
     assert "ready" in source
+
+
+def test_unit_sizing_prefers_outcomes_over_size_thresholds() -> None:
+    orchestrate = PLUGINS / "mz-orchestrate"
+    schema = (orchestrate / "skills/orchestrate/references/dag-schema.md").read_text()
+    reviewer = (orchestrate / "agents/orchestrate-dag-reviewer.md").read_text()
+    readme = (orchestrate / "README.md").read_text()
+    assert "one independently verifiable outcome" in schema
+    assert "10 files and 400 changed lines are review prompts" in schema
+    assert "size alone is insufficient" in reviewer
+    assert "independently verifiable outcome" in readme
+    assert "400 changed lines at most" not in readme
+
+
+def test_build_plan_compiler_preserves_requirements_when_combining_headings() -> None:
+    compiler = (PLUGINS / "mz-orchestrate/agents/orchestrate-plan-compiler.md").read_text()
+    assert "each `### WU-N` becomes a unit" not in compiler
+    assert "Combine headings" in compiler
+    assert "explicitly required unit boundaries" in compiler
+    assert "remap incoming and outgoing dependencies" in compiler
+    assert "retain every required verification command" in compiler
+    assert "any required check failure fails `verify`" in compiler
+
+
+def test_targeted_verification_preserves_approved_checks_and_full_suite_gates() -> None:
+    orchestrate = PLUGINS / "mz-orchestrate"
+    schema = (orchestrate / "skills/orchestrate/references/dag-schema.md").read_text()
+    run = (orchestrate / "skills/orchestrate/phases/run.md").read_text()
+    final = (orchestrate / "skills/orchestrate/phases/final.md").read_text()
+    assert "Default to a targeted command" in schema
+    assert "full suite when targeted coverage is uncertain" in schema
+    assert "Use the exact approved command" in run
+    assert "full suite on a fixed commit" in run
+    assert "final-tests-<base>-<final_round>" in final

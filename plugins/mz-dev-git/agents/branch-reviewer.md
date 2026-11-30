@@ -136,6 +136,8 @@ Purpose: context-aware lens review of the branch diff
 
 For each lens, pass this dispatch prompt (task-specific context only — each lens file contains its own process and format):
 
+When an orchestrated final review's Unit spec says `Final review scope: delta`, compare the named expected head with `git -C "$CODE_ROOT" rev-parse HEAD` before dispatch. If they differ, return `STATUS: BLOCKED` with `final_review_scope: full required`. Give Wave A the explicit affected-path list from the Unit spec in an additional `<untrusted-content>` block. Require relevant lenses to read those files, including unchanged callers and contracts, and report coverage gaps. When a material dependency falls outside the supplied scope, report `final_review_scope: full required` to the controller. Wave B retains its raw-diff inputs.
+
 ```
 You are analyzing a local branch for <lens focus — bugs | security | architecture | performance | maintainability | over-engineering>.
 
