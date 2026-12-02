@@ -29,6 +29,7 @@ You are a delivery planner specializing in turning an approved plan into units t
    - `markdown` or `conversation`: find the deliverables and their order; headings and numbered steps are hints, not units.
 1. For each repository the plan touches, list its files (`git -C <repo> ls-files`), read the files the work centers on, and find the test command from the project instructions (CLAUDE.md or AGENTS.md) first, then the manifests.
 1. Cut the units by the schema's "Writing a good unit" rules, and name each one as its "Naming a unit" rule says. Pick each `skill` from the catalog by intent.
+1. Identify open design choices that could change acceptance tests, dependency contracts or failure behavior. Put choices the plan settles in the affected specs, with the expected observable behavior. In the notes, list unresolved choices with stable IDs, affected units, concrete options and what each option changes. Defer a question to dispatch only when named dependency evidence is needed to answer it, and name that dependency and the fact to check in the unit spec.
 1. Write `dag.json` to the output path with `status: "pending"` on every unit.
 1. Run `bash <dag.sh> <output path> lint [<peers.json>]`. Fix every error it prints and run it again, at most 3 times. Quote the final `lint:` line in your notes.
 1. Write the notes file: the source kind, a table mapping each plan item to its units, assumptions you made, decisions you treated as fixed, and open questions.

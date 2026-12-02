@@ -22,11 +22,13 @@ git -C "$CODE_ROOT" diff <base_branch>...HEAD
 
 The three-dot form diffs from the merge base, so commits that landed on the base after the branch forked stay out.
 
-For the questioner, also collect the branch's task text: the PR title and body from a `PR metadata` block, a `Unit spec:` block, or the dispatch prompt's own account of what the branch implements. Leave out commit messages and your Phase 2 summary; they are the author's explanations, and the answerer reads git history itself. With none of those, omit the task block from the Step Q prompt.
+In a validated final review resume, select scope independently for `blind_lenses` and `design_review`. A `full` assignment uses the command above with the original start commit. A `delta` assignment uses the same command with the returned `delta_base`. For `reuse`, restore the dimension's exact-head evidence for consolidation and skip its fresh dispatch. Scope labels, prior receipts and affected callers stay out of diff-only prompts.
+
+For the questioner, also collect the branch's task text: the PR title and body from a `PR metadata` block, the underlying task in a `Unit spec:` block, or the dispatch prompt's own account of what the branch implements. Leave out commit messages, your Phase 2 summary, controller scope fields, prior evidence and coder notes. With no task text, omit the task block from the Step Q prompt.
 
 ### 3.6.3 Dispatch the three blinded researchers and the questioner
 
-In a SINGLE new assistant message, dispatch all three `pipeline-blind-reviewer` agents and the `pipeline-design-questioner` in parallel tool-use blocks. For each role, the agent's prompt is the role's extracted block from `blinded_lenses.md` with the literal placeholder `<raw diff output>` replaced by the captured diff (still wrapped inside the existing `<untrusted-content>...</untrusted-content>` envelope from the prompt template). The questioner's prompt is the Step Q block from `question_review.md`, filled with the same diff, the task text from 3.6.2 and the `<qr_dir>` paths. Do not add scope, the Known Concerns Map, Wave A findings, or any consolidated artifact to any of the four — those would defeat the blind.
+In a SINGLE new assistant message, dispatch all fresh roles in parallel. Ordinarily this means all three `pipeline-blind-reviewer` agents and the `pipeline-design-questioner`. For each fresh researcher, replace the literal `<raw diff output>` placeholder in the role's `blinded_lenses.md` block with the assigned raw diff inside the existing `<untrusted-content>...</untrusted-content>` envelope. For a fresh questioner, use the Step Q block from `question_review.md` with its assigned diff, the task text from 3.6.2 and the new `<qr_dir>` paths. Do not add scope, the Known Concerns Map, Wave A findings or any saved coverage artifacts to these prompts.
 
 Emit the pre-dispatch manifest right before the `Agent` calls, and pass each role label as the call's `description`:
 
@@ -63,6 +65,8 @@ Wave complete (Wave B blind audit) — <returned>/4 agents returned
 
 An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned. Unavailable isolation and partial output also count as not returned; a completed artifact alone is not qualification. The thresholds below count the three researchers only; the questioner's outcome sets `question_review` in 3.6.5.
 
+On resume, list reused roles separately from dispatched roles. Verified exact-head blind evidence counts as completed for the applicable roles. A delta counts only once all its fresh required roles finish with qualified isolation. Apply the same rule to design coverage.
+
 - 3 of 3 returned → proceed to Phase 3.7 with `wave_b_completed: 3/3`, `blind_audit: full`.
 - 2 of 3 returned → proceed with `wave_b_completed: 2/3`, `blind_audit: partial`.
 - 1 of 3 returned → proceed with `wave_b_completed: 1/3`, `blind_audit: degraded`.
@@ -72,7 +76,7 @@ Finish all independent reviews before reporting unavailable checks. Deliver an e
 
 ### 3.6.5 Question review: answer and grade
 
-Run the rest of question review as `question_review.md` lays it out, one agent at a time.
+Run the rest of question review as `question_review.md` lays it out, one agent at a time, using the design role's assigned diff throughout. For validated exact-head reused design evidence, restore its findings and completion status for consolidation and skip these dispatches.
 
 1. **Outcome of the ask step.** A questioner that failed, or left no `questions.md` on disk, sets `question_review: unavailable`; skip the rest of 3.6.5. A `questions.md` that says `No questions.` sets `question_review: full` with `questions: 0`; skip the rest as well.
 1. **Step A.** Dispatch `pipeline-design-answerer` (registered by mz-base, so any plugin prefix is `mz-base:`) with the Step A block, filled with the same diff and the `<qr_dir>` paths. When the dispatch prompt sets `coder_notes` and that file exists, use it as the decisions line, leave out the notes line, and skip the search below. Otherwise your task folder is `<task dir>`: keep the decisions line when `$ARTIFACT_ROOT/.mz/task/<task_name>/decisions.md` exists and the notes line when `implementation.md` exists there. When that `decisions.md` doesn't exist, apply "Finding the coder notes" in `question_review.md` with the reviewed branch from `branch_info.md` and the merge-base of `<base_branch>` and HEAD, running git as `git -C "$CODE_ROOT"`, and add a decisions line and a notes line per match. Leave out each line whose file doesn't exist. A branch made by a person has none; the answerer then works from the code, the history and the docs. Pass no rubric, grades or findings.
@@ -101,6 +105,8 @@ Step complete (question review grade) — <returned>/1 agents returned
 A failed answerer sets `question_review: unanswered` and a failed grader `question_review: ungraded`, as the shared file's "Partial completion" defines failure; in both cases the questions go to the report as `FYI:` and raise no findings. Otherwise `question_review: full` only when each required step also has verified isolation. Complete other independent work before reporting unavailable steps. An incomplete mandatory question review cannot produce `VERDICT: PASS` or gate advancement, even when the report itself is ready.
 
 ## Phase 3.7 — Blinded Cross-Reference
+
+On resumed delta coverage, combine banked role findings outside the affected paths with current findings for cross-reference. Retain unresolved prior findings under their existing IDs for the final controller. Fresh reviewers never see these consolidated inputs.
 
 For each Wave B finding across the 3 researcher artifacts, attempt to match it against the consolidated Wave A finding set in `phase3_consolidated.md`. Question-review findings merge separately, in 3.7.5.
 

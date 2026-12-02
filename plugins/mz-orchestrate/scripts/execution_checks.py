@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from contextlib import suppress
 from pathlib import Path
+from time import monotonic, time
 from typing import cast
 
 from execution_state import (
@@ -98,6 +99,34 @@ def log_directory(store: Store, worktree: Path, context: Object | None) -> Path:
     return directory
 
 
+def receipt_repo(store: Store, worktree: Path) -> str | None:
+    repos = {value for unit in store.units().values() if isinstance(value := unit.get("repo"), str)}
+    if str(worktree) in repos:
+        return str(worktree)
+    if not repos:
+        return None
+    common_dir = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    matches = []
+    for repo in sorted(repos):
+        try:
+            if (
+                git(Path(repo), "rev-parse", "--path-format=absolute", "--git-common-dir")
+                == common_dir
+            ):
+                matches.append(repo)
+        except ExecutionError:
+            logging.debug("cannot identify check timing repository %s", repo)
+    return matches[0] if len(matches) == 1 else None
+
+
+def compact_result(result: Object, code: int) -> Object:
+    compact = {key: value for key, value in result.items() if key != "tail"}
+    if code and "tail" in result:
+        excerpt = "\n".join(strings(result["tail"]))[-1600:]
+        compact["tail"] = cast(list[Json], excerpt.splitlines())
+    return compact
+
+
 def run_check(
     store: Store,
     request: Object,
@@ -115,6 +144,7 @@ def run_check(
     context = check_context(request)
     directory = log_directory(store, worktree, context)
     before = fingerprint(worktree, request, context)
+    repo = receipt_repo(store, worktree)
     if lease is not None and lease[1] != before:
         raise ExecutionError("durable check inputs changed before execution", 3)
     with store.edit() as state:
@@ -139,6 +169,7 @@ def run_check(
     log = Path(log_name)
     timed_out = False
     with os.fdopen(descriptor, "wb") as output:
+        started = monotonic()
         process = subprocess.Popen(
             ["bash", "--noprofile", "--norc", "-c", command],
             cwd=worktree,
@@ -156,6 +187,8 @@ def run_check(
             process.wait()
             exit_code = 124
             output.write(b"\nexecution: command timed out\n")
+        duration = monotonic() - started
+        finished_at = time()
     fingerprint_error: str | None = None
     try:
         after: str | None = fingerprint(worktree, request, context)
@@ -172,6 +205,9 @@ def run_check(
     receipt: Object = {
         "id": name,
         "worktree": str(worktree),
+        "repo": repo,
+        "duration_seconds": duration,
+        "finished_at": finished_at,
         "command": command,
         "fingerprint": before,
         "after_fingerprint": after,

@@ -13,6 +13,10 @@ For reviews outside the optional grouped mode below, read `${CLAUDE_PLUGIN_ROOT}
 
 For an `/orchestrate` grouped review only, the controller may set `Grouped review isolation: optional` in the dispatch instructions outside the reviewed evidence. In that mode, follow the fresh-dispatch and explicit-input rules, complete the review without runtime qualification, and report `isolation: unqualified` before the verdict or final status. Keep the normal review criteria, role-specific evidence limits, and output requirements.
 
+## Approved-unit finding follow-up
+
+Use this mode only when the controller explicitly sets `Mode: test-review-finding-followup` in its instructions for an approved build unit. It requires qualified isolation. Skip the full inventory in this mode. Review the named test delta and its effects using the objective criterion and expressly allowed context. Check test craftsmanship, unintended changes and new defects in affected tests. Do not read the original reviewer report or author notes. If the effect cannot be bounded, return `STATUS: BLOCKED` with the reason and no PASS. Otherwise return the finding ID, checked tests and evidence, any new findings, and the normal isolation, verdict and status lines. The verdict covers only this follow-up.
+
 ## Role
 
 You are a senior staff engineer performing code review on a fresh implementation. Your goal is to catch bugs, security issues, and deviations from the plan before the code moves to testing.

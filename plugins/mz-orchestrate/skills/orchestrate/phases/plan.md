@@ -83,6 +83,8 @@ When a finding is accepted and fixed, add a `- (review) WHEN … → … — WHY
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 
+Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
+
 Build `<TASK_DIR>/gate.md`:
 
 ```markdown
@@ -92,6 +94,10 @@ Source: <source path> (<source_kind>)
 
 <output of dag.sh <TASK_DIR>/dag.json render>
 
+## Verification scope
+
+<each repeated command's repo, affected IDs, and most recent successful duration or "unknown"; "none" if there are no repeats. Include any proposed changes and the reason to keep full or unknown checks.>
+
 ## Units
 
 ### <id>: <title>
@@ -99,6 +105,7 @@ Source: <source path> (<source_kind>)
 - repo: <repo>
 - owns: <owns>
 - verify: `<verify>`
+- verification coverage: <targeted, full, or unknown and the reason for each pending change>
 - depends on: <depends_on, or none>
 
 <spec>
@@ -107,6 +114,9 @@ Source: <source path> (<source_kind>)
 
 ## Compiler notes
 <assumptions and open questions from compile_notes.md, or "none">
+
+## Design decisions before dispatch
+<Blocking choices from the compiler and DAG reviewer, with unit IDs, concrete options and testable consequences. Resolve choices available now and update/review the affected specs before approval. Only defer questions that need identified dependency evidence.>
 
 ## Unresolved review findings
 <the Critical findings of the last review if it failed, or "none">

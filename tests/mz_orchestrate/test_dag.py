@@ -75,6 +75,62 @@ def status(dag_path: Path) -> dict[str, str]:
     return {u["id"]: u.get("status", "pending") for u in units}
 
 
+def test_verification_groups_only_repeated_pending_commands_in_the_same_repo(
+    write: Callable[[list[Unit]], None], run: Run, dag_path: Path
+) -> None:
+    command = "make test\nmake lint"
+    write(
+        [
+            unit("A_Unit", verify=command),
+            unit("B_Unit", verify=command, status="pending"),
+            unit("C_Unit", verify=command, repo="/other/app"),
+            unit("D_Unit", verify=command, status="running"),
+            unit("E_Unit", verify=command, status="merged"),
+            unit("F_Review", verify=command, kind="review"),
+            unit("G_Context", verify=command, kind="context"),
+            unit("H_Unit", verify=command + " "),
+        ]
+    )
+    before = dag_path.read_bytes()
+
+    assert json.loads(run("verification").stdout) == [
+        {"repo": REPO, "verify": command, "units": ["A_Unit", "B_Unit"], "duration_seconds": None}
+    ]
+    assert dag_path.read_bytes() == before
+
+
+def test_verification_uses_latest_successful_timing_for_exact_repo_and_command(
+    write: Callable[[list[Unit]], None], run: Run, tmp_path: Path
+) -> None:
+    write([unit("A_Unit"), unit("B_Unit")])
+    receipt = {
+        "repo": REPO,
+        "command": "make test",
+        "duration_seconds": 2.5,
+        "finished_at": 2,
+        "exit_code": 0,
+    }
+    state = tmp_path / "execution.json"
+    state.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "checks": {
+                    "older": receipt | {"finished_at": 1, "duration_seconds": 1},
+                    "match": receipt,
+                    "other-repo": receipt | {"repo": "/else/app", "finished_at": 3},
+                    "other-command": receipt | {"command": "make test && true", "finished_at": 4},
+                    "failed": receipt | {"exit_code": 1, "finished_at": 5},
+                    "legacy": {"command": "make test", "worktree": REPO, "exit_code": 0},
+                },
+            }
+        )
+    )
+
+    (group,) = json.loads(run("verification", str(state)).stdout)
+    assert group["duration_seconds"] == 2.5
+
+
 class TestLint:
     def test_a_diamond_passes(self, write: Callable[[list[Unit]], None], run: Run) -> None:
         write(diamond())

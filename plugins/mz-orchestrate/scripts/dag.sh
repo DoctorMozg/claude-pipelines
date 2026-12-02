@@ -15,6 +15,7 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> skip <unit>
        dag.sh <dag.json> requeue <unit>
        dag.sh <dag.json> render
+       dag.sh <dag.json> verification [execution.json]
        dag.sh <dag.json> summary <unit-deadline-minutes> <max-workers>
 EOF
   exit 2
@@ -266,6 +267,23 @@ render)
     (.units[] | "  \(.id | node)[\"\(.id): \(.title | gsub("\""; "'"'"'"))\"]"),
     (.units[] | .id as $id | (.depends_on // [])[] | "  \(node) --> \($id | node)"),
     "```"' "$dag"
+  ;;
+verification)
+  [ $# -le 1 ] || usage
+  receipts=(--argjson state '[]')
+  if [ $# -eq 1 ]; then
+    receipts=(--slurpfile state "$1")
+  fi
+  jq "${receipts[@]}" '
+    [$state[] | .checks[]? | objects | select(.exit_code == 0)
+      | select((.duration_seconds | type) == "number" and .duration_seconds >= 0)
+      | select((.finished_at | type) == "number")] as $checks
+    | [.units[] | select(.kind == "change" and (.status // "pending") == "pending")]
+    | group_by([.repo, .verify])
+    | map(select(length > 1) | .[0] as $first
+      | {repo: $first.repo, verify: $first.verify, units: map(.id), duration_seconds:
+          ([$checks[] | select(.repo == $first.repo and .command == $first.verify)]
+           | max_by(.finished_at) | .duration_seconds)})' "$dag"
   ;;
 summary)
   # One line for every status post: what is left, in units, dependency waves and time.

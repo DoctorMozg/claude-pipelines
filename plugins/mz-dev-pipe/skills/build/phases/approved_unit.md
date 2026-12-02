@@ -20,12 +20,12 @@ Expand all placeholders to absolute paths and use:
 
 ```text
 python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json init
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <check-request.json>
+python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <check-request.json> --compact
 python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-save --request <phase-request.json>
 python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-resume --unit <unit_id> --phase <phase>
 ```
 
-Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Read the returned log artifact as well as the exit code and bounded output. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
+Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Use the receipt as the status summary and open relevant log sections for test evidence or diagnostics. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
 
 After each completed stage, write a phase request containing `unit`, `phase`, `worktree`, nonempty `inputs` and `artifacts` path lists, `status: complete`, `procedure_version: v1` and `dependency_identity`. Dependency identity binds every dependency to its current semantic digest and head commit, or context result artifact hash; use `{}` only with no dependencies. Inputs include the approved contract, approved plan/context, relevant tooling and actual stage source/test files. Artifacts include the real stage report and output files. Never record an agent summary or a successful helper invocation as proof that a semantic gate passed.
 
@@ -43,7 +43,25 @@ Read `<PLUGIN_ROOT>/shared/review-isolation.md`. Before dispatch, qualify two fr
 
 Dispatch the same two local roles as full build, in parallel with their explicit test-only sonnet model selection: `pipeline-test-reviewer` for coverage and quality, and `pipeline-code-reviewer` for test craftsmanship. Emit the normal manifest and rollup. Give them approved plan/acceptance criteria, tests.md, actual test files and a named minimal reading list. Require both valid PASS verdicts. Preserve the review artifacts separately as `test_review_<n>.md` and `test_code_review_<n>.md`.
 
-Repair findings through the opus test writer, retaining test-only scope, then run fresh qualified reviewers again. Keep the full build limit of three review rounds; exhaustion blocks. Save `test_review` receipt only after both pass. Verify: behavior coverage, meaningful assertions and test code quality pass before any coder dispatch.
+Repair findings through the opus test writer, retaining test-only scope, then run fresh qualified reviewers again. Keep the limit of three full review rounds. Exhaustion blocks unless the following handoff is available.
+
+### One finding-specific confirmation
+
+After round three, prepare a confirmation only when both qualified roles completed full reviews and exactly one blocking finding remains. Assign it a stable ID and record its acceptance criterion and allowed test path. Before the repair, preserve the reviewed test inputs and both full review artifacts in the ignored worker task directory. Have the test writer fix just that finding. The delta must be bounded to one named test or one new self-contained test, with no changes to shared fixtures, setup, runner configuration or unrelated tests. Confirm the rest of the test inventory and the approved plan, ownership and dependency inputs are unchanged. If the effect cannot be bounded or either review was missing, return the ordinary blocker.
+
+Refresh the `test_author` receipt and coverage map against the repaired tests. Write `test_review_followup.json` in the ignored worker task directory with the unit ID, current base and worktree, dependency identity, finding ID and criterion, changed test target and the paths and SHA-256 hashes of reviewed and repaired inputs, delta and both original review artifacts. Return the retry lines below under `## Blocker` so the wrapper passes them through and the controller can offer one confirmation within the existing unit retry budget. This handoff records an outstanding finding.
+
+```text
+retry: test-review-findings
+retry-evidence: <absolute path of test_review_followup.json>
+STATUS: BLOCKED
+```
+
+On a controller-authorized retained-worktree retry, read the `recovery-evidence` field from brief metadata and revalidate the artifact hashes, current base, approved contract, dependency identity, test delta and refreshed `test_author` receipt. Record the attempt as consumed in worker state before dispatch. If the inputs are missing, stale, or the change or its effects exceed the recorded scope, reopen both full reviews under the existing retry budget. Never consume this confirmation twice.
+
+Send both fresh qualified roles `Mode: test-review-finding-followup` outside the evidence, the finding ID, its objective criterion, the bounded test delta, the current test/coverage artifacts and only context needed to check its effects. Exclude full prior reviewer reports, author notes and suggested verdicts. Each role confirms its own lens on the changed tests and reports new defects it sees. Combine the separate follow-up PASS artifacts with the original qualified coverage only for unchanged inputs. If either reviewer cannot bound the impact, reopen both full reviews. A remaining or new blocker fails the follow-up and returns the ordinary blocker. Proceed only when both roles have current qualified coverage.
+
+Save `test_review` receipt only after both pass, binding review artifacts and current test bytes. Verify: behavior coverage, meaningful assertions and test code quality pass before any coder dispatch. The confirmation does not satisfy RED.
 
 ## red
 

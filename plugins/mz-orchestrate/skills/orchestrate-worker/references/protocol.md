@@ -70,6 +70,7 @@ verify: <command>
 deadline: <UTC ISO time>
 execution-profile: approved-unit-v1|full
 execution-contract: <absolute controller contract JSON path, or none>
+recovery-evidence: <absolute worker-local finding receipt path, optional>
 --- spec ---
 <self-contained brief>
 END ORCH-UNIT
@@ -77,11 +78,15 @@ END ORCH-UNIT
 
 `deadline` is when the orchestrator checks in on the unit, not a budget. The worker never skips a phase or an agent to meet it, and past it keeps going with `state.md` current.
 
+A full-profile spec may name controller-approved handoff artifacts by absolute path. Put actionable constraints and artifact purposes in the spec, and keep the full reports on disk. Use files the backend can read, or include the required evidence inline. The approved constraints in the envelope govern how the worker uses the linked evidence.
+
 `approved-unit-v1` selects the lean procedure only for a complete approved `kind: change`, `skill: mz-dev-pipe:build` unit. Other skills and incomplete units use `full`; missing fields mean `full`. These fields travel unchanged through subagent, peer, session and Codex transports and into the unit brief. They are execution metadata, not additions to the saved DAG schema.
 
 The controller writes the contract before dispatch. It is JSON containing `schema_version: 1`, `procedure_version: "v1"`, `approved: true`, `task`, `unit_id`, `units` (the selected current DAG unit plus its dependency units), `source_plan` (absolute approved plan path), `tooling` (absolute tooling artifact path), `reading_list` (explicit source paths), `test_strategy` (concrete runnable behavior criteria), `helper_path` (absolute shipped execution.py) and `dag_path` (absolute current controller DAG). Bind the selected unit's spec, repo, base commit, owns, verify and dependency identities to the dispatched envelope. A file path or `approved: true` alone is not evidence of approval or completeness. Do not invent missing criteria; report the specific missing input or dispatch the existing full procedure.
 
 The worker reads controller metadata but writes receipts only to its own `<worktree>/.mz/orchestrate/execution.json`. It uses `helper_path --dag <dag_path> --state <local state>`; the controller's `<TASK_DIR>/execution.json` remains controller-owned. Neither a worker `DONE` nor DAG `merged` means code/design review passed. The controller records merge and qualified group review evidence separately before releasing dependents.
+
+`recovery-evidence` is sent only for a controller-authorized approved-unit continuation on the retained worktree. The worker copies it to brief metadata, validates that it resolves to the named receipt within that worktree's task folder, and leaves the original contract and spec unchanged. A backend without safe worktree re-entry cannot accept it.
 
 Scoped recovery reuses validated phase artifacts in a surviving worktree, never a reviewer session. Persist receipt and artifact paths in the unit's state; before cleanup copy the required evidence into controller-owned storage and verify the copy hashes. A new worktree invalidates command receipts. Context-unit reports and required decisions remain full artifacts; other internal summaries contain identifiers, status, artifact paths and at most 20 diagnostic lines.
 

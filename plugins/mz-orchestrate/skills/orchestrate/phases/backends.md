@@ -33,6 +33,8 @@ The session runs in the unit's repository, in a worktree named `orch-<task_name>
    - Exit 1: dispatch failed; treat its stderr as a `FAILED` result.
 1. Headless run: `dag.sh DAG mark <id> running backend_used=session worktree=<repo>/.claude/worktrees/<name> worktree_branch=worktree-<name>`, then start `session.sh run <repo> <name> <skill> <envelope file> <TASK_DIR>/units/<id>.<attempt>.json` with Bash `run_in_background: true`. It blocks until the session ends, so its exit is the result notification. Then run `session.sh result <TASK_DIR>/units/<id>.<attempt>.json`: its output is the session's final text, which holds the `ORCH-RESULT`. A non-zero exit makes the result `status: FAILED` with its stderr as the note.
 
+For an authorized finding-specific retry, start `session.sh recover <repo> <retained worktree> <skill> <envelope file> <new out-json>` as a headless run, using the original branch/base and the envelope's `recovery-evidence:` field. The script validates the linked worktree and launches a fresh session at its root. Keep the existing `worktree` and `worktree_branch`, now with `backend_used=session`, and read the result as for a normal headless run. If the transport rejects re-entry or this Claude installation cannot start headless in the verified worktree, use the out-of-plan gate.
+
 Either way the session's permissions are its own: auto mode with no permission prompts, so a step its classifier denies comes back as `FAILED` or `BLOCKED` rather than a question.
 
 ## Codex

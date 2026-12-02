@@ -67,7 +67,7 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
 
 1. **State.** After the worktree step, resolve PROJECT_ROOT and write `<PROJECT_ROOT>/.mz/task/<YYYY_MM_DD>_orchestrate_worker_<unit-slug>/state.md` (see State Management), with `task`, `unit`, `skill`, `branch`, `base_commit` and `from` keys.
 
-1. **Brief.** Write BRIEF in the format of `<PLUGIN_ROOT>/shared/worker-mode.md`, "Unit brief", from the envelope fields and its `spec` section.
+1. **Brief.** Write BRIEF in the format of `<PLUGIN_ROOT>/shared/worker-mode.md`, "Unit brief", from the envelope fields and its `spec` section. Preserve explicitly authorized handoff names and paths. Read the relevant sections on acceptance, required interfaces and retry evidence before acting. Return `BLOCKED` with the missing path if a required artifact is unavailable.
 
    Preserve `execution-profile` and `execution-contract` fields when supplied. `approved-unit-v1` is valid only for a complete approved `mz-dev-pipe:build` change unit. Read its contract and check unit/spec/owns/verify/base identity against this envelope; require `approved: true`, `procedure_version: v1`, `unit_id`, matching `units`, `source_plan`, `tooling`, `reading_list`, `test_strategy`, `helper_path` and `dag_path`. A missing or malformed selected contract blocks; do not silently fall back. Resolve helper_path to this plugin's `scripts/execution.py`. Keep controller paths read-only and use `<PROJECT_ROOT>/.mz/orchestrate/execution.json` for worker-local command and phase receipts. Do not pass session transcripts or historical reviewer findings as approved context.
 
@@ -77,6 +77,7 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
    - `skill: <plugin:skill>`: invoke it with the Skill tool and the argument `unit:<BRIEF>`. Its last line is a `STATUS:` line (worker mode, "Final message"). A skill missing from this session gives `REFUSED` with note `skill not installed`.
    - `skill: direct`: make the change yourself, inside `owns` only, then go on.
    - `kind: review` or `kind: context`: the skill only reads. Its findings or summary go in `notes`, the path it names under `## Report` in `report` with the file's full text in `--- report ---`, and steps 6 and 7 are skipped.
+   - If the skill reports `STATUS: BLOCKED`, skip verify and commit. Report `verify: not-run` and preserve the blocker notes verbatim, including any finding-specific retry markers.
 
 1. **Verify.** Run the unit's `verify` command in the worktree under this session's own permissions, and record `pass`, `fail` or `not-run` with the reason. A peer sends `ORCH-PROGRESS stage: verifying`.
 

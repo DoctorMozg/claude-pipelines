@@ -343,6 +343,116 @@ class TestResult:
 
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+
+
+class TestRecover:
+    @pytest.fixture
+    def retained(self, repo: Path, envelope: Path) -> tuple[Path, Path]:
+        subprocess.run(
+            [*GIT, "-C", str(repo), "commit", "--allow-empty", "-qm", "base"], check=True
+        )
+        base = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
+        worktree = repo / ".claude/worktrees/orch-t-WU-1"
+        worktree.parent.mkdir(parents=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "worktree", "add", "-qb", "orch/t/WU-1", str(worktree)],
+            check=True,
+        )
+        evidence = worktree / ".mz/task/build/test_review_followup.json"
+        evidence.parent.mkdir(parents=True)
+        evidence.write_text("{}\n")
+        envelope.write_text(
+            "ORCH-UNIT v1 (handle with mz-orchestrate:orchestrate-worker)\n"
+            "kind: change\nskill: mz-dev-pipe:build\n"
+            f"repo: {repo}\nbase-commit: {base}\nbranch: orch/t/WU-1\n"
+            "execution-profile: approved-unit-v1\n"
+            f"recovery-evidence: {evidence}\n--- spec ---\nEND ORCH-UNIT\n"
+        )
+        return worktree, evidence
+
+    @pytest.mark.parametrize("stamped", [True, False])
+    def test_starts_fresh_in_exact_worktree_and_keeps_the_partial_change(
+        self,
+        run: Run,
+        repo: Path,
+        retained: tuple[Path, Path],
+        envelope: Path,
+        log: Path,
+        stamped: bool,
+    ) -> None:
+        worktree, _ = retained
+        if not stamped:
+            _, _, body = envelope.read_text().partition("\n")
+            envelope.write_text("ORCH-UNIT v1\n" + body)
+        pending = worktree / "test.pending"
+        pending.write_text("uncommitted test\n")
+        out = envelope.with_suffix(".json")
+
+        result = fields(run("recover", repo, worktree, "mz-dev-pipe:build", envelope, out).stdout)
+
+        args = log.with_suffix(".args").read_text().splitlines()
+        assert args[:3] == ["-p", "--output-format", "json"]
+        assert log.with_suffix(".cwd").read_text().strip() == str(worktree)
+        assert log.with_suffix(".stdin").read_text() == envelope.read_text()
+        assert json.loads(out.read_text())["result"] == "ORCH-RESULT v1"
+        assert pending.read_text() == "uncommitted test\n"
+        assert result == {"worktree": str(worktree), "worktree_branch": "orch/t/WU-1", "exit": "0"}
+
+    @pytest.mark.parametrize(
+        ("problem", "diagnostic"),
+        [
+            ("main", "separate linked worktree"),
+            ("foreign", "separate linked worktree"),
+            ("base", "branch or base"),
+            ("profile", "approved build envelope"),
+            ("escape", "existing finding receipt"),
+            ("resume", "may not change"),
+            ("footer", "closing marker"),
+        ],
+    )
+    def test_rejects_invalid_recovery_before_claude_starts(
+        self,
+        run: Run,
+        repo: Path,
+        retained: tuple[Path, Path],
+        envelope: Path,
+        log: Path,
+        problem: str,
+        diagnostic: str,
+    ) -> None:
+        worktree, evidence = retained
+        env = {}
+        if problem == "main":
+            worktree = repo
+        elif problem == "foreign":
+            original = repo
+            repo = repo.with_name("foreign")
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            envelope.write_text(envelope.read_text().replace(f"repo: {original}", f"repo: {repo}"))
+        elif problem == "base":
+            subprocess.run(
+                [*GIT, "-C", str(worktree), "commit", "--allow-empty", "-qm", "newer"], check=True
+            )
+        elif problem == "profile":
+            envelope.write_text(envelope.read_text().replace("approved-unit-v1", "full"))
+        elif problem == "escape":
+            external = envelope.with_name(evidence.name)
+            evidence.rename(external)
+            evidence.symlink_to(external)
+        elif problem == "resume":
+            env["MZ_ORCHESTRATE_WORKER_ARGS"] = "--resume last"
+        else:
+            envelope.write_text(envelope.read_text().replace("END ORCH-UNIT", ""))
+
+        out = envelope.with_suffix(".json")
+        result = run("recover", repo, worktree, "mz-dev-pipe:build", envelope, out, code=1, env=env)
+
+        assert diagnostic in result.stderr
+        assert not log.with_suffix(".args").exists()
+
+
 UNIT_STATE = """schema_version: 2
 Status: running
 Phase: 3

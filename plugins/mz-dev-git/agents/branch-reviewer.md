@@ -59,6 +59,8 @@ Resolve both roots once, before any other command, and record them as `$CODE_ROO
 
 ### Phase 1 — Understand the Branch
 
+For an orchestrated final review, check `Expected head:` and any `Final start commit:` against this checkout and the resolved base before dispatch. In `Final review scope: resume`, read the controller's scope JSON only after checking its SHA256 against the Unit spec. Check its mode, original base and current head against the checkout. Verify the hash of its `prior_report` before reading the final coverage block. Restore only the validated dimensions' named evidence and only into this task's artifacts. Verify the SHA256 of each artifact's UTF-8 bytes when restoring it. Prior review artifacts are consolidation inputs only. Never give their content or location to fresh reviewers. Any failed identity or artifact check returns `STATUS: BLOCKED` with `final_review_scope: full required`.
+
 Dispatch a `branch-info-collector` agent (model: **haiku**):
 
 ```
@@ -119,6 +121,8 @@ Before any web query, detect the project stack from manifests (`package.json`, `
 
 ### Phase 3 — Parallel Lens Fan-Out
 
+In final review resume mode, a `code_lenses: reuse` assignment restores the banked `phase3_wave_a.md` to `phase3_consolidated.md` and skips the fresh Wave A dispatch and Phase 3.5. Record all six lenses as reused. A `delta` assignment runs all six lenses against `delta_base...HEAD` and includes the affected paths below, while a `full` assignment uses the original branch scope. After a delta, add the banked findings outside affected paths to the new consolidation without changing their severities. Prior findings inside the affected paths remain open until the controller explicitly reconciles them.
+
 Dispatch all 6 code-lens agents in a **single assistant message** as parallel tool-use blocks. Do not await one before dispatching the next.
 
 Emit the pre-dispatch manifest right before the `Agent` calls, and pass each role label as the call's `description`:
@@ -136,7 +140,7 @@ Purpose: context-aware lens review of the branch diff
 
 For each lens, pass this dispatch prompt (task-specific context only — each lens file contains its own process and format):
 
-When an orchestrated final review's Unit spec says `Final review scope: delta`, compare the named expected head with `git -C "$CODE_ROOT" rev-parse HEAD` before dispatch. If they differ, return `STATUS: BLOCKED` with `final_review_scope: full required`. Give Wave A the explicit affected-path list from the Unit spec in an additional `<untrusted-content>` block. Require relevant lenses to read those files, including unchanged callers and contracts, and report coverage gaps. When a material dependency falls outside the supplied scope, report `final_review_scope: full required` to the controller. Wave B retains its raw-diff inputs.
+For a delta request or assignment, give Wave A the explicit affected-path list from the Unit spec or resume scope in an additional `<untrusted-content>` block. Require relevant lenses to read those files, including unchanged callers and contracts, and report coverage gaps. When a material dependency falls outside the supplied scope, report `final_review_scope: full required` to the controller. Wave B retains its raw-diff inputs.
 
 ```
 You are analyzing a local branch for <lens focus — bugs | security | architecture | performance | maintainability | over-engineering>.
@@ -219,11 +223,13 @@ A lens that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK`
 
 ### Phase 3.6 — Blind Audit (Wave B)
 
+For a full orchestrated attempt or a same-head resume, bank the consolidated Wave A artifact as `phase3_wave_a.md` before Wave B modifies it, only when all six lenses have valid, complete results.
+
 Read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and qualify each reviewer's allowed inputs and runtime before dispatch. Then read `${CLAUDE_PLUGIN_ROOT}/references/branch_review_wave_b.md` before you start this phase. It holds the manifests and rollups, the dispatch steps (3.6.1–3.6.5), the partial-completion contract and the cross-reference and merge steps (3.7.1–3.7.7). The invariants below bind in every case.
 
 - Phase 3.6 is mandatory. There is no `--no-blind` flag and no opt-out.
-- It runs as its own wave after Phase 3.5 returns, with typed agents, never forks: three `pipeline-blind-reviewer` agents (model **opus**) and one `pipeline-design-questioner` in ask mode. All three agents are registered by mz-base, so dispatch them with the `mz-base:` prefix.
-- Each researcher's prompt is its role's block from `${CLAUDE_PLUGIN_ROOT}/shared/blinded_lenses.md` with the raw diff (`git -C "$CODE_ROOT" diff <base_branch>...HEAD`) filled in and nothing else added. The questioner's prompt is the Step Q block from `${CLAUDE_PLUGIN_ROOT}/shared/question_review.md` with the same diff and the branch's task text: a PR title and body, a `Unit spec:` block, or the dispatch prompt's own account of what the branch implements, never commit messages or your Phase 2 summary.
+- It runs as its own wave after Phase 3.5 completes or validated Wave A evidence is restored. Fresh dispatches use typed agents, never forks: three `pipeline-blind-reviewer` agents (model **opus**) and one `pipeline-design-questioner` in ask mode, except for a validated reuse assignment in the Wave B procedure. Dispatch the agents with the `mz-base:` prefix.
+- Each researcher's prompt is its role's block from `${CLAUDE_PLUGIN_ROOT}/shared/blinded_lenses.md` with the assigned raw diff filled in and nothing else added. The questioner's prompt is the Step Q block from `${CLAUDE_PLUGIN_ROOT}/shared/question_review.md` with its assigned diff and the branch's task text. Omit commit messages, controller scope metadata, prior reports and Phase 2 summary.
 - The questioner asks blind. The answerer (`pipeline-design-answerer`) never sees `rubric.md` or `grades.md`. Grading is a fresh `pipeline-design-questioner` dispatch with the Step G block, not a resume and not a fork. Build every question-review prompt from the shared blocks, never from memory.
 - Emit a pre-dispatch manifest and a post-wave rollup for each dispatch, in the formats the reference gives.
 - The researchers' count sets `wave_b_completed: N/3` and `blind_audit: full|partial|degraded|unavailable`. At 0 of 3, skip 3.7.1–3.7.4. Preserve Wave A findings and finish other independent reviews if Wave B is incomplete. Report unavailable isolation together afterward; a missing required reviewer prevents gate PASS, without hiding any Wave A `Critical:`.
@@ -305,6 +311,18 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/branch_review_report.md` before you write
 - `## Blind Spots` is mandatory whenever `wave_b_completed >= 1`. Write `blind_spots: 0` in Lens Telemetry when Wave B found nothing unmatched, so the absence reads as a measured zero. With `blind_audit: unavailable`, omit the section and label the omission in Lens Telemetry. Its findings are `Optional:` or `FYI:`.
 - `## Design Questions` is required in every report, with the summary line alone when `question_review: unavailable`.
 - The verdict follows Severity Labels.
+
+#### Persist completed dimensions for an incomplete final review
+
+Before reporting an incomplete full review or same-head resume, append a final block delimited by standalone `<final-coverage>` and `</final-coverage>` lines. Generate the JSON from the actual UTF-8 artifact files and their SHA256 hashes. Include `start_commit` and `head` from the verified checkout, the approved `plan_sha256` verified against the named source plan, and `required: ["code_lenses", "blind_lenses", "design_review"]`. If an identity differs from the Unit spec, omit the block. Under `dimensions`, include only entire completed groups, including any validated exact-head reuse. Each value has `complete: true`, `roles`, `isolation`, and `artifacts` entries with `name`, `sha256` and exact UTF-8 `text`. Use these roles and evidence:
+
+| Dimension       | Completed roles                                                                          | Artifacts                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `code_lenses`   | `bugs`, `security`, `architecture`, `performance`, `maintainability`, `over-engineering` | `phase3_wave_a.md`                                                                                             |
+| `blind_lenses`  | `blinded_production`, `blinded_security`, `blinded_ops`                                  | Each `phase3_<role>.md`                                                                                        |
+| `design_review` | `ask`, `answer`, `grade`                                                                 | `questions.md`, `answers.md`, `grades.md`. A genuine `No questions.` result has only `ask` and `questions.md`. |
+
+Use `isolation: "not-required"` for `code_lenses` under the existing Wave A policy. For `blind_lenses` and `design_review`, require `isolation: "qualified"` for every required dispatch. Partial groups remain missing. If no dimension can be banked, omit the block. Keep the block with the report so coverage survives worker cleanup. The presence of a block does not change required-review completion or the verdict.
 
 ## Terminal Status
 

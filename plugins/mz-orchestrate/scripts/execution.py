@@ -7,7 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
-from execution_checks import run_check
+from execution_checks import compact_result, run_check
 from execution_final import final_review_scope
 from execution_jobs import check_job, supervise_check
 from execution_reviews import (
@@ -45,7 +45,11 @@ def parser() -> argparse.ArgumentParser:
     review = commands.add_parser("review-result")
     review.add_argument("--group", required=True)
     review.add_argument("--evidence", type=Path, required=True)
-    for name in ("check", "check-start", "check-status", "phase-save", "final-review-scope"):
+    for name in ("check", "check-start", "check-status"):
+        check = commands.add_parser(name)
+        check.add_argument("--request", type=Path, required=True)
+        check.add_argument("--compact", action="store_true")
+    for name in ("phase-save", "final-review-scope"):
         commands.add_parser(name).add_argument("--request", type=Path, required=True)
     supervisor = commands.add_parser("check-supervise")
     supervisor.add_argument("--id", required=True)
@@ -97,6 +101,8 @@ def main() -> int:
         else:
             state = store.read()
             output = {key: len(obj(state[key])) for key in ("merges", "groups", "checks", "phases")}
+        if getattr(args, "compact", False):
+            output = compact_result(obj(output), code)
         print(json.dumps(output, sort_keys=True))
         return code
     except (ExecutionError, OSError, RuntimeError) as error:

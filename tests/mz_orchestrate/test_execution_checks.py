@@ -67,12 +67,13 @@ def test_durable_check_survives_controller_death_without_duplicate_execution(
         release.touch()
     deadline = time.monotonic() + 5
     while True:
-        result = cast(Object, execution.run("check-status", "--request", path))
+        result = cast(Object, execution.run("check-status", "--request", path, "--compact"))
         if result["status"] == "complete":
             break
         assert time.monotonic() < deadline
         time.sleep(0.03)
     assert result["exit_code"] == 0
+    assert "tail" not in result
     assert cast(Object, execution.state()["checks"])["test-check"] is not None
     assert cast(Object, execution.run("check-start", "--request", path))["status"] == "complete"
     assert (execution.root / "executions").read_text().splitlines() == ["run"]
@@ -148,6 +149,39 @@ def check_request(execution: Execution, *, cacheable: bool = True) -> Object:
 def run_check(execution: Execution, request: Object, *, code: int = 0) -> Object:
     path = execution.request("check", request)
     return cast(Object, execution.run("check", "--request", path, code=code))
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_compact_check_retains_full_log_and_repository_timing(
+    execution: Execution, exit_code: int
+) -> None:
+    execution.unit("Unit")
+    linked = execution.root / "linked"
+    execution.git("worktree", "add", "--detach", str(linked))
+    request = check_request(execution, cacheable=False) | {
+        "worktree": str(linked),
+        "command": f"for i in {{1..30}}; do printf '%01000d\\n' \"$i\"; done; "
+        f"printf 'last diagnostic\\n'; exit {exit_code}",
+    }
+    path = execution.request("compact-check", request)
+    result = cast(Object, execution.run("check", "--request", path, "--compact", code=exit_code))
+    assert result["exit_code"] == exit_code
+    assert result["worktree"] == str(linked)
+    assert result["repo"] == str(execution.repo)
+    duration = result["duration_seconds"]
+    finished_at = result["finished_at"]
+    assert isinstance(duration, float)
+    assert duration >= 0
+    assert isinstance(finished_at, float)
+    assert finished_at > 0
+    assert Path(str(result["log"])).stat().st_size > 30000
+    receipt = cast(Object, cast(Object, execution.state()["checks"])["test-check"])
+    assert len(cast(list[str], receipt["tail"])) == 20
+    if exit_code:
+        assert "last diagnostic" in str(result["tail"])
+        assert sum(map(len, cast(list[str], result["tail"]))) <= 1600
+    else:
+        assert "tail" not in result
 
 
 def test_exact_cacheable_check_reuses_passing_receipt(execution: Execution) -> None:

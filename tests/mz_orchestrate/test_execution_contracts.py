@@ -70,3 +70,18 @@ def test_targeted_verification_preserves_approved_checks_and_full_suite_gates() 
     assert "Use the exact approved command" in run
     assert "full suite on a fixed commit" in run
     assert "final-tests-<base>-<final_round>" in final
+
+
+def test_early_design_and_review_recovery_keep_independent_evidence() -> None:
+    orchestrate = PLUGINS / "mz-orchestrate"
+    run = (orchestrate / "skills/orchestrate/phases/run.md").read_text()
+    group = (orchestrate / "skills/orchestrate/phases/review_groups.md").read_text()
+    assert run.index("### Design decisions before dispatch") < run.index(
+        "mark <id> running base_commit"
+    )
+    assert "retry: test-review-findings" in run
+    assert "retry-evidence:" in run
+    assert "MAX_AUTO_RETRIES" in run
+    assert "independent snapshot review" in group
+    for gate in ("orchestrate/phases/plan.md", "orchestrate-plan/phases/gate_handoff.md"):
+        assert "Design decisions before dispatch" in (orchestrate / "skills" / gate).read_text()

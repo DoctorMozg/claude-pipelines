@@ -7,6 +7,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: session.sh bg <repo> <name> <skill|direct> <envelope-file>
        session.sh run <repo> <name> <skill|direct> <envelope-file> <out-json>
+       session.sh recover <repo> <worktree> <skill> <envelope-file> <out-json>
        session.sh result <out-json>
        session.sh state <session-id>
        session.sh stop <session-id>
@@ -33,6 +34,61 @@ check_unit() {
   [ -f "$envelope" ] || fail "no envelope file $envelope"
   [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || fail "worktree name '$name' may hold only letters, digits, '.', '_' and '-'"
   command -v "$claude" >/dev/null || fail "the claude CLI '$claude' is not on PATH"
+}
+
+envelope_field() {
+  awk -v key="$2: " '
+    NR == 1 {
+      if ($0 != "ORCH-UNIT v1" && $0 != "ORCH-UNIT v1 (handle with mz-orchestrate:orchestrate-worker)") exit 1
+      valid = 1
+    }
+    $0 == "--- spec ---" { spec = 1; exit }
+    index($0, key) == 1 { count++; value = substr($0, length(key) + 1) }
+    END { if (!valid || !spec || count != 1 || value == "") exit 1; print value }
+  ' "$1"
+}
+
+check_recovery() {
+  local repo_root=$1 retained=$2 skill=$3 envelope=$4 common git_dir listed=no entry
+  local branch base evidence task_dir
+  [ -f "$envelope" ] || fail "no envelope file $envelope"
+  awk 'NF { last = $0 } END { exit (last != "END ORCH-UNIT") }' "$envelope" ||
+    fail "recovery envelope has no closing marker"
+  command -v "$claude" >/dev/null || fail "the claude CLI '$claude' is not on PATH"
+  [[ $skill == mz-dev-pipe:build && $(envelope_field "$envelope" skill) == "$skill" &&
+    $(envelope_field "$envelope" kind) == change &&
+    $(envelope_field "$envelope" execution-profile) == approved-unit-v1 &&
+    $(envelope_field "$envelope" repo) == "$repo_root" ]] ||
+    fail "recovery requires an approved build envelope for $repo_root"
+
+  common=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
+    fail "$repo_root is not a git repository"
+  git_dir=$(git -C "$retained" rev-parse --absolute-git-dir 2>/dev/null) ||
+    fail "$retained is not a git worktree"
+  [[ $(git -C "$repo_root" rev-parse --show-toplevel) == "$repo_root" &&
+    $retained != "$repo_root" && $git_dir != "$common" &&
+    $(git -C "$retained" rev-parse --show-toplevel) == "$retained" &&
+    $(git -C "$retained" rev-parse --path-format=absolute --git-common-dir) == "$common" ]] ||
+    fail "recovery requires a separate linked worktree rooted at $retained"
+  while IFS= read -r -d '' entry; do
+    [[ $entry != "worktree $retained" ]] || listed=yes
+  done < <(git -C "$repo_root" worktree list --porcelain -z)
+  [ "$listed" = yes ] || fail "$retained is no longer a registered worktree"
+
+  branch=$(envelope_field "$envelope" branch) || fail "missing or duplicate recovery branch"
+  base=$(envelope_field "$envelope" base-commit) || fail "missing or duplicate recovery base"
+  [[ $branch == orch/* && $(git -C "$retained" symbolic-ref -q HEAD) == "refs/heads/$branch" &&
+    $(git -C "$retained" rev-parse HEAD) == "$base" ]] ||
+    fail "recovery worktree branch or base no longer matches the envelope"
+
+  evidence=$(envelope_field "$envelope" recovery-evidence) || fail "missing or duplicate recovery evidence"
+  [[ $evidence == "$retained"/.mz/task/*/test_review_followup.json &&
+    -f $evidence && -s $evidence && ! -L $evidence ]] ||
+    fail "recovery evidence must be an existing finding receipt in the retained worktree"
+  task_dir=$(cd -P -- "${evidence%/*}" && pwd) || fail "recovery evidence directory is unavailable"
+  [[ $evidence == "$task_dir/test_review_followup.json" && ${task_dir%/*} == "$retained/.mz/task" ]] ||
+    fail "recovery evidence must resolve to the retained worktree task folder"
+  printf '%s\n' "$branch"
 }
 
 # The harness addresses a session by the socket named after its process id.
@@ -143,22 +199,42 @@ stop)
   fi
   echo "stopped $1"
   ;;
-run)
+run | recover)
   [ $# -eq 5 ] || usage
-  repo=$1 name=$2 skill=$3 envelope=$4 out=$5
-  check_unit "$repo" "$name" "$envelope"
+  repo=$1 skill=$3 envelope=$4 out=$5
+  # Extra CLI arguments for development runs, such as --plugin-dir for unpublished plugins.
+  read -ra extra <<<"${MZ_ORCHESTRATE_WORKER_ARGS:-}"
+  worktree_args=()
+  if [ "$cmd" = run ]; then
+    check_unit "$repo" "$2" "$envelope"
+    worktree="$(cd "$repo" && pwd)/.claude/worktrees/$2"
+    worktree_branch="worktree-$2"
+    worktree_args=(-w "$2")
+    launch_dir=$repo
+  else
+    repo=$(cd -P -- "$repo" && pwd) || fail "repository path is unavailable"
+    worktree=$(cd -P -- "$2" && pwd) || fail "retained worktree path is unavailable"
+    [[ $envelope == /* ]] || envelope=$PWD/$envelope
+    [[ $out == /* ]] || out=$PWD/$out
+    for arg in "${extra[@]}"; do
+      case $arg in
+        -w* | --worktree* | -r* | --resume* | -c* | --continue* | --fork-session* | --session-id* | --bg*)
+          fail "worker arguments may not change the recovery checkout or session"
+          ;;
+      esac
+    done
+    worktree_branch=$(check_recovery "$repo" "$worktree" "$skill" "$envelope") || exit 1
+    launch_dir=$worktree
+  fi
   # Nobody answers a prompt in -p, so the skills the unit runs are approved up front.
   allowed=("Skill(mz-orchestrate:orchestrate-worker)")
   [ "$skill" = direct ] || allowed+=("Skill($skill)")
-  # Extra CLI arguments for development runs, such as --plugin-dir for unpublished plugins.
-  read -ra extra <<<"${MZ_ORCHESTRATE_WORKER_ARGS:-}"
   status=0
-  (cd "$repo" &&
+  (cd "$launch_dir" &&
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-3600000} \
-      "$claude" -p -w "$name" --output-format json --permission-mode auto --permission-prompts none \
+      "$claude" -p "${worktree_args[@]}" --output-format json --permission-mode auto --permission-prompts none \
       --allowedTools "${allowed[@]}" "${extra[@]}" <"$envelope" >"$out") || status=$?
-  printf 'worktree=%s\nworktree_branch=%s\nexit=%s\n' \
-    "$(cd "$repo" && pwd)/.claude/worktrees/$name" "worktree-$name" "$status"
+  printf 'worktree=%s\nworktree_branch=%s\nexit=%s\n' "$worktree" "$worktree_branch" "$status"
   ;;
 result)
   [ $# -eq 1 ] || usage
