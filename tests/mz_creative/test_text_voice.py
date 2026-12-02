@@ -268,7 +268,14 @@ class TestMarkerCap:
         assert voice_of(report)["register"] == "friends"
         markers = {item["marker"]: item for item in voice_of(report)["markers"]}
         assert set(markers) == {"emoji", "lol"}
-        assert markers["lol"] == {"marker": "lol", "cap": 0.5, "rate": 2.0, "over": True}
+        assert markers["lol"] == {
+            "marker": "lol",
+            "cap": 0.5,
+            "rate": 2.0,
+            "count": 2,
+            "allowed": 1,
+            "over": True,
+        }
         assert markers["emoji"]["over"] is False
 
     def test_marker_over_cap_line(
@@ -286,7 +293,10 @@ class TestMarkerCap:
             "friends",
         )
         assert result.returncode == 1
-        assert "marker over lol: 2.0/100 words, profile 0.5" in result.stdout.splitlines()
+        assert (
+            "marker over lol: 2.0/100 words, profile 0.5 (2 found, 1 allowed)"
+            in result.stdout.splitlines()
+        )
 
     def test_rate_equal_to_cap_is_within(
         self, scan_report: ScanReport, voice_profile: Path

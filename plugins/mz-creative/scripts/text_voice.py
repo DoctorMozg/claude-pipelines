@@ -140,6 +140,8 @@ class MarkerCheckJson(TypedDict):
     marker: str
     cap: float
     rate: float
+    count: int
+    allowed: int
     over: bool
 
 
@@ -165,7 +167,7 @@ class VoiceCheck:
     def lines(self) -> list[str]:
         return [
             f"marker over {marker['marker']}: {marker['rate']:.1f}/100 words, "
-            f"profile {marker['cap']:.1f}"
+            f"profile {marker['cap']:.1f} ({marker['count']} found, {marker['allowed']} allowed)"
             for marker in self.markers
             if marker["over"]
         ]
@@ -512,10 +514,20 @@ def marker_check(doc: Document, profile_path: Path, register: str | None) -> Voi
     for cap in selected:
         count = len(cap.pattern.findall(text))
         rate = text_metrics.per_100_words(count, doc.prose_words)
-        over = count > allowed_occurrences(cap.cap, doc.prose_words)
+        allowed = allowed_occurrences(cap.cap, doc.prose_words)
+        over = count > allowed
         if over:
             logger.info(
                 "%s: marker %s at %.1f/100 words, cap %.1f", doc.path, cap.marker, rate, cap.cap
             )
-        markers.append({"marker": cap.marker, "cap": round(cap.cap, 3), "rate": rate, "over": over})
+        markers.append(
+            {
+                "marker": cap.marker,
+                "cap": round(cap.cap, 3),
+                "rate": rate,
+                "count": count,
+                "allowed": allowed,
+                "over": over,
+            }
+        )
     return VoiceCheck(register if caps.registers else None, markers)

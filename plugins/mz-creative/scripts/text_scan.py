@@ -55,6 +55,11 @@ COMPUTED_TARGETS = {
     "self-answered": "state the answer without posing the question",
     "aphoristic-closer": "end on the paragraph's last concrete point",
 }
+# Shape rules count words, not meaning, so the agent judges these hits.
+COMPUTED_ACCEPTABLE = {
+    "opener-repeat": "the shared opener is the name or label each sentence describes",
+    "aphoristic-closer": "the sentence states a concrete fact, step or result, not a general truth",
+}
 
 
 class FamilyJson(TypedDict):
@@ -235,7 +240,8 @@ class ShapeRules:
 
     def _hit(self, family: str, index: int, span: tuple[int, int] | None = None) -> Hit:
         start, end = span or (0, len(self.doc.sentences[index].text))
-        return Hit(family, "1", "timeless", COMPUTED_TARGETS[family], "", index, start, end)
+        acceptable = COMPUTED_ACCEPTABLE.get(family, "")
+        return Hit(family, "1", "timeless", COMPUTED_TARGETS[family], acceptable, index, start, end)
 
     def _opener(self, index: int, count: int) -> tuple[str, tuple[int, int]] | None:
         found = list(text_metrics.WORD_RE.finditer(self.doc.sentences[index].text))[:count]
@@ -516,6 +522,9 @@ def rhythm_reasons(after: ScanReport, before: FindingsJson) -> list[str]:
 
 def compare(after: ScanReport, before: FindingsJson) -> BaselineDelta:
     seen = {(finding["family"], finding["span"].lower()) for finding in before["findings"]}
+    # Unflagged input hits are listed in neither findings nor spans, but their sentences
+    # are: an unchanged sentence can't carry a tell the rewrite added.
+    input_sentences = {*before["clean_sentences"], *(f["sentence"] for f in before["findings"])}
     rose = {
         family
         for family, counts in after.families.items()
@@ -524,7 +533,9 @@ def compare(after: ScanReport, before: FindingsJson) -> BaselineDelta:
     introduced = [
         finding
         for finding in after.findings
-        if finding["family"] in rose and (finding["family"], finding["span"].lower()) not in seen
+        if finding["family"] in rose
+        and (finding["family"], finding["span"].lower()) not in seen
+        and finding["sentence"] not in input_sentences
     ]
     skipped = min(after.rhythm["sentences"], before["rhythm"]["sentences"]) < MIN_RHYTHM_SENTENCES
     reasons = [] if skipped else rhythm_reasons(after, before)

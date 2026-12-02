@@ -294,8 +294,11 @@ def word_number(phrase: str) -> int:
 
 
 def is_sentence_initial(text: str, start: int) -> bool:
+    """A line start counts too: chat messages and greeting lines often end without a period."""
     index = start - 1
     while index >= 0 and (text[index].isspace() or text[index] in NAME_TRANSPARENT):
+        if text[index] == "\n":
+            return True
         index -= 1
     return index < 0 or text[index] in SENTENCE_LEADS
 

@@ -428,3 +428,25 @@ class TestAgentSize:
     def test_naturalizer_body_under_3000_words(self, agent_body: str) -> None:
         words = len(agent_body.split())
         assert words < 3000, f"{AGENT} body has {words} words; the limit is under 3,000"
+
+
+class TestRulesMatchScripts:
+    """Rules the agent states in prose and the scripts enforce in code must not drift apart."""
+
+    def test_marker_allowance_is_rate_times_words_rounded_up(self, agent_body: str) -> None:
+        from text_voice import allowed_occurrences
+
+        assert "rate \N{MULTIPLICATION SIGN} words / 100, rounded up" in agent_body
+        assert (allowed_occurrences(0.5, 50), allowed_occurrences(0.5, 300)) == (1, 2)
+        assert allowed_occurrences(0, 1000) == 0
+
+    @pytest.mark.parametrize(
+        "relative",
+        [AGENT, f"{NATURALIZE}/phases/checking.md", *WRITING_PHASES],
+    )
+    def test_unexcused_kinds_are_fact_kinds(self, relative: str) -> None:
+        from text_facts import KINDS
+
+        text = read(relative)
+        assert re.search(r"code`?, `?url`? or `?version", text, re.IGNORECASE), relative
+        assert {"code", "url", "version"} <= set(KINDS)

@@ -286,9 +286,9 @@ chatbot-artifact	1	2025	oaicite		delete the artifact	plan #8
 chatbot-artifact	1	2025	contentReference		delete the artifact	plan #8
 chatbot-artifact	1	2025	utm_source=chatgpt\.com		delete the tracking parameter	plan #8
 chatbot-artifact	1	timeless	\[(?:insert|your) [^\]]{1,40}\]		fill in the placeholder	plan #8
-chatbot-artifact	1	timeless	\bI hope this helps\b		delete the sign-off	plan #8
-chatbot-artifact	1	2023	\bas an AI\b		delete the disclaimer	plan #8
-chatbot-artifact	1	timeless	\bknowledge cutoff\b		delete the disclaimer	plan #8
+chatbot-artifact	1	timeless	\bI hope this helps\b	the phrase is quoted or discussed as an example, not said by the writer	delete the sign-off	plan #8
+chatbot-artifact	1	2023	\bas an AI\b	the phrase is quoted or discussed as an example, not said by the writer	delete the disclaimer	plan #8
+chatbot-artifact	1	timeless	\bknowledge cutoff\b	the phrase is quoted or discussed as an example, not said by the writer	delete the disclaimer	plan #8
 fiction-stock	1	2026	\b(?:voice|words?) (?:barely|scarcely) above a whisper\b		a specific sound	plan #8
 fiction-stock	1	2026	\bheart (?:hammered|hammering|hammers) (?:against|in)\b		a specific bodily detail	plan #8
 fiction-stock	2	2026	\bshimmer(?:s|ed|ing)?\b		a specific visual detail	plan #8

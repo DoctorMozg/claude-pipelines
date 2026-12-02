@@ -370,6 +370,9 @@ class TestComputed:
         assert {
             f["sentence"] for f in report["findings"] if f["family"] == "aphoristic-closer"
         } == set(closers)
+        assert all(
+            f["acceptable"] for f in report["findings"] if f["family"] == "aphoristic-closer"
+        )
 
     def test_one_closer_in_three_paragraphs_is_not_flagged(self, scan_report: ScanReport) -> None:
         text = (
@@ -496,6 +499,20 @@ class TestBaseline:
         assert f"Introduced: {len(expected_introduced) or 'none'}" in lines
         introduced = [line.split(":")[0] for line in lines if line.startswith("introduced ")]
         assert introduced == [f"introduced {family}" for family in expected_introduced]
+
+    def test_unchanged_input_hits_are_not_introduced(self, scan_pair: ScanPair) -> None:
+        # 3 unflagged tier-3 hits in the input; 3 more in new sentences flag the family.
+        kept = [
+            make_sentence(FIRST_WORDS[i], 10, *TIER3_WORDS[i : i + 1] if i < 3 else [])
+            for i in range(20)
+        ]
+        added = [make_sentence(FIRST_WORDS[i], 10, TIER3_WORDS[i - 17]) for i in range(20, 23)]
+        result = scan_pair(as_doc(kept), as_doc([*kept, *added]))
+        assert result.returncode == 1, result.stdout + result.stderr
+        lines = result.stdout.splitlines()
+        assert "Introduced: 3" in lines
+        spans = [line.split('"')[1] for line in lines if line.startswith("introduced ")]
+        assert sorted(spans) == sorted(TIER3_WORDS[3:6])
 
     def test_removed_tells_pass(self, scan_pair: ScanPair) -> None:
         before = as_doc(

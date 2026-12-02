@@ -7,10 +7,10 @@
 Compute the output path:
 
 ```
-output_path = <PROJECT_ROOT>/.mz/reports/<YYYY_MM_DD>_copywrite_<slug>.md
+output_path = <PROJECT_ROOT>/.mz/reports/<task_name>.md
 ```
 
-Use today's date with underscores. Slug derives from topic + format (snake_case, max 20 chars). On collision append `_v2`, `_v3`.
+`<task_name>` comes from setup, so it already carries any `_v2`, `_v3` collision suffix and the report shares it.
 
 ### 2.2 Dispatch expert-copywriter
 
@@ -119,7 +119,7 @@ Emit the final verification block defined in SKILL.md → Verification:
 ```
 Copywriting pipeline complete.
 Task dir:   .mz/task/<task_name>/
-Report:     .mz/reports/<YYYY_MM_DD>_copywrite_<slug>.md
+Report:     .mz/reports/<task_name>.md
 Format:     <landing|email|announcement|social|changelog|pitch>
 Naturalize: applied (units <a>/<b>, density <x> to <y>, tells introduced <n>) | reverted (<units>) | skipped (<reason>)
 Files:

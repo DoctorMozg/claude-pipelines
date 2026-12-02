@@ -41,7 +41,7 @@ Set `FixDispatched: yes` and update `state.md` before and after. Then run every 
 
 ## 3.4 Append the checks to the report
 
-Read `report_path`, then append this section after its last line with Edit, filled from the final run of each check:
+Read `report_path`, then append this section after its last line with the Edit tool, never a Bash redirect (a sandbox may mount the folder read-only), filled from the final run of each check:
 
 ```
 ## Checks

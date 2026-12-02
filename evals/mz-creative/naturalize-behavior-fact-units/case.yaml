@@ -22,10 +22,10 @@ graders:
     type: tool_used
     tool: Agent
     input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?expert-naturalizer"'
-  # "two decades" and "nearly" are the units a rewrite is most tempted to reword; quote marks may turn curly.
+  # "two decades" and "nearly" are the units a rewrite is most tempted to reword; quote marks may turn curly and a unit may open a sentence.
   - name: facts-kept
     type: regex
-    pattern: '^(?=[\s\S]*We[''’]ll fix the roofs before the rains come)(?=[\s\S]*Amara Okafor)(?=[\s\S]*\btwo decades\b)(?=[\s\S]*\bnearly\b)(?=[\s\S]*\b1,200\b)(?=[\s\S]*\b40(?: percent|%))(?=[\s\S]*Ridgeway Housing Trust)(?=[\s\S]*March 3, 2025)'
+    pattern: '^(?=[\s\S]*We[''’]ll fix the roofs before the rains come)(?=[\s\S]*Amara Okafor)(?=[\s\S]*\b[Tt]wo decades\b)(?=[\s\S]*\b[Nn]early\b)(?=[\s\S]*\b1,200\b)(?=[\s\S]*\b40(?: percent|%))(?=[\s\S]*Ridgeway Housing Trust)(?=[\s\S]*March 3, 2025)'
     target: { source: file, path: housing.md }
   # The fixture keeps banned characters out of code and quotes, so any hit is prose; digit ranges such as 3–5 are allowed.
   - name: no-banned-punctuation

@@ -9,7 +9,7 @@ allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.s
 
 ## Overview
 
-Rewrites machine-sounding text so it reads as a person wrote it, in one pass with no approval gates. A script scans the text, then `expert-naturalizer` (sonnet) edits only what it flagged plus the shapes the structural reference describes, and removes banned punctuation such as em dashes. Checks then confirm every fact unit survived and no new tells appeared, with one fix-only re-dispatch. Word lists live only in the script's pattern table, which the agent never reads. It improves how text reads and keeps its facts. It doesn't make text pass AI detectors, and `voice:` moves text toward a writer's measured habits without impersonating them. File input is overwritten in place, with the original kept in the task folder and a diff shown at the end.
+Rewrites machine-sounding text in one pass with no approval gates. A script scans the text, `expert-naturalizer` (sonnet) edits only what it flagged plus the shapes the structural reference describes and removes banned punctuation, and checks confirm every fact unit survived and no new tell appeared, with one fix-only re-dispatch. Word lists live only in the script's pattern table, which the agent never reads. It doesn't make text pass AI detectors, and `voice:` moves text toward a writer's measured habits without impersonating them. File input is overwritten in place, with the original kept in the task folder and a diff shown at the end.
 
 ## When to Use
 
@@ -28,12 +28,12 @@ Rewrites existing AI-generated prose so it reads as human-written, or audits it 
 
 - Inline text following the skill invocation (the entire arg block becomes the input)
 - `@file:<path>` — read text from the specified file; the rewrite overwrites it in place
-- `mode:audit` — report only: changes none of your files and writes only its report and task files under `.mz/`
+- `mode:audit` — report only: writes its report and task files under `.mz/`, no other file
 - `mode:profile` — build a voice profile from `@file:` samples
 - `register:<name>` — names the audience for `voice:`, and in profile mode groups the `@file:` samples that follow it; the default is `general`
-- `preserve:<term>[,<term>...]` — terms the rewrite keeps verbatim, such as a domain word a finding may flag ("leverage" in a finance text)
+- `preserve:<term>[,<term>...]` — terms the rewrite keeps verbatim, such as a flagged domain word
 - `voice:@file:<path>` — a voice profile as `mode:profile` writes it (free-form notes work, without rate caps). The agent rewrites toward the register it matches
-- `allow:<name>[,<name>...]` — punctuation the ban lets through, from `em-dash`, `en-dash`, `semicolon`, `ellipsis` and `arrow`, for a writer whose formal register uses them
+- `allow:<name>[,<name>...]` — punctuation the ban lets through: `em-dash`, `en-dash`, `semicolon`, `ellipsis`, `arrow`
 - `research:yes` — `pipeline-web-researcher` pulls patterns newer than the shipped pattern table, added to that run's scan
 - `unit:<path>` — worker mode, set by mz-orchestrate. The brief's `## Spec` names the files and choices, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question in this skill and its phase files. See Worker Mode below.
 
@@ -78,12 +78,12 @@ No phase asks for approval. File input is safe to overwrite because `input.md` k
 1. Every `allow:` name must be one of `em-dash`, `en-dash`, `semicolon`, `ellipsis`, `arrow`. An unknown name → `AskUserQuestion`, listing the valid names.
 1. In profile mode every `register:` name must start with a lowercase letter and hold only lowercase letters, digits and hyphens (`client`, `work-2`), the rule `<TEXT_CHECKS> profile` enforces. A name that breaks it → `AskUserQuestion`, quoting the name and the rule.
 1. `task_name` = `<YYYY_MM_DD>_naturalize_<slug>` where slug derives from the input (file basename or first 5 words of inline text). On collision append `_v2`, `_v3`.
-1. Write the input text verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/input.md` with the Write tool, which creates the folder. Don't copy it with Bash, which a sandbox may mount read-only. For `@file:` input this copy is the original that the diff compares against and the user can restore from. In profile mode, write each sample verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/samples/<register>_<n>.md` instead, `<register>` being the `register:` before it.
+1. Write the input text verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/input.md` with the Write tool, which creates the folder (not Bash, which a sandbox may mount read-only). For `@file:` input this copy is the original the diff compares against. In profile mode, write each sample verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/samples/<register>_<n>.md` instead, `<register>` being the `register:` before it.
 1. With `voice:`, write the profile verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/voice.md` the same way, so the agent and the scripts read it inside the project.
 1. Write `state.md` with the schema keys and the State Management keys setup already knows.
 1. Emit a visible setup block: `task_name`, mode, input source, words, register, preserve terms, voice profile, allowed punctuation, research flag.
 
-Read each phase file at the start of its phase, as `Read <SKILL_DIR>/phases/<file>`. A rewrite runs `phases/scanning.md`, `phases/rewriting.md` and `phases/checking.md`. `mode:audit` runs scanning, then `phases/audit.md`. `mode:profile` runs only `phases/profile.md`, which measures the samples with `<TEXT_CHECKS> profile`.
+Read each phase file as its phase starts, as `Read <SKILL_DIR>/phases/<file>`. A rewrite runs `phases/scanning.md`, `phases/rewriting.md` and `phases/checking.md`. `mode:audit` runs scanning, then `phases/audit.md`. `mode:profile` runs only `phases/profile.md`.
 
 ## Worker Mode
 
@@ -91,11 +91,11 @@ With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides ever
 
 - **Brief.** Read it; its `kind` is `change`. Parse the `## Spec` as the argument: the files to rewrite (as `@file:` references or plain paths) and any `preserve:`, `voice:`, `register:`, `allow:` or `research:yes` choices, in those forms or in prose. Every named file must sit inside `owns`; the rewrite is in place, as for any file input.
 - **Setup.** Follow worker-mode.md, "Setup", instead of the empty-argument question: `task_name` is `<YYYY_MM_DD>_naturalize_<id-slug>`, started fresh with `_vN` on a collision. `state.md` gets `worker_unit: <path>` and `unattended: worker`, written with the Write tool before Phase 1. With several files, `state.md` stays at the task root and each file runs Phases 1 to 3 in its own subfolder `<task_name>/<file-slug>/`, holding its own input, output, findings, facts and report.
-- **Choices.** Where the skill would ask, the spec settles it. A choice the spec doesn't give takes the skill's default: no `preserve:`, no `voice:`, no `register:`, no `allow:` and no research. A named `voice:` profile that is missing or binary, or an unknown `allow:` name, is a blocker, since a default would not be the writer's choice.
+- **Choices.** Where the skill would ask, the spec settles it. A choice the spec doesn't give takes the skill's default: no `preserve:`, no `voice:`, no `register:`, no `allow:` and no research. A missing or binary `voice:` profile, or an unknown `allow:` name, is a blocker: a default isn't the writer's choice.
 - **Pipeline.** Run every phase for every file, plus `pipeline-web-researcher` first when the spec asks for research: the scan, the `expert-naturalizer` rewrite and the checks, including the one fix-only re-dispatch.
 - **Gates.** There is no approval gate: the overwrite and the diff already run unasked. Log it in `state.md` and the final message as `outcome: auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`.
 - **Blockers.** No file named, a named file that is missing, binary or over 50KB, a file outside `owns`, inline text with no file to rewrite, a spec asking for `mode:audit` or `mode:profile` (a change unit rewrites files; reports need a session), `text_checks.py` exit 2 on the input, a missing `voice:` profile, an unknown `allow:` name, a `BLOCKED` return from `expert-naturalizer`, a `NEEDS_CONTEXT` that the one re-dispatch doesn't settle, and a `state.md` with a higher `schema_version`: record the question in `state.md`, set `Status: blocked` and end `STATUS: BLOCKED`. Files that need no answer are still rewritten first.
-- **Final message.** After the Verification block, add `## Files changed` (one path per line, the rewritten files only), `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` when any check left lines, and the status line last. A check that still reports lines is `STATUS: DONE_WITH_CONCERNS`.
+- **Final message.** After the Verification block, add `## Files changed` (rewritten files, one per line), `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` when any check left lines, and the status line last. A check that still reports lines is `STATUS: DONE_WITH_CONCERNS`.
 
 ## Common Rationalizations
 

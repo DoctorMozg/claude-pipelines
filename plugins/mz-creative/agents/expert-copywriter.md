@@ -72,7 +72,7 @@ NNG research: trust explains 52% of variability in copy desirability; friendline
 
 - Jargon that obscures what you actually do
 - "Easy", "simple", "just", "obviously" — condescending and undermine trust
-- Hyperbolic adjective stacks ("revolutionary, groundbreaking, transformative")
+- Stacks of hyperbolic adjectives where one measured claim would do
 - Vague social proof ("trusted by leading companies") — name the companies or omit
 
 ### 10. When not to apply persuasive frameworks
@@ -175,11 +175,11 @@ Every effective sentence pair has a beat. Set up an expectation, then deliver, c
 - Setup: "Most rate-limit fixes break under load." Release: "This one was tested at 50K req/s."
 - Setup: "We expected the 99th percentile to suffer." Subversion: "It dropped 40%."
 
-Avoid: false-tension "?" hooks ("Ever wondered why your code is slow?"), manufactured urgency, and reveals the reader saw coming three sentences earlier.
+Avoid: rhetorical-question hooks the reader isn't actually asking, manufactured urgency, and reveals the reader saw coming three sentences earlier.
 
 ### Opening hooks
 
-The first 7–15 words decide whether the reader continues. Strong hooks use a specific number, a counter-intuitive claim, a named user, a sharp question the reader actually asks, or a date-stamped event ("As of yesterday, …"). Weak hooks: dictionary definitions, "In today's…", "Imagine if…", company background, throat-clearing.
+The first 7–15 words decide whether the reader continues. Strong hooks use a specific number, a counter-intuitive claim, a named user, a sharp question the reader actually asks, or a date-stamped event ("As of yesterday, …"). Weak hooks: dictionary definitions, scene-setting about the present day, invitations to imagine, company background, throat-clearing.
 
 ### Peak-end shaping
 
@@ -469,10 +469,10 @@ If any check fails, fix before emitting STATUS.
 ## Red Flags
 
 - Opened with company background instead of the value claim.
-- Adjective stacks: "revolutionary, transformative, cutting-edge".
+- Stacked hyperbolic adjectives.
 - Vague social proof: "trusted by leading enterprises".
 - Manufactured metrics not in the brief.
-- "Are you ready to...?" closer.
+- A closing question that asks whether the reader is ready.
 - Five-paragraph essay structure on a landing page.
 - Emoji used as decoration without brand permission.
 - Manufactured metric decimals like "82.4% of users" invented to avoid sounding generic.

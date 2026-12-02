@@ -179,6 +179,12 @@ class TestNames:
         report = facts_inventory("Slowly the tide came in over the flats.\n")
         assert keys_of(report, "name") == []
 
+    def test_line_initial_word_after_an_unpunctuated_line_is_not_a_name(
+        self, facts_inventory: FactsInventory
+    ) -> None:
+        report = facts_inventory("Hi Ana,\nThank you for the logs\nProd is fine, no rollback\n")
+        assert keys_of(report, "name") == ["Ana"]
+
     def test_heading_words_are_not_names(self, facts_inventory: FactsInventory) -> None:
         report = facts_inventory("# Release Notes\n\nThe build passed after lunch.\n")
         assert keys_of(report, "name") == []
