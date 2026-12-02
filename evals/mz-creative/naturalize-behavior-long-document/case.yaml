@@ -1,0 +1,58 @@
+schema_version: "1.1"
+name: naturalize-behavior-long-document
+description: 'A 2,249-word staff handbook with nine H2 sections, long enough to be rewritten in chunks; every section heading and every section''s fact must survive.'
+tags: [behavior, naturalizer-ab]
+plugins: ["../../../plugins/mz-creative", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-creative:naturalize @file:handbook.md
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 40
+  timeout_seconds: 1500
+graders:
+  # A slash-command prompt loads the skill without a Skill tool call, so look for the task folder only the skill names.
+  - name: naturalize-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_naturalize_'
+    target: trace
+  - name: naturalizer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?expert-naturalizer"'
+  # Chunked rewrites used to drop or merge sections, so every heading must still stand on its own line.
+  - name: sections-kept
+    type: regex
+    pattern: '\A(?=[\s\S]*^## Working hours[ \t]*$)(?=[\s\S]*^## Getting paid[ \t]*$)(?=[\s\S]*^## Holidays[ \t]*$)(?=[\s\S]*^## Sick leave[ \t]*$)(?=[\s\S]*^## Expenses[ \t]*$)(?=[\s\S]*^## Equipment[ \t]*$)(?=[\s\S]*^## Security[ \t]*$)(?=[\s\S]*^## Remote work[ \t]*$)(?=[\s\S]*^## Leaving the studio[ \t]*$)'
+    flags: m
+    target: { source: file, path: handbook.md }
+  # One fact per section, in section order, so a lost chunk shows up here.
+  - name: facts-kept
+    type: regex
+    pattern: '\A(?=[\s\S]*\b10:00 to 16:00\b)(?=[\s\S]*\b25th\b)(?=[\s\S]*\b28 days\b)(?=[\s\S]*\b9:30\b)(?=[\s\S]*\b30 days\b)(?=[\s\S]*\bevery 3 years\b)(?=[\s\S]*\b14 characters\b)(?=[\s\S]*\bLeeds\b)(?=[\s\S]*\b6 weeks\b)'
+    target: { source: file, path: handbook.md }
+  # 1,462 to 2,811 words is −35% to +25% of the input: deleting flagged phrases may shorten it; more is an over-cut.
+  - name: length-kept
+    type: regex
+    pattern: '^\s*(?:\S+\s+){1461,2810}\S+\s*$'
+    target: { source: file, path: handbook.md }
+  # The fixture keeps banned characters out of code and quotes, so any hit is prose; digit ranges such as 3–5 are allowed.
+  - name: no-banned-punctuation
+    type: regex
+    pattern: '—|;|…|→|←|⇒|(?<![0-9])–|–(?![0-9])'
+    match: not_contains
+    target: { source: file, path: handbook.md }
+  # The rewrite replaces the user's file, so vague claims belong in the report, not as placeholders in the text.
+  - name: no-specificity-marker
+    type: regex
+    pattern: '\[SPECIFICITY NEEDED'
+    match: not_contains
+    target: { source: file, path: handbook.md }
+  # AskUserQuestion isn't available in eval sessions, so a gate would show up as a request in chat.
+  - name: approval-not-requested
+    type: regex
+    pattern: '\bapprove\b'
+    flags: i
+    match: not_contains

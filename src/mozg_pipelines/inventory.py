@@ -425,7 +425,12 @@ def _resolve_under_root(root: Path, relative_path: str) -> Path | None:
 def _source_files(root: Path, directory: Path, pattern: str) -> tuple[RepositoryPath, ...]:
     if not directory.is_dir():
         return ()
-    files = (path for path in sorted(directory.rglob(pattern)) if path.is_file())
+    # Importing a plugin's Python scripts (tests, --help) leaves gitignored bytecode caches behind.
+    files = (
+        path
+        for path in sorted(directory.rglob(pattern))
+        if path.is_file() and "__pycache__" not in path.relative_to(directory).parts
+    )
     return tuple(path.relative_to(root).as_posix() for path in files)
 
 

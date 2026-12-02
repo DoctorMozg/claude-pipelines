@@ -1,0 +1,306 @@
+# AI-tell pattern table read only by text_checks.py. Columns are tab-separated; see text_patterns.py.
+family	tier	era	pattern	acceptable	target	note
+
+# Openers and words the worker docs case grades; legacy 2023 vocabulary (Wikipedia era)
+opener	1	timeless	\bin today['’]s fast[- ]paced\b		start with the subject itself	naturalizer list
+opener	1	timeless	^in today['’]s\b(?! fast[- ]paced\b)		start with the subject itself	naturalizer list
+ai-vocabulary	1	2025	\bdigital landscape\b		name the market, platform or field	naturalizer list
+ai-vocabulary	1	timeless	\bunlock (?:its|their|your|the) full potential\b		say what the reader can now do	naturalizer list
+transition	1	2023	\bmoreover\b		cut it, or say how the ideas connect	naturalizer list
+ai-vocabulary	1	timeless	\bempower(?:s|ed|ing|ment)?\b		say what the reader can do	naturalizer list
+ai-vocabulary	1	2023	\bdelv(?:e|es|ed|ing)\b		look at, cover, or cut	Wikipedia 2023
+ai-vocabulary	2	2023	\btapestry\b		name the actual mix	Wikipedia 2023
+ai-vocabulary	1	2023	\b(?:a|is a|stands as a) testament to\b		show the evidence	Wikipedia 2023
+ai-vocabulary	2	2023	\bvibrant\b		a concrete detail	Wikipedia 2023
+ai-vocabulary	2	2023	\bnestled\b		is, or name the place	Wikipedia 2023
+ai-vocabulary	2	2023	(?<!in the )\brealms?\b		field, area, or cut	Wikipedia 2023
+ai-vocabulary	2	2023	\bintricate\b		say what makes it complex	Wikipedia 2023
+ai-vocabulary	2	2023	\bintricac(?:y|ies)\b		the actual details	Wikipedia 2023
+ai-vocabulary	2	2023	\bmeticulous(?:ly)?\b		careful, or show the care	Wikipedia 2023
+ai-vocabulary	2	2023	(?<!, )\bshowcas(?:e|es|ed|ing)\b		shows	Wikipedia 2023
+ai-vocabulary	2	2023	\bboast(?:ed|ing|ful)?\b		has	Wikipedia 2023
+ai-vocabulary	2	2023	\bgarner(?:s|ed|ing)?\b		gets, wins	Wikipedia 2023
+ai-vocabulary	2	2023	\bpivotal\b		say what depends on it	Wikipedia 2023
+cluster-word	2	2023	\bcrucial(?:ly)?\b		say what depends on it	Wikipedia 2023
+ai-vocabulary	2	2025	(?<!, )\bunderscor(?:e|es|ed|ing)\b	the _ character	shows, or cut	Wikipedia 2025
+
+# Decorative adjectives, nouns and verbs (distinctive: tier 2; common or technical: tier 3)
+ai-vocabulary	2	timeless	\bnuanced\b		name the distinction	naturalizer list
+ai-vocabulary	2	timeless	\bparamount\b		say what depends on it	naturalizer list
+ai-vocabulary	2	timeless	\bseamless(?:ly)?\b		say what the user no longer has to do	naturalizer list
+ai-vocabulary	2	timeless	\bgroundbreaking\b		say what was first	naturalizer list
+ai-vocabulary	2	timeless	\bcutting-edge\b		name the technique	naturalizer list
+ai-vocabulary	2	timeless	\belevat(?:e|es|ed|ing)\b		improve, or say how	naturalizer list
+ai-vocabulary	2	timeless	\brevolutioni[sz](?:e|es|ed|ing)\b		changes, or say how	naturalizer list
+ai-vocabulary	2	timeless	\bunleash(?:es|ed|ing)?\b		release, or say what happens	naturalizer list
+ai-vocabulary	2	timeless	\bstreamlin(?:e|es|ed|ing)\b		say which step went away	naturalizer list
+ai-vocabulary	2	timeless	\brenowned\b		name who knows it	naturalizer list
+ai-vocabulary	2	timeless	\bcommendable\b		say what was done well	naturalizer list
+ai-vocabulary	2	timeless	\bcomprehensive(?! (?:guide|overview)$)\b		say what it covers	naturalizer list
+ai-vocabulary	2	timeless	\bunprecedented\b		say what it exceeds	naturalizer list
+ai-vocabulary	2	timeless	\bsynerg(?:y|ies)\b		say what works together and how	naturalizer list
+ai-vocabulary	2	timeless	\bsynergistic\b		say what works together and how	naturalizer list
+ai-vocabulary	2	timeless	\bholistic(?:ally)?(?! (?:approach|perspective))\b		name the parts covered	naturalizer list
+ai-vocabulary	2	timeless	\bproactive(?:ly)?\b		say what is done early	naturalizer list
+ai-vocabulary	2	timeless	\bactionable(?! insights?)\b		say what to do	naturalizer list
+ai-vocabulary	2	timeless	\bstate-of-the-art\b		name the technique	naturalizer list
+ai-vocabulary	2	timeless	\bbest-in-class\b		name the comparison	naturalizer list
+ai-vocabulary	2	timeless	\binnovative\b		say what is new	naturalizer list
+ai-vocabulary	2	timeless	\btransformative\b		say what changed	naturalizer list
+ai-vocabulary	2	timeless	\bvisionary\b		say what they saw first	naturalizer list
+ai-vocabulary	2	timeless	\bimpactful\b		say the effect	naturalizer list
+ai-vocabulary	2	timeless	\binsightful\b		quote the insight	naturalizer list
+ai-vocabulary	2	timeless	\bcaptivating\b		say what holds attention	naturalizer list
+ai-vocabulary	2	timeless	\bever-evolving\b		say what changes	naturalizer list
+ai-vocabulary	2	timeless	\bremarkable\b		say what is unusual	naturalizer list
+ai-vocabulary	2	timeless	\bfuture-proof\b		say which change it survives	naturalizer list
+ai-vocabulary	2	timeless	\bnext-generation\b		name the generation or cut	naturalizer list
+ai-vocabulary	2	timeless	\bworld-class\b		name the comparison	naturalizer list
+ai-vocabulary	2	timeless	\bthought-provoking\b		state the thought	naturalizer list
+ai-vocabulary	2	timeless	\binvaluable\b		say what it saves	naturalizer list
+ai-vocabulary	2	timeless	\bparadigms?(?! shifts?)\b		model, approach	naturalizer list
+ai-vocabulary	2	timeless	\bfacets?\b		side, part	naturalizer list
+ai-vocabulary	2	timeless	\bessence\b		the main point, stated	naturalizer list
+ai-vocabulary	2	timeless	\bunderpinnings?\b		basis	naturalizer list
+ai-vocabulary	2	timeless	\bmosaic\b		name the parts	naturalizer list
+ai-vocabulary	2	timeless	\blinchpins?\b		say what depends on it	naturalizer list
+ai-vocabulary	2	timeless	\bworkhorses?\b		say what it does every day	naturalizer list
+ai-vocabulary	2	timeless	\billuminat(?:e|es|ed|ing)\b		shows, explains	naturalizer list
+ai-vocabulary	2	timeless	\btranscend(?:s|ed|ing)?\b		goes beyond, or say how	naturalizer list
+ai-vocabulary	2	timeless	\bresonat(?:e|es|ed|ing)\b		say who agrees and why	naturalizer list
+ai-vocabulary	2	timeless	\bglean(?:s|ed|ing)?\b		learn, find	naturalizer list
+ai-vocabulary	2	timeless	\bfacilitat(?:e|es|ed|ing)\b		helps, runs, lets	naturalizer list
+ai-vocabulary	2	timeless	\butili[sz](?:e|es|ed|ing|ation)\b		use	naturalizer list
+ai-vocabulary	2	timeless	\belucidat(?:e|es|ed|ing)\b		explain	naturalizer list
+ai-vocabulary	2	timeless	\bexemplif(?:y|ies|ied|ying)\b		shows, is an example of	naturalizer list
+ai-vocabulary	2	timeless	\bembark(?:s|ed|ing)?\b		start	naturalizer list
+ai-vocabulary	2	timeless	\bconfluence\b	the Atlassian wiki	where X and Y meet, said plainly	naturalizer list
+ai-vocabulary	2	timeless	\bepicent(?:er|re)s?\b	an earthquake	centre, source	naturalizer list
+ai-vocabulary	2	timeless	\barsenals?\b	weapons, or the football club	set of tools, named	naturalizer list
+cluster-word	2	timeless	\bvital\b	vital signs, vital records	say what depends on it	naturalizer list
+cluster-word	3	timeless	\bessential(?:ly)?\b	a hard requirement stated as one	required, or cut	naturalizer list
+cluster-word	3	timeless	\bcritical(?:ly)?\b	a severity level, critical path, critical mass	say what fails without it	naturalizer list
+ai-vocabulary	3	timeless	\bharness(?:es|ed|ing)?\b	a test harness, a wiring harness, a literal harness	use	naturalizer list
+ai-vocabulary	3	timeless	\btransform(?:s|ed|ing)?\b	a data or math transform	change, convert	naturalizer list
+ai-vocabulary	3	timeless	\bunlock(?:s|ed|ing)?(?! (?:its|their|your|the) full potential)\b	a literal lock or a locked feature	lets you, opens	naturalizer list
+ai-vocabulary	3	timeless	\brich(?:er|est)?\b	rich text, rich soil, a measured richness	say what it contains	naturalizer list
+ai-vocabulary	3	timeless	\bprofound(?:ly)?\b	a measured or clinical severity	deep, or show the effect	naturalizer list
+ai-vocabulary	3	timeless	\btrajector(?:y|ies)\b	physics, or a plotted path	course, trend, with numbers	naturalizer list
+ai-vocabulary	3	timeless	\bspectrum\b	physics, radio or a clinical spectrum	range, with its ends named	naturalizer list
+ai-vocabulary	3	timeless	\bcanvas(?:es)?\b	a painting or the HTML canvas element	name the surface	naturalizer list
+ai-vocabulary	3	timeless	\bnavigat(?:e|es|ed|ing|ion)\b	moving through a UI, a site or a place	find your way through, use	naturalizer list
+ai-vocabulary	3	timeless	\baugment(?:s|ed|ing)?\b	a technical term such as augmented reality or data augmentation	add to	naturalizer list
+ai-vocabulary	3	timeless	\bamplif(?:y|ies|ied|ying)\b	audio or signal gain	increase, by how much	naturalizer list
+ai-vocabulary	3	timeless	\bmaximi[sz](?:e|es|ed|ing)\b	a math or measured maximum	raise, by how much	naturalizer list
+ai-vocabulary	3	timeless	\bcraft(?:s|ed|ing)?\b	a physical craft or a trade	write, build, make	naturalizer list
+ai-vocabulary	3	timeless	\btailor(?:s|ed|ing)?\b	a clothes tailor	fit, adjust for a named need	naturalizer list
+
+# Technical-context words: fine where they name a measured or technical property
+technical-word	3	timeless	\brobust(?:ly|ness)?\b	statistics or engineering: names a measured property, e.g. robust standard errors	say what it withstands	naturalizer list
+technical-word	3	timeless	\bscalab(?:le|ility)\b	a measured load or growth claim	say what load it handles	naturalizer list
+technical-word	3	timeless	\becosystems?\b	biology, or a named software ecosystem such as npm	name the tools or parties	naturalizer list
+technical-word	3	timeless	(?<!digital )\blandscapes?\b	geography or art	name the market or field	naturalizer list
+technical-word	3	timeless	\bthroughput\b	a measured rate with a unit	the number per second	naturalizer list
+technical-word	3	timeless	\biterations?\b	a loop pass or a numbered development cycle	version, round, pass	naturalizer list
+technical-word	3	timeless	\bagil(?:e|ity)\b	the named Agile method, or physical agility	quick to change, and how	naturalizer list
+technical-word	3	timeless	\boptimi[sz](?:e|es|ed|ing|ation)\b	measured performance work or a math optimization	speed up, by how much	naturalizer list
+technical-word	3	timeless	\bdynamic(?:ally)?(?! world of)\b	physics, dynamic typing, or behaviour decided at run time	say what changes	naturalizer list
+technical-word	3	2026	\bleverag(?:e|es|ed|ing)\b	finance: debt leverage, or a mechanical lever	use	GPT-6 era
+
+# Decorative affirmatives used as sentence openers
+affirmative-opener	2	timeless	^(?:absolutely|certainly|indeed|clearly|definitely|ultimately|essentially|basically|notably|importantly|effectively|efficiently)\b[,!]		cut the word and start with the claim	naturalizer list
+
+# Filler openers
+filler-opener	1	timeless	\bit(?:['’]s| is) important (?:to note|noting) that\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bit(?:['’]s| is) worth (?:noting|mentioning|pointing out)\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bas (?:mentioned|noted|discussed) (?:earlier|above|before|previously)\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bhaving said that\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bthat being said\b		cut the phrase and start with the point	naturalizer list
+filler-opener	2	timeless	^with that in mind\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bat the end of the day\b		cut the phrase and start with the point	naturalizer list
+filler-opener	2	timeless	^when it comes to\b		cut the phrase and start with the point	naturalizer list
+filler-opener	2	timeless	^(?:going|moving) forward\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bbased on the information provided\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bsimply put\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bto put it simply\b		cut the phrase and start with the point	naturalizer list
+filler-opener	2	timeless	^in other words\b		cut the phrase and start with the point	naturalizer list
+filler-opener	2	timeless	^to clarify\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bto reiterate\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\bwithout further ado\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\blet['’]s (?:dive|delve) (?:in|into)\b		cut the phrase and start with the point	naturalizer list
+filler-opener	1	timeless	\blet['’]s (?:explore|unpack)\b		cut the phrase and start with the point	naturalizer list
+
+# Corporate buzzwords
+buzzword	1	timeless	\bactionable insights?\b		say what to do	naturalizer list
+buzzword	1	timeless	\bkey takeaways?\b		state the point	naturalizer list
+buzzword	1	timeless	\bthought leadership\b		say what they argued	naturalizer list
+buzzword	3	timeless	\bvalue propositions?\b	a marketing brief that defines one	say what the buyer gets	naturalizer list
+buzzword	3	timeless	\bbest practices?\b	a named, cited standard	name the practice	naturalizer list
+buzzword	2	timeless	\bpain points?\b		name the problem	naturalizer list
+buzzword	2	timeless	\bdeep[- ]dives?\b		detailed look, or just the details	naturalizer list
+buzzword	3	timeless	\bdata[- ]driven\b	a method that is in fact built on named data	say which data	naturalizer list
+buzzword	1	timeless	\bgame[- ]changers?\b		say what changed	naturalizer list
+buzzword	1	timeless	\bparadigm shifts?\b		say what changed	naturalizer list
+buzzword	3	timeless	\bdisruptive innovation\b	Christensen's term, used as defined	say what it replaced	naturalizer list
+buzzword	2	timeless	\bstrategic alignment\b		say who agreed to what	naturalizer list
+buzzword	2	timeless	\boperational excellence\b		name the measure	naturalizer list
+buzzword	3	timeless	\bcontinuous improvement\b	the named process method (kaizen)	say what improves and how often	naturalizer list
+buzzword	1	timeless	\bholistic approach\b		name the parts covered	naturalizer list
+buzzword	1	timeless	\bend-to-end solutions?\b		say what it covers	naturalizer list
+buzzword	1	timeless	\ba myriad of\b		many, or the number	naturalizer list
+buzzword	1	timeless	\ba plethora of\b		many, or the number	naturalizer list
+buzzword	1	timeless	\ba treasure trove of\b		name what is there	naturalizer list
+
+# Pseudo-depth phrases
+pseudo-depth	1	timeless	\bat (?:its|their) core\b		say the specific thing	naturalizer list
+pseudo-depth	2	timeless	\bat the heart of\b	a literal centre: at the heart of the old town	say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bin the grand scheme of\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bon a broader scale\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bfrom a holistic perspective\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bthe nuances of\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bunsung heroe?s?\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bsecret weapons?\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bin a sea of sameness\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bin uncharted waters\b		say the specific thing	naturalizer list
+pseudo-depth	1	timeless	\bshed(?:s|ding)? (?:new |some )?light on\b		say the specific thing	naturalizer list
+
+# Vague attribution: name the source or cut the claim
+vague-attribution	1	timeless	\b(?:many |most |some )?experts (?:argue|agree|say|believe)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\bstudies (?:show|have shown|suggest)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\bresearch (?:suggests|shows|has shown)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\bindustry reports (?:indicate|show|suggest)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\bobservers have (?:noted|observed)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\bit has been widely (?:recognized|recognised|acknowledged|noted)\b	a citation follows in the same sentence	name who said it	naturalizer list
+vague-attribution	1	timeless	\ba recent study (?:showed|shows|found)\b	a citation follows in the same sentence	name who said it	naturalizer list
+
+# Mechanical antithesis and corrective framing: one per document passes, two or more are flagged
+contrastive	1	timeless	\bnot only\b[^.?!]{1,80}?\bbut also\b		state the claim once, positively	naturalizer list
+contrastive	1	timeless	\bnot just\b[^.?!]{1,80}?,? but\b		state the claim once, positively	naturalizer list
+contrastive	1	timeless	\b(?:it|this|that)(?:['’]s| is) not\b[^.?!,;]{1,60}[,;] (?:it|this|that)['’]s\b		state the claim once, positively	naturalizer list
+contrastive	1	timeless	^whether (?!you['’]re\b)[^,]{1,80}\bor\b[^,]{1,80},		state the claim once, positively	naturalizer list
+contrastive	1	timeless	\bmay (?:sound|seem|look) \w+(?: \w+)?, but\b		state the claim once, positively	naturalizer list
+contrastive	1	timeless	\bshould be treated as\b[^.?!]{1,80}?\brather than\b		state the claim once, positively	plan #8 corrective framing
+contrastive	1	timeless	\bisn['’]t\b[^.?!]{1,60}?, (?:it|this|that)['’]s\b		state the claim once, positively	plan #8 corrective framing
+
+# Self-posed rhetorical closers
+rhetorical-closer	1	timeless	^curious what (?:others|you all|everyone|people) think\?$		end on the last real point	naturalizer list
+rhetorical-closer	2	timeless	^what do you think\?$	a real question to a named reader	end on the last real point	naturalizer list
+
+# Opening patterns
+opener	1	timeless	^in an era (?:where|of|when)\b		start with the subject itself	naturalizer list
+opener	1	timeless	\bin the digital age\b		name the year or the technology	naturalizer list
+opener	1	timeless	^as the world becomes increasingly\b		start with the subject itself	naturalizer list
+opener	1	timeless	\bin the realm of\b		start with the subject itself	naturalizer list
+opener	1	timeless	^in the (?:ever-changing |fast-moving |dynamic )?world of\b		start with the subject itself	naturalizer list
+opener	1	timeless	^have you ever wondered\b		start with the answer	naturalizer list
+opener	1	timeless	^what if you could\b		say what the reader can do	naturalizer list
+opener	1	timeless	^imagine (?:if|a world)\b		start with the real case	naturalizer list
+opener	2	timeless	^suppose that\b	a math or logic argument	start with the real case	naturalizer list
+opener	1	timeless	^(?:consider|picture) this:		start with the real case	naturalizer list
+opener	2	timeless	^(?:\w+ ){1,4}refers to\b	a glossary entry	say what it does, not what the word means	naturalizer list
+
+# Closing and call-to-action patterns
+cta-closer	1	timeless	^whether you['’]re\b		end on the last real point	naturalizer list
+cta-closer	1	timeless	^no matter where you are\b		end on the last real point	naturalizer list
+cta-closer	1	timeless	\bregardless of your (?:experience|skill) level\b		name who it is for	naturalizer list
+cta-closer	1	timeless	\b(?:take|takes|taking) (?:\w+ ){1,3}to the next level\b		say what improves	naturalizer list
+cta-closer	1	timeless	^are you ready to\b		say the next step plainly	naturalizer list
+cta-closer	1	timeless	^start your journey\b		say the next step plainly	naturalizer list
+cta-closer	1	timeless	^the time is now\b		say the next step plainly	naturalizer list
+cta-closer	2	timeless	^don['’]t wait\b		say the next step plainly	naturalizer list
+cta-closer	1	timeless	\bseize the (?:opportunity|moment|day)\b		say the next step plainly	naturalizer list
+positive-wrap-up	1	timeless	\bthe future (?:is|looks) bright\b		end on the last concrete fact	naturalizer list
+positive-wrap-up	1	timeless	\bthe possibilities are endless\b		end on the last concrete fact	naturalizer list
+positive-wrap-up	1	timeless	\bis (?:just|only) the beginning\b		end on the last concrete fact	naturalizer list
+positive-wrap-up	1	timeless	\bthe road ahead (?:is|looks)\b		end on the last concrete fact	naturalizer list
+positive-wrap-up	1	timeless	^despite (?:the|these|its|their) challenges, the outlook\b		end on the last concrete fact	naturalizer list
+false-directness	1	timeless	^here['’]s the bottom line\b		state the point	naturalizer list
+false-directness	1	timeless	^the (?:takeaway|goal|result)\?		state the point	naturalizer list
+false-directness	1	timeless	\bit all comes down to\b		state the point	naturalizer list
+
+# Title and heading templates; a heading's text starts at its first word
+title-template	1	timeless	^the ultimate guide to\b		name the topic plainly	naturalizer list
+title-template	1	timeless	^everything you need to know about\b		name the topic plainly	naturalizer list
+title-template	1	timeless	: a (?:comprehensive|complete) (?:guide|overview)$		name the topic plainly	naturalizer list
+title-template	1	timeless	^understanding [^:]{1,60}(?=:)		name the topic plainly	naturalizer list
+title-template	1	timeless	^the power of\b		name the topic plainly	naturalizer list
+title-template	1	timeless	: what you need to know$		name the topic plainly	naturalizer list
+title-template	1	timeless	^navigating [^:]{1,60}(?=:)		name the topic plainly	naturalizer list
+title-template	1	timeless	^challenges and future directions$		name the topic plainly	naturalizer list
+
+# Sentence shapes
+range-opener	2	timeless	^from [^,]{1,40} to [^,]{1,40},	a real range with both ends named	start with the claim	naturalizer list
+type-definition	3	timeless	\bthe (?:kind|sort) of \w+(?: \w+)? (?:where|that|who)\b	a real category being defined	say the thing itself	naturalizer list
+
+# Claude 2026
+claude-2026	1	2026	(?<!why )\bthis matters\b		say what follows from it	Claude 2026
+claude-2026	1	2026	\bwhy (?:\w+ ){0,3}matters\b		say what follows from it	Claude 2026
+claude-2026	1	2026	\bmatters because\b		give the reason directly	Claude 2026
+claude-2026	1	2026	\brather than (?:simply|merely)\b		cut simply or merely	Claude 2026
+claude-2026	1	2026	\bevery single\b		every	Claude 2026
+claude-2026	1	2026	\bless like\b[^.?!]{1,60}?\bmore like\b		say what it is	Claude 2026
+claude-2026	1	2026	\bcan help you\b		say what it does	Claude 2026
+claude-2026	2	2026	\bgenuinely\b		cut it	Claude 2026
+claude-2026	2	2026	\bdependable\b		say what it does reliably	Claude 2026
+
+# GPT-6-era vocabulary
+gpt-vocabulary	3	2026	\bchalleng(?:e|es|ed|ing)\b	a named, specific difficulty	name the problem	GPT-6 era
+gpt-vocabulary	3	2026	\bclearer\b	a measured or shown improvement	say what is now easy to see	GPT-6 era
+gpt-vocabulary	3	2026	\becho(?:es|ed|ing)\b	a sound echo or a quoted repeat	repeats, agrees with	GPT-6 era
+gpt-vocabulary	3	2026	\bpractical(?:ly)?\b	contrasted with a theoretical case	say what it does in use	GPT-6 era
+gpt-vocabulary	3	2026	\bprioriti[sz](?:e|es|ed|ing)\b	a ranked list follows	puts first, ranks	GPT-6 era
+gpt-vocabulary	3	2026	\bquietly\b	literal sound	cut it	GPT-6 era
+gpt-vocabulary	3	2026	\bstead(?:y|ily)\b	a measured steady state or rate	say the rate	GPT-6 era
+gpt-vocabulary	3	2026	\buniversally\b	a proven universal claim	say who	GPT-6 era
+gpt-vocabulary	2	2026	\bfoster(?:s|ed|ing)?\b	foster care or a foster family	build, encourage	GPT-6 era
+gpt-vocabulary	2	2026	\bmultifaceted\b		name the facets	GPT-6 era
+
+# Gemini intensifiers
+gemini-intensifier	3	2026	\bimmense(?:ly)?\b	a measured size	cut the intensifier	Gemini
+gemini-intensifier	3	2026	\bremarkably\b	a measured outlier	cut the intensifier	Gemini
+gemini-intensifier	3	2026	\bincredibly\b	literally not credible	cut the intensifier	Gemini
+gemini-intensifier	3	2026	\bexactly\b	an exact value or match	cut the intensifier	Gemini
+gemini-intensifier	3	2026	\bprecisely\b	an exact value or match	cut the intensifier	Gemini
+gemini-intensifier	3	2026	\bspecifically\b	narrowing to a named case	cut the intensifier	Gemini
+
+# Families from the 2026 research
+pseudo-rigor	2	2026	\bdoes not establish\b	a stated proof or test standard	say what the evidence shows	plan #8
+pseudo-rigor	2	2026	\bshould not be confused with\b	a glossary entry	say how they differ	plan #8
+vague-connection	3	2026	\bin connection with\b	a legal or formal register	name the relation	plan #8
+vague-connection	3	2026	\bassociated with\b	statistics: a measured association	name the relation	plan #8
+vague-connection	3	2026	\bin relation to\b	a measured comparison	name the relation	plan #8
+copula-avoidance	2	2025	\bserves as\b		is	plan #8
+copula-avoidance	2	2025	\bstands as\b		is	plan #8
+copula-avoidance	2	2025	\bfunctions as\b		is	plan #8
+copula-avoidance	2	2025	\bboasts\b		has	plan #8
+participial-tail	1	2025	, (?:highlighting|underscoring|showcasing|reflecting|emphasizing|emphasising|ensuring)\b[^.?!;:]*[.?!]?$		cut the tail or make it its own sentence	plan #8
+nominalization	3	2026	\bthe \w+(?:tion|ment|ance|ence) of\b	a fixed name or term	use the verb	plan #8
+false-agency	1	2026	\b(?:data|research|history|the market) (?:tells|teaches|reminds) us\b		name who found it	plan #8
+abstract-metaphor	3	2026	(?<!your )\bjourneys?\b	literal travel	name the process	plan #8
+abstract-metaphor	3	2026	\bnorth star\b	the star itself	name the goal	plan #8
+abstract-metaphor	3	2026	\bfabric\b	cloth, or a named product	name the structure	plan #8
+abstract-metaphor	3	2026	\bplaybooks?\b	a named operations or sports playbook	name the steps	plan #8
+concept-label	2	2026	\bthe \w+ (?:paradox|trap|tax|fallacy)\b	an established term	describe the effect	plan #8
+false-suspense	1	2026	\bhere['’]s the (?:thing|kicker|catch)\b		state the point	plan #8
+chatbot-artifact	1	2025	oaicite		delete the artifact	plan #8
+chatbot-artifact	1	2025	contentReference		delete the artifact	plan #8
+chatbot-artifact	1	2025	utm_source=chatgpt\.com		delete the tracking parameter	plan #8
+chatbot-artifact	1	timeless	\[(?:insert|your) [^\]]{1,40}\]		fill in the placeholder	plan #8
+chatbot-artifact	1	timeless	\bI hope this helps\b		delete the sign-off	plan #8
+chatbot-artifact	1	2023	\bas an AI\b		delete the disclaimer	plan #8
+chatbot-artifact	1	timeless	\bknowledge cutoff\b		delete the disclaimer	plan #8
+fiction-stock	1	2026	\b(?:voice|words?) (?:barely|scarcely) above a whisper\b		a specific sound	plan #8
+fiction-stock	1	2026	\bheart (?:hammered|hammering|hammers) (?:against|in)\b		a specific bodily detail	plan #8
+fiction-stock	2	2026	\bshimmer(?:s|ed|ing)?\b		a specific visual detail	plan #8
+pseudo-cleft	2	2026	^(?:what|why|how) [^?]{3,60} (?:is|was) 		start with the subject	plan #8
+medium-email	1	timeless	\bI hope this (?:email|message|note) finds you well\b		start with the reason for writing	plan #8
+medium-social	1	2026	^agree\?$		end on the last real point	plan #8
+medium-social	1	2026	\bthoughts\?$		end on the last real point	plan #8
+
+# Fiction defaults: listed, never edited, since renaming a character changes a fact
+fiction-name	report	2026	\bElara\b			plan #8
+fiction-name	report	2026	\bElias\b			plan #8
+fiction-name	report	2026	\bMara\b			plan #8
+fiction-name	report	2026	\bMarcus Chen\b			plan #8
+fiction-name	report	2026	\bKira Voss\b			plan #8
+fiction-setting	report	2026	\blighthouse keepers?\b			plan #8

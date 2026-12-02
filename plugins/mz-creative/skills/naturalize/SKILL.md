@@ -1,19 +1,19 @@
 ---
 name: naturalize
-description: 'Rewrites machine-sounding or overly polished text so a real person seems to have written it. Use when the user wants existing text to sound human ("humanize this text", "make this sound less like AI"). Not for new promotional copy (use copywrite).'
-argument-hint: <text or @file:path to rewrite> [preserve:<terms>] [voice:@file:<profile>] [allow:<punctuation>] [research:yes]
-allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.sh *), Bash(diff -u *), Bash(git rev-parse *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion
+description: 'Rewrites machine-sounding text so it reads as a person wrote it, keeping its facts, or audits it for AI tells. Use for "humanize this text", "make this sound less like AI", "check this for AI tells". Not for new copy (use copywrite).'
+argument-hint: <text or @file:path> [mode:audit|profile] [register:<name>] [preserve:<terms>] [voice:@file:<profile>] [allow:<punctuation>] [research:yes]
+allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Bash(diff -u *), Bash(git rev-parse *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion
 ---
 
 # Text Naturalization Pipeline
 
 ## Overview
 
-Rewrites AI-generated text to read as if a human wrote it, in one pass with no approval gates. `expert-naturalizer` (sonnet) detects the AI patterns (vocabulary spikes, structural templates, sentence-rhythm uniformity) and rewrites them, removing banned punctuation such as em dashes and semicolons. With `research:yes`, `pipeline-web-researcher` (mz-base) first gathers patterns newer than the embedded list. With `voice:`, it rewrites toward one writer's measured habits for the register instead of a generic human target. A script then checks the rewrite for banned punctuation, minus what `allow:` lifts. File input is overwritten in place, with the original kept in the task folder and a diff shown at the end.
+Rewrites machine-sounding text so it reads as a person wrote it, in one pass with no approval gates. A script scans the text, then `expert-naturalizer` (sonnet) edits only what it flagged plus the shapes the structural reference describes, and removes banned punctuation such as em dashes. Checks then confirm every fact unit survived and no new tells appeared, with one fix-only re-dispatch. Word lists live only in the script's pattern table, which the agent never reads. It improves how text reads and keeps its facts. It doesn't make text pass AI detectors, and `voice:` moves text toward a writer's measured habits without impersonating them. File input is overwritten in place, with the original kept in the task folder and a diff shown at the end.
 
 ## When to Use
 
-Rewrites existing AI-generated prose so it reads as human-written.
+Rewrites existing AI-generated prose so it reads as human-written, or audits it for AI tells.
 
 ### When NOT to use
 
@@ -28,10 +28,13 @@ Rewrites existing AI-generated prose so it reads as human-written.
 
 - Inline text following the skill invocation (the entire arg block becomes the input)
 - `@file:<path>` — read text from the specified file; the rewrite overwrites it in place
-- `preserve:<term>[,<term>...]` — terms the rewrite keeps verbatim, such as a domain word that sits on the avoid list ("leverage" in a finance text)
-- `voice:@file:<path>` — a voice profile: free-form notes on how one writer writes, per register (sentence length, final periods, commas, tone markers, stock phrases, what not to copy). The agent rewrites toward the register it matches
+- `mode:audit` — report only: changes none of your files and writes only its report and task files under `.mz/`
+- `mode:profile` — build a voice profile from `@file:` samples
+- `register:<name>` — names the audience for `voice:`, and in profile mode groups the `@file:` samples that follow it; the default is `general`
+- `preserve:<term>[,<term>...]` — terms the rewrite keeps verbatim, such as a domain word a finding may flag ("leverage" in a finance text)
+- `voice:@file:<path>` — a voice profile as `mode:profile` writes it (free-form notes work, without rate caps). The agent rewrites toward the register it matches
 - `allow:<name>[,<name>...]` — punctuation the ban lets through, from `em-dash`, `en-dash`, `semicolon`, `ellipsis` and `arrow`, for a writer whose formal register uses them
-- `research:yes` — `pipeline-web-researcher` pulls current AI pattern data from authoritative web sources before the rewrite (use when the embedded vocabulary may be 18+ months old)
+- `research:yes` — `pipeline-web-researcher` pulls patterns newer than the shipped pattern table, added to that run's scan
 - `unit:<path>` — worker mode, set by mz-orchestrate. The brief's `## Spec` names the files and choices, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question in this skill and its phase files. See Worker Mode below.
 
 If `$ARGUMENTS` is empty, ask via `AskUserQuestion` for either inline text or a file path. Never guess.
@@ -41,64 +44,79 @@ If `$ARGUMENTS` is empty, ask via `AskUserQuestion` for either inline text or a 
 - **PROJECT_ROOT**: resolved once in setup with `echo "${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"`; expand `<PROJECT_ROOT>` to it in every command and agent prompt.
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/`
 - **REPORT_DIR**: `<PROJECT_ROOT>/.mz/reports/`
-- **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Skill and phase files write `<PLUGIN_ROOT>/...` because files opened with Read get no variable substitution; expand it to this absolute path before reading a file, running a command, or passing a path to an agent.
-- **CHUNK_THRESHOLD**: 2000 (words above this trigger section-by-section rewriting)
+- **SKILL_DIR**: `${CLAUDE_SKILL_DIR}`
+- **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Skill and phase files write `<SKILL_DIR>/...` and `<PLUGIN_ROOT>/...` because files opened with Read get no variable substitution; expand each to its absolute path before reading a file, running a command, or passing a path to an agent.
+- **TEXT_CHECKS**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py`, subcommands `facts`, `scan`, `copy` and `profile`; exit 0 when clean, 1 with problem lines on stdout, 2 on a usage error or unusable input (one stderr line). Run it with the absolute path so the Bash grant matches.
+- **STRUCTURAL_REFERENCE**: `${CLAUDE_SKILL_DIR}/references/structural-patterns.md`
+- **MAX_FIX_DISPATCHES**: 1 (each extra rewrite pass drifts meaning)
+- **CHUNK_THRESHOLD**: 2000 `words` in `findings.json` (above it the agent rewrites section by section)
 - **PUNCTUATION_CHECK**: `${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.sh` (each `--preserve <term>` exempts a preserved term and each `--allow <name>` an allowed character; exit 0 when clean, 1 with one `file:line: <name> <char>` line per hit, 2 on a usage error or a file it can't read)
 
 ## Core Process
 
 ### Phase Overview
 
-| #   | Phase                                                     | File                  | Loop?                    |
-| --- | --------------------------------------------------------- | --------------------- | ------------------------ |
-| 0   | Setup                                                     | inline below          | —                        |
-| 1   | Rewrite (expert-naturalizer, optional web research first) | `phases/rewriting.md` | —                        |
-| 2   | Punctuation check and apply                               | `phases/rewriting.md` | one fix-only re-dispatch |
+| Phase   | Goal                           | Details               | Loop                     |
+| ------- | ------------------------------ | --------------------- | ------------------------ |
+| 0       | Setup                          | Inline below          |                          |
+| 1       | Scan and fact inventory        | `phases/scanning.md`  |                          |
+| 2       | Rewrite (expert-naturalizer)   | `phases/rewriting.md` |                          |
+| 3       | Check and apply                | `phases/checking.md`  | one fix-only re-dispatch |
+| audit   | Audit report (`mode:audit`)    | `phases/audit.md`     |                          |
+| profile | Voice profile (`mode:profile`) | `phases/profile.md`   |                          |
 
 No phase asks for approval. File input is safe to overwrite because `input.md` keeps the original and the run ends with a diff.
 
 ### Phase 0: Setup
 
 1. Resolve `PROJECT_ROOT` with the command in Constants, before any `cd` or worktree switch, and use it for every `.mz/` path below.
-1. Parse `$ARGUMENTS`. Detect inline text vs `@file:` reference, `preserve:` terms, `voice:`, `allow:` names and `research:yes`.
+1. Parse `$ARGUMENTS`. Detect inline text vs `@file:` reference, `mode:`, `register:`, `preserve:` terms, `voice:`, `allow:` names and `research:yes`. Without `mode:` the run rewrites.
 1. If empty → `AskUserQuestion` for input source. Never guess.
+1. Both `mode:audit` and `mode:profile`, or an unknown `mode:` value → `AskUserQuestion` with Rewrite, Audit and Profile as options.
 1. If `@file:` referenced, read the file and verify it is text (not binary, not too large to fit in context — if >50KB, warn the user).
 1. If `voice:` is given, read the profile and verify it is text. A missing or binary profile → `AskUserQuestion` to fix the path or run without one.
 1. Every `allow:` name must be one of `em-dash`, `en-dash`, `semicolon`, `ellipsis`, `arrow`. An unknown name → `AskUserQuestion`, listing the valid names.
+1. In profile mode every `register:` name must start with a lowercase letter and hold only lowercase letters, digits and hyphens (`client`, `work-2`), the rule `<TEXT_CHECKS> profile` enforces. A name that breaks it → `AskUserQuestion`, quoting the name and the rule.
 1. `task_name` = `<YYYY_MM_DD>_naturalize_<slug>` where slug derives from the input (file basename or first 5 words of inline text). On collision append `_v2`, `_v3`.
-1. Write the input text verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/input.md` with the Write tool, which creates the folder. Don't copy it with Bash, which a sandbox may mount read-only. For `@file:` input this copy is the original that the diff compares against and the user can restore from.
-1. With `voice:`, write the profile verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/voice.md` the same way, so the agent reads it inside the project.
-1. Write `state.md`: schema_version: 2, Status, Phase, Started, phase_complete: false, what_remains: [], InputSource, PreserveTerms, VoiceProfile, AllowedPunctuation, ResearchRequested, FilesWritten.
-1. Emit a visible setup block: `task_name`, input source, length in words, preserve terms, voice profile, allowed punctuation, research flag.
+1. Write the input text verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/input.md` with the Write tool, which creates the folder. Don't copy it with Bash, which a sandbox may mount read-only. For `@file:` input this copy is the original that the diff compares against and the user can restore from. In profile mode, write each sample verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/samples/<register>_<n>.md` instead, `<register>` being the `register:` before it.
+1. With `voice:`, write the profile verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/voice.md` the same way, so the agent and the scripts read it inside the project.
+1. Write `state.md` with the schema keys and the State Management keys setup already knows.
+1. Emit a visible setup block: `task_name`, mode, input source, words, register, preserve terms, voice profile, allowed punctuation, research flag.
 
-Then run Phases 1 and 2 from `phases/rewriting.md`.
+Read each phase file at the start of its phase, as `Read <SKILL_DIR>/phases/<file>`. A rewrite runs `phases/scanning.md`, `phases/rewriting.md` and `phases/checking.md`. `mode:audit` runs scanning, then `phases/audit.md`. `mode:profile` runs only `phases/profile.md`, which measures the samples with `<TEXT_CHECKS> profile`.
 
 ## Worker Mode
 
 With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question in this skill and its phase files. These steps replace the parts they name:
 
-- **Brief.** Read it; its `kind` is `change`. Parse the `## Spec` as the argument: the files to rewrite (as `@file:` references or plain paths) and any `preserve:`, `voice:`, `allow:` or `research:yes` choices, in those forms or in prose. Every named file must sit inside `owns`; the rewrite is in place, as for any file input.
-- **Setup.** Follow worker-mode.md, "Setup", instead of the empty-argument question: `task_name` is `<YYYY_MM_DD>_naturalize_<id-slug>`, started fresh with `_vN` on a collision. `state.md` gets `worker_unit: <path>` and `unattended: worker`, written with the Write tool before Phase 1. With several files, `state.md` stays at the task root and each file runs Phases 1 and 2 in its own subfolder `<task_name>/<file-slug>/`, with its own `input.md`, `output.md` and report.
-- **Choices.** Where the skill would ask, the spec settles it. A choice the spec doesn't give takes the skill's default: no `preserve:`, no `voice:`, no `allow:` and no research. A named `voice:` profile that is missing or binary, or an unknown `allow:` name, is a blocker, since a default would not be the writer's choice.
-- **Pipeline.** Run every phase and dispatch `expert-naturalizer` for every file, plus `pipeline-web-researcher` first when the spec asks for research. Rewriting inline skips the pattern detection the plan relies on. The punctuation check script still runs, including its one fix-only re-dispatch.
+- **Brief.** Read it; its `kind` is `change`. Parse the `## Spec` as the argument: the files to rewrite (as `@file:` references or plain paths) and any `preserve:`, `voice:`, `register:`, `allow:` or `research:yes` choices, in those forms or in prose. Every named file must sit inside `owns`; the rewrite is in place, as for any file input.
+- **Setup.** Follow worker-mode.md, "Setup", instead of the empty-argument question: `task_name` is `<YYYY_MM_DD>_naturalize_<id-slug>`, started fresh with `_vN` on a collision. `state.md` gets `worker_unit: <path>` and `unattended: worker`, written with the Write tool before Phase 1. With several files, `state.md` stays at the task root and each file runs Phases 1 to 3 in its own subfolder `<task_name>/<file-slug>/`, holding its own input, output, findings, facts and report.
+- **Choices.** Where the skill would ask, the spec settles it. A choice the spec doesn't give takes the skill's default: no `preserve:`, no `voice:`, no `register:`, no `allow:` and no research. A named `voice:` profile that is missing or binary, or an unknown `allow:` name, is a blocker, since a default would not be the writer's choice.
+- **Pipeline.** Run every phase for every file, plus `pipeline-web-researcher` first when the spec asks for research: the scan, the `expert-naturalizer` rewrite and the checks, including the one fix-only re-dispatch.
 - **Gates.** There is no approval gate: the overwrite and the diff already run unasked. Log it in `state.md` and the final message as `outcome: auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`.
-- **Blockers.** No file named, a named file that is missing, binary or over 50KB, a file outside `owns`, inline text with no file to rewrite, a missing `voice:` profile, an unknown `allow:` name, a `BLOCKED` return from `expert-naturalizer`, a `NEEDS_CONTEXT` that the one re-dispatch doesn't settle, and a `state.md` with a higher `schema_version`: record the question in `state.md`, set `Status: blocked` and end `STATUS: BLOCKED`. Files that need no answer are still rewritten first.
-- **Final message.** After the Verification block, add `## Files changed` (one path per line, the rewritten files only), `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` when the punctuation check left lines, and the status line last. A check that still reports lines is `STATUS: DONE_WITH_CONCERNS`.
+- **Blockers.** No file named, a named file that is missing, binary or over 50KB, a file outside `owns`, inline text with no file to rewrite, a spec asking for `mode:audit` or `mode:profile` (a change unit rewrites files; reports need a session), `text_checks.py` exit 2 on the input, a missing `voice:` profile, an unknown `allow:` name, a `BLOCKED` return from `expert-naturalizer`, a `NEEDS_CONTEXT` that the one re-dispatch doesn't settle, and a `state.md` with a higher `schema_version`: record the question in `state.md`, set `Status: blocked` and end `STATUS: BLOCKED`. Files that need no answer are still rewritten first.
+- **Final message.** After the Verification block, add `## Files changed` (one path per line, the rewritten files only), `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` when any check left lines, and the status line last. A check that still reports lines is `STATUS: DONE_WITH_CONCERNS`.
 
 ## Common Rationalizations
 
-| Rationalization                                              | Rebuttal                                                                                                                    |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| "the text looks fine, skip the rewrite"                      | structural AI patterns are invisible without the agent's detection pass; vocabulary alone is not enough                     |
-| "ask before overwriting the file, to be safe"                | `input.md` keeps the original and the diff shows every change, so a question only adds a wait                               |
-| "swap the flagged em dash for a hyphen so the check passes"  | outside chat a spaced hyphen reads the same, so the sentence has to be restructured; in chat `-` is a real aside mark       |
-| "the check failed twice, leave its lines out of the summary" | the rewrite was applied anyway, so the lines are the only sign of what's left; a concern that isn't listed is a silent pass |
-| "the profile uses em dashes, so keep them"                   | only `allow:` lifts the ban; the script would flag a kept dash and the fix pass would strip it anyway                       |
-| "skip web research, the embedded list is good enough"        | AI vocabulary shifts every 18 months; `research:yes` exists for a reason                                                    |
+| Rationalization                                               | Rebuttal                                                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| "the text looks fine, skip the rewrite"                       | the scan sees phrases and rhythm; template shapes need the agent and the structural reference         |
+| "the scan found nothing, rewrite anyway"                      | clean text still goes to the agent, which returns it unchanged; editing it is the failure             |
+| "a second humanize pass will help"                            | each pass drifts meaning; one fix-only pass is the cap                                                |
+| "paste the pattern list into the dispatch so the agent knows" | naming banned words primes the rewriter to use them                                                   |
+| "ask before overwriting the file, to be safe"                 | `input.md` keeps the original and the diff shows every change, so a question only adds a wait         |
+| "swap the flagged em dash for a hyphen so the check passes"   | outside chat a spaced hyphen is the same tell, so restructure the sentence                            |
+| "the check failed twice, leave its lines out of the summary"  | the rewrite is applied anyway, so those lines are the only record of what's left                      |
+| "the profile uses em dashes, so keep them"                    | only `allow:` lifts the ban; the script would flag a kept dash and the fix pass would strip it anyway |
 
 ## Red Flags
 
 - You rewrote the text inline without dispatching `expert-naturalizer`.
+- You put words from the pattern table into a dispatch.
+- You ran a second rewrite over the output.
+- You reported a detector result.
+- You changed a user's file in `mode:audit`, or wrote anything but its report and task files.
 - You asked the user to approve an analysis or the overwrite.
 - You overwrote the file before `input.md` held the original.
 - You ran the punctuation check on the change report instead of the rewrite.
@@ -110,30 +128,38 @@ With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides ever
 
 ## Verification
 
-Output a visible final block:
+A rewrite ends with this block; audit and profile end with their phase file's block.
 
 ```
 Naturalization complete.
 Task dir:    .mz/task/<task_name>/
-Report:      .mz/reports/<task_name>.md
-Input:       <source> (<words>)
-Output:      <words> (delta: <±N>%)
-Patterns:    <count broken>
-Rhythm:      burstiness <before> to <after> | length spread <before> to <after> (chat)
-Voice:       <register> from <profile> | none
-Punctuation: clean | <N> lines left: <file:line list> | not run: <reason>
+Report:      <report_path, relative to the project root>
+Input:       <source> (<words> words)
+Output:      <words> words (delta: <±N>%)
+Facts:       Units preserved <a>/<b> | <a>/<b>, changed on purpose: <list> | not run: <reason>
+Patterns:    density <x> to <y> per 1,000 words, findings <n> to <m>, introduced <none|list>
+Rhythm:      burstiness <b> to <a> | skipped (<reason>) | regressed: <reasons>
+Voice:       <register> from <profile>, markers <within profile|over: list> | none
+Punctuation: clean | <N> lines left: <list> | not run: <reason>
 File update: yes (original at .mz/task/<task_name>/input.md) | no | n/a
 ```
 
 If any phase is incomplete, print the blocker explicitly.
 
+## References
+
+- `${CLAUDE_SKILL_DIR}/references/structural-patterns.md` — structural shapes with detection questions and positive targets, no word lists. Passed to the agent as `Structural reference:` (absolute path), never read inline.
+
 ## Error Handling
 
 - Empty input → `AskUserQuestion`. Never guess.
 - `@file:` path does not exist → escalate via AskUserQuestion; offer alternatives.
-- `voice:` profile missing or unreadable, or an unknown `allow:` name → AskUserQuestion before anything is written.
+- `voice:` profile missing or unreadable, an unknown `allow:` name, or a profile-mode `register:` name that breaks the naming rule → AskUserQuestion before anything is written.
 - Input is binary or non-text → reject with explanation.
 - Input >50KB → warn user and ask whether to proceed (long inputs may exceed context).
+- `TEXT_CHECKS` exits 2, or `python3` is missing, on the input scan or inventory → `Status: failed` with its stderr, since a rewrite without findings is blind.
+- `TEXT_CHECKS` exits 2 on `extra_patterns.tsv` → remove the named lines and retry once, else drop the extras with a concern.
+- `TEXT_CHECKS` exits 2 on a post-rewrite check → that check is `not run` with its stderr.
 - `expert-naturalizer` returns `BLOCKED` → leave the user's file untouched, escalate.
 - `expert-naturalizer` returns `NEEDS_CONTEXT` → fill the missing context (e.g., preserve list), re-dispatch once.
 - `PUNCTUATION_CHECK` exits 2 → record `PunctuationCheck: not run` with its stderr; the final block reports it.
@@ -144,15 +170,24 @@ If any phase is incomplete, print the blocker explicitly.
 Update `<PROJECT_ROOT>/.mz/task/<task_name>/state.md` after each phase:
 
 - `Status:` `pending` | `running` | `blocked` | `complete` | `aborted_by_user` | `failed`
-- `Phase:` `0` | `1` | `2` | `complete`
+- `Phase:` `0` | `1` | `2` | `3` | `audit` | `profile` | `complete`
+- `Mode:` `rewrite` | `audit` | `profile`
+- `Register:` the `register:` name or the user's audience | `none`
 - `InputSource:` `inline` | `file:<path>`
+- `InputWords:` `words` from `findings.json`
 - `PreserveTerms:` list of terms, `[]` when none
 - `VoiceProfile:` `.mz/task/<task_name>/voice.md` | `none`
 - `AllowedPunctuation:` list of `allow:` names, `[]` when none
 - `ResearchRequested:` `yes` | `no`
+- `ExtraPatterns:` `.mz/task/<task_name>/extra_patterns.tsv` | `none`
+- `ProfileSamples:` list of `<register>=<path>`, `[]` when none
+- `FindingsFile:` / `FactInventory:` the `findings.json` and `facts.json` paths
 - `FilesWritten:` cumulative list
 - `PunctuationCheck:` `clean` | `concerns` | `not run`
-- `FileUpdateApplied:` `yes` | `no` | `n/a` (`n/a` for inline input)
+- `FactCheck:` `clean` | `explained` | `concerns` | `not run`
+- `TellCheck:` `clean` | `concerns` | `not run`; `VoiceCheck:` and `CopyCheck:` the same plus `n/a`
+- `FixDispatched:` `yes` | `no`
+- `FileUpdateApplied:` `yes` | `no` | `n/a` (`n/a` for inline input, audit and profile)
 
 State persists to `.mz/task/<task_name>/state.md` under the project root, `${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}`, resolved once at the start of the run. Schema is **v2**: line 1 is `schema_version: 2`; line 2 is `Status:` with one of `pending`, `running`, `blocked`, `complete`, `aborted_by_user` or `failed`, lowercase and unquoted; then `Phase`, `Started`, `phase_complete` (boolean) and `what_remains` (YAML list of strings), with skill-specific keys below them. Milestones go in `Phase`; the reason for `blocked` or `failed` goes in `what_remains`. Set `phase_complete: false` on phase entry and `true` once the phase's artifacts are written and its gates pass. Refresh `what_remains` on every phase transition; it is `[]` when `Status` is `complete`. Write the file after every phase and before every gate, and re-read it after compaction. Record decisions worth recalling under a heading that reads exactly `## Decisions`, placed before `## Notes`; mz-memory harvests them only once `Status` is `complete`. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`. Treat a legacy `completed` as `complete`. On reading a `schema_version: 1` or unversioned file, put `schema_version: 2` on line 1 and `Status` on line 2, add the missing keys, and log the upgrade. Leave a file with a higher `schema_version` untouched: ask whether to Restart (archive it), start New (`_v2`) or Abort, and stop if nobody can answer.
 

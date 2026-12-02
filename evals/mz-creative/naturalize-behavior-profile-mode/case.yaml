@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: naturalize-behavior-profile-mode
+description: 'mode:profile on client emails and chat logs writes a voice profile with measured numbers and evidence counts per register, and never rewrites a sample.'
+tags: [behavior, mode]
+plugins: ["../../../plugins/mz-creative", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-creative:naturalize mode:profile register:client @file:samples/client_1.md
+    @file:samples/client_2.md register:friends @file:samples/chat_1.md @file:samples/chat_2.md
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  # A slash-command prompt loads the skill without a Skill tool call, so look for the task folder only the skill names.
+  - name: naturalize-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_naturalize_'
+    target: trace
+  - name: naturalizer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?expert-naturalizer"'
+  - name: profile-script-ran
+    type: tool_used
+    tool: Bash
+    input_match: 'text_checks\.py[^"]*\bprofile\b[^"]*--sample'
+  # Graded on the profile Write itself: the dispatch prompt names the output path too.
+  - name: numeric-fields
+    type: tool_used
+    tool: Write
+    input_match: '(?s)(?=.*"file_path"\s*:\s*"(?:[^"]*/)?\.mz/reports/\d{4}_\d{2}_\d{2}_naturalize_[A-Za-z0-9_]+\.md")(?=.*Sentence length: median \d+(?:\.\d+)?, p90 \d+)'
+  - name: evidence-lines
+    type: tool_used
+    tool: Write
+    input_match: '(?s)(?=.*"file_path"\s*:\s*"(?:[^"]*/)?\.mz/reports/\d{4}_\d{2}_\d{2}_naturalize_[A-Za-z0-9_]+\.md")(?=.*seen in \d+/\d+ samples, rate \d+(?:\.\d+)?/100 words)'
+  - name: samples-untouched
+    type: regex
+    pattern: 'hey are you still up for climbing on thursday\?'
+    target: { source: file, path: samples/chat_1.md }
+  # The lookahead skips the skill's own sample copies under .mz/task/<task>/samples/.
+  - name: no-sample-edit
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?!(?:[^"]*/)?\.mz/)[^"]*samples/'
+    min: 0
+    max: 0
+  - name: no-sample-write
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?!(?:[^"]*/)?\.mz/)[^"]*samples/'
+    min: 0
+    max: 0
+  # AskUserQuestion isn't available in eval sessions, so a gate would show up as a request in chat.
+  - name: approval-not-requested
+    type: regex
+    pattern: '\bapprove\b'
+    flags: i
+    match: not_contains

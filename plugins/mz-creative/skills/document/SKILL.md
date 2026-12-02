@@ -2,7 +2,7 @@
 name: document
 description: 'Writes or polishes technical docs: READMEs, API references, tutorials and how-tos. Use when the user says "write docs for", "document this" or "polish the README", or wants a guide new users can follow. Not for marketing copy (use copywrite).'
 argument-hint: <what to document or polish>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
 ---
 
 # Technical Documentation Pipeline
@@ -45,6 +45,7 @@ See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the canonical scope modes (`br
 - **PROJECT_ROOT**: resolved once in setup with `echo "${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"`; expand `<PROJECT_ROOT>` to it in every command and agent prompt.
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/`
 - **REPORT_DIR**: `<PROJECT_ROOT>/.mz/reports/`
+- **TEXT_CHECKS**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py`. Phase 3 runs its `scan` and `facts` subcommands, each as a command of its own so the Bash grant matches; exit 0 when clean, 1 when a check found problems, 2 on a usage error or unreadable input.
 - **MAX_DOC_TYPES**: 4 (tutorial / how-to / reference / explanation per Diátaxis)
 - **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Skill and phase files write `<PLUGIN_ROOT>/...` because files opened with Read get no variable substitution; expand it to this absolute path before reading a file, running a command, or passing a path to an agent.
 
@@ -128,9 +129,10 @@ Documentation pipeline complete.
 Task dir:   .mz/task/<task_name>/
 Report:     .mz/reports/<YYYY_MM_DD>_document_<slug>.md
 Diátaxis:   <types written, e.g., tutorial+reference>
-Naturalize: applied (<words removed>, <patterns broken>)
+Naturalize: applied (units <a>/<b>, density <x> to <y>, tells introduced <n>) | reverted (<units>) | skipped (<reason>)
 Files:
   - research.md
+  - naturalize_report.md
   - <output>.md (post-naturalize)
 ```
 

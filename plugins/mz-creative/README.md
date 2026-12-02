@@ -59,20 +59,26 @@ Researches the codebase, drafts Diátaxis-aligned documentation (tutorial, how-t
 
 ### `/naturalize`: AI-Text Rewriter
 
-Rewrites AI-sounding text in one pass, with no approval gate. `expert-naturalizer` finds the patterns (vocabulary spikes, mechanical antithesis, low burstiness, fractal summaries, five-paragraph templates) and rewrites them. A script then checks the prose for banned punctuation (em and en dashes, semicolons, ellipsis characters, arrows). Given a file, it overwrites it in place, keeps the original under `.mz/task/`, and shows a diff. Pasted text comes back in chat. With `voice:` it rewrites toward one writer's measured habits for the audience, such as final periods, commas and tone markers in chat. `allow:` lets chosen punctuation through for a register that uses it. It assumes AI patterns are present, so don't use it to proofread human writing.
+Rewrites AI-sounding text in one pass, with no approval gate. A local script scans the text first and lists the flagged spans: stock phrases, mechanical antithesis, fractal summaries, five-paragraph templates and similar patterns. `expert-naturalizer` edits only those spans and the template shapes a structural reference describes. Text with no findings comes back unchanged. Checks then confirm that every fact unit (code, URLs, versions, dates, numbers, names, quotes, negations) survived and that the rewrite introduced no new tell, with one fix-only re-dispatch if either fails. A script also checks the prose for banned punctuation (em and en dashes, semicolons, ellipsis characters, arrows). Given a file, it overwrites it in place, keeps the original under `.mz/task/`, and shows a diff. Pasted text comes back in chat.
+
+The report gives pattern density, never a probability that a model wrote the text, and states how many fact units were preserved ("units preserved"). The skill improves how text reads and keeps its facts. It does not try to evade detectors. It never runs or calls an AI detector. To score text with one, run the detector's own tool yourself, such as Pangram's Python SDK, which returns a `fraction_ai_assisted` field ([docs](https://docs.pangram.com/sdk/python)).
+
+With `voice:` it moves the text toward one writer's measured habits for the audience, such as final periods, commas and tone markers in chat. It does not impersonate the writer. `allow:` lets chosen punctuation through for a register that uses it. Use it on machine-sounding text, not as a proofreader for human writing.
 
 ```
 /naturalize <paste your text here>
 /naturalize @file:docs/intro.md
 /naturalize research:yes @file:blog_draft.md
 /naturalize preserve:leverage,robust @file:docs/risk.md
-/naturalize voice:@file:notes/my-voice.md @file:reply.md
+/naturalize voice:@file:notes/my-voice.md register:chat @file:reply.md
 /naturalize allow:em-dash @file:cover_letter.md
+/naturalize mode:audit @file:docs/intro.md
+/naturalize mode:profile register:chat @file:samples/chat_1.md @file:samples/chat_2.md
 ```
 
-**Pipeline**: optional web research, `expert-naturalizer` (sonnet), punctuation check (one fix-only retry), then in-place overwrite with a diff
+**Pipeline**: optional web research, deterministic scan and fact inventory, `expert-naturalizer` (sonnet) edits the flagged spans, then fact, tell and punctuation checks (one fix-only retry), then in-place overwrite with a diff. `mode:audit` stops after the scan and writes a report. `mode:profile` skips the rewrite and measures samples.
 
-**Modifiers**: `@file:<path>` (rewrite that file in place). `preserve:<terms>` (comma-separated terms kept verbatim). `research:yes` (pulls current 2025–2026 AI-pattern data for that run).
+**Modifiers**: `@file:<path>` (rewrite that file in place). `mode:audit` (report only: lists what reads as machine-written by priority and leaves the input as it was). `mode:profile` (measures `@file:` samples per register and writes a voice profile that `voice:` can read later). `register:<name>` (names the audience for `voice:`, and in profile mode groups the samples that follow it, default `general`). `preserve:<terms>` (comma-separated terms kept verbatim). `voice:@file:<profile>`. `allow:<punctuation>` (`em-dash`, `en-dash`, `semicolon`, `ellipsis`, `arrow`). `research:yes` (pulls newer AI-pattern data for that run and adds it to the scan).
 
 ### `/copywrite`: Promotional Copywriting Pipeline
 
@@ -126,7 +132,7 @@ The `/expert` round synthesizer starts as a new instance and reads only the curr
 ├─ Phase 2: Write
 │     └─ expert-technical-writer | expert-copywriter (opus)
 └─ Phase 3: Auto-naturalize (mandatory)
-      └─ expert-naturalizer rewrites in place, preserves CTAs, code, proper names
+      └─ expert-naturalizer edits scanned spans in place; facts and new tells are checked
 ```
 
 Output locations:
@@ -139,7 +145,18 @@ Output locations:
 │   iter_<N>_<lens>.md, round_<N>_summary.md   expert (research.md only with scope:)
 ├── research.md                                document
 ├── brief.md                                   copywrite
-└── input.md, output.md, web_research.md       naturalize (web_research.md only with research:yes)
+├── input.md, output.md, findings.json, findings_after.json,
+│   facts.json, facts_diff.json, extra_patterns.tsv,
+│   web_research.md, voice.md, samples/,
+│   profile_metrics.json                       naturalize (extra_patterns.tsv and
+│                                              web_research.md only with research:yes,
+│                                              voice.md only with voice:, samples/ and
+│                                              profile_metrics.json only with mode:profile)
+├── <file-slug>/                               naturalize multi-file worker run: one folder per file
+│                                              with its own working files and report.md
+└── pre_naturalize.md, findings.json,
+    findings_after.json, facts.json,
+    naturalize_report.md                       document and copywrite (naturalize pass)
 
 .mz/reports/<YYYY_MM_DD>_<skill>_<slug>.md     final output of every skill
 ```
@@ -153,9 +170,9 @@ Output locations:
 
 The plugin runs inside your Claude Code session and has no server of its own. As in any session, your prompts and the files Claude reads go to the model you use. Beyond that:
 
-- **No hooks, no telemetry.** mz-creative ships no hooks or MCP servers, and nothing is sent to the author. Its one script, `scripts/forbidden-punctuation.sh`, is a local check that `/naturalize` runs on the rewrite. It prints `file:line: <name> <char>` per banned character in prose, skips code, URLs, quotes and preserved terms, and writes nothing.
+- **No hooks, no telemetry.** mz-creative ships no hooks or MCP servers, and nothing is sent to the author. It runs two local entry points from `scripts/`, both used by `/naturalize`. The other files there are the pattern table and the Python modules `text_checks.py` imports. `forbidden-punctuation.sh` checks the rewrite and prints `file:line: <name> <char>` per banned character in prose. It skips code, URLs, quotes and preserved terms, and writes nothing. `text_checks.py` scans for patterns, inventories fact units and measures writing samples. It uses only the python3 standard library, reads only the files it is given, writes JSON only into `.mz/task/`, and makes no network call. `/document` and `/copywrite` run it too in their naturalize pass, so `python3` must be on your PATH.
 - **Files and git.** Task state and working files go to `.mz/task/<task_name>/` and reports to `.mz/reports/`, both under the project root. `/document` and `/copywrite` put their output there rather than editing your files. `scope:` runs read-only git commands (`diff`, `ls-files`, `status`, `log`, `merge-base`), and the skills pre-approve no commit, fetch or push.
-- **`/naturalize` overwrites your file.** With `@file:<path>`, it saves the original to `.mz/task/<task_name>/input.md`, overwrites the file without asking, and shows a diff. Pasted text changes no file.
+- **`/naturalize` overwrites your file.** With `@file:<path>`, it saves the original to `.mz/task/<task_name>/input.md`, overwrites the file without asking, and shows a diff. Pasted text changes no file, and neither do `mode:audit` and `mode:profile`, which write only their report or profile and their task files under `.mz/`.
 - **Approval gates.** `/brainstorm`, `/expert`, `/document` and `/copywrite` stop once for Approve or Reject. Other replies are feedback, and a missing answer is never approval. Before the gate they only plan: panel selection, an optional `/expert` codebase scan, or codebase and positioning research. Panelists, drafting and the naturalize pass run after approval.
 - **Web access uses Claude Code's WebSearch and WebFetch.** It happens in `/copywrite` research for `landing`, `pitch` and major `announcement` formats, before the brief gate. `/brainstorm` lenses may also look up data or precedent. `expert-researcher` uses it only with `scope:`, and `/naturalize research:yes` goes through mz-base's `pipeline-web-researcher`. The writers and `expert-naturalizer` have the tools, but `/document` and `/copywrite` don't ask for web use.
 

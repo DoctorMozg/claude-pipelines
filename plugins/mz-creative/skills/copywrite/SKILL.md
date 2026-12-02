@@ -2,7 +2,7 @@
 name: copywrite
 description: 'Writes promotional copy: landing pages, emails, announcements, social posts, release notes and pitch one-pagers. Use when the user says "write a landing page", "draft a launch email" or "sell this feature". Not for technical docs (use document).'
 argument-hint: <what to promote, plus format:landing|email|announcement|social|changelog|pitch>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
 ---
 
 # Copywriting Pipeline
@@ -44,7 +44,7 @@ With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides ever
 - **Brief gate.** Phase 1.5 is auto-approved: write `state.md`, emit Surface 1, skip Surface 2 and continue as on Approve. Log it as `auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`, in chat, under `## Auto-approvals` in `state.md` and in the journal.
 - **Tone and framework.** Where the spec is silent, take Phase 1.8's defaults (the codebase voice when there is one, else professional, balanced, numbers-heavy) and let the copywriter pick the framework. Record each choice in `brief.md` and name it in the final message.
 - **Other questions.** An empty codebase scan continues without tone-matching, as always. A `schema_version` higher than 2 gets a fresh `_vN` task. `expert-copywriter` still blocked or malformed after its one retry is a blocker, since the escalation question has no one to answer it; the naturalizer's `BLOCKED` keeps the Phase 2 copy, as always, and goes under `## Concerns`.
-- **Owned file.** The final copy goes to the file the spec names, which must match `owns`; with no named file and a single literal path in `owns`, use that one, otherwise it is a blocker. Write the report to `.mz/reports/` as usual, then write the post-naturalize copy, without the naturalization report appended at its end, to the owned file and say so in the final message. Edits stay inside `owns` and `.mz/`; pass `owns` to both agents as a hard constraint.
+- **Owned file.** The final copy goes to the file the spec names, which must match `owns`; with no named file and a single literal path in `owns`, use that one, otherwise it is a blocker. Write the report to `.mz/reports/` as usual, then write the post-naturalize copy to the owned file and say so in the final message. Edits stay inside `owns` and `.mz/`; pass `owns` to both agents as a hard constraint.
 - **Final message.** After the Verification block, add `## Files changed` (the owned file), `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` or `## Blocker` when they apply, and the status line last.
 
 ## Scope Parameter
@@ -59,6 +59,7 @@ See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the canonical scope modes (`br
 - **PROJECT_ROOT**: resolved once in setup with `echo "${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"`; expand `<PROJECT_ROOT>` to it in every command and agent prompt.
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/`
 - **REPORT_DIR**: `<PROJECT_ROOT>/.mz/reports/`
+- **TEXT_CHECKS**: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py`. Phase 3 runs its `scan` and `facts` subcommands, each as a command of its own so the Bash grant matches; exit 0 when clean, 1 when a check found problems, 2 on a usage error or unreadable input.
 - **SUPPORTED_FORMATS**: `landing`, `email`, `announcement`, `social`, `changelog`, `pitch`
 - **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Skill and phase files write `<PLUGIN_ROOT>/...` because files opened with Read get no variable substitution; expand it to this absolute path before reading a file, running a command, or passing a path to an agent.
 
@@ -144,9 +145,10 @@ Copywriting pipeline complete.
 Task dir:   .mz/task/<task_name>/
 Report:     .mz/reports/<YYYY_MM_DD>_copywrite_<slug>.md
 Format:     <landing|email|announcement|social|changelog|pitch>
-Naturalize: applied (<words removed>, <patterns broken>)
+Naturalize: applied (units <a>/<b>, density <x> to <y>, tells introduced <n>) | reverted (<units>) | skipped (<reason>)
 Files:
   - brief.md
+  - naturalize_report.md
   - <output>.md (post-naturalize)
 ```
 

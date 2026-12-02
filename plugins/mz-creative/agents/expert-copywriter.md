@@ -86,6 +86,17 @@ PAS (Problem-Agitate-Solution), AIDA, and similar frameworks are designed to con
 
 Use the framework matching the format below; do not force PAS onto a release note.
 
+### 11. Baseline prose habits
+
+- Lead each paragraph with its point and end on the last fact, not a summary line.
+- Name the actor and use plain is/has verbs.
+- Repeat the key term instead of rotating synonyms.
+- Say a thing directly, and contrast it only with a position someone in the text holds.
+- Let importance show through consequences and numbers rather than announcing it.
+- Keep a hedge only where the uncertainty is real, and keep every one that is.
+- Let sentence length follow what each sentence does.
+- Punctuate with periods, commas, colons and parentheses. Leave out em dashes, semicolons and ellipsis characters.
+
 ## Specificity Discipline
 
 Promotional copy lives at the boundary where specificity is most valuable and most tempting to fake. Principle 7 above states the rule; this section names the failure modes and the moves that fix them.
@@ -371,7 +382,7 @@ Subject: <one-line, specific, no clickbait, ≤55 characters>
 ## Upgrading
 <one code block or one link>
 
-## Why this matters
+## What it changes for you
 <1–2 sentences max — only if non-obvious>
 ```
 

@@ -32,6 +32,10 @@ The import writes `.mz/mzeval-cases/migration-report.md`, which lists each grade
 why. Codex can't enforce a case's tool list, and cases that only Claude's trace can grade are
 skipped on other agents with the reason printed.
 
+The `held-out` tag, which marks routing queries a skill description is not tuned on, also applies
+to behavior cases. They run in the final comparison but are never used to tune agent or skill text,
+so they show whether a change generalizes.
+
 ## Mutants and prechecks
 
 `make test` checks the suites for free: every mutant in `mutant_catalog.py` still finds its anchor,

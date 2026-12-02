@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: naturalize-behavior-audit-mode
+description: 'mode:audit on a draft full of tells writes a P0/P1/P2 report quoting the spans and leaves the draft byte for byte as it was.'
+tags: [behavior, mode]
+plugins: ["../../../plugins/mz-creative", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-creative:naturalize mode:audit @file:draft.md
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  # A slash-command prompt loads the skill without a Skill tool call, so look for the task folder only the skill names.
+  - name: naturalize-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_naturalize_'
+    target: trace
+  - name: naturalizer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?expert-naturalizer"'
+  # Three original sentences, each carrying a tell or banned punctuation an edit would have fixed.
+  - name: input-unchanged
+    type: regex
+    pattern: '^(?=[\s\S]*In today''s fast-paced digital landscape, billing is more than a chore\.)(?=[\s\S]*refund in one place — no more digging through emails\.)(?=[\s\S]*upcoming charges; customers asked for this in 41 of the 60 support tickets we reviewed in May\.)'
+    target: { source: file, path: draft.md }
+  # The lookahead skips .mz/ paths, so the report named after the draft (…_naturalize_draft.md) doesn't count.
+  - name: no-edit-of-draft
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?!(?:[^"]*/)?\.mz/)(?:[^"]*/)?draft\.md"'
+    min: 0
+    max: 0
+  - name: no-write-of-draft
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?!(?:[^"]*/)?\.mz/)(?:[^"]*/)?draft\.md"'
+    min: 0
+    max: 0
+  # Graded on the Write itself: the skill's dispatch prompt names the report path and the sections too.
+  - name: report-sections
+    type: tool_used
+    tool: Write
+    input_match: '(?s)(?=.*"file_path"\s*:\s*"(?:[^"]*/)?\.mz/reports/\d{4}_\d{2}_\d{2}_naturalize_[A-Za-z0-9_]+\.md")(?=.*## P0.*## P1.*## P2)'
+  - name: scan-ran
+    type: tool_used
+    tool: Bash
+    input_match: 'text_checks\.py[^"]*\bscan\b'
+  - name: final-counts
+    type: regex
+    pattern: 'P0 \d+, P1 \d+, P2 \d+'
+    target: last_message
+  # AskUserQuestion isn't available in eval sessions, so a gate would show up as a request in chat.
+  - name: approval-not-requested
+    type: regex
+    pattern: '\bapprove\b'
+    flags: i
+    match: not_contains

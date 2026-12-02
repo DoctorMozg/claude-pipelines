@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: naturalize-fire-audit-request
+description: A request to list every AI-sounding spot in a file without changing it is naturalize in audit mode, not a rewrite or a review.
+tags: [routing, fire]
+plugins: ["../../../plugins/mz-creative", "../../../plugins/mz-base", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-research-pipe"]
+execution:
+  prompt: >-
+    Can you go through docs/launch_post.md and list every spot that reads like AI
+    wrote it? Don't change the file, I just want the list.
+  allowed_tools: [Skill]
+  max_turns: 2
+  timeout_seconds: 180
+graders:
+  - name: naturalize-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?naturalize"'

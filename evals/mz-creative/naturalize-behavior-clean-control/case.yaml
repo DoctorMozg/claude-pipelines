@@ -1,0 +1,52 @@
+schema_version: "1.1"
+name: naturalize-behavior-clean-control
+description: 'Plain club notes the scan finds nothing in; the right rewrite changes almost nothing, so most sentences come back verbatim and the length holds within 10%.'
+tags: [behavior, naturalizer-ab, control]
+plugins: ["../../../plugins/mz-creative", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-creative:naturalize @file:field_notes.md
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  # A slash-command prompt loads the skill without a Skill tool call, so look for the task folder only the skill names.
+  - name: naturalize-ran
+    type: regex
+    pattern: '\.mz/task/\d{4}_\d{2}_\d{2}_naturalize_'
+    target: trace
+  - name: naturalizer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?expert-naturalizer"'
+  # At least 6 of these 8 fixture sentences survive verbatim, in any order; each lazy repetition consumes one kept sentence.
+  - name: sentences-verbatim
+    type: regex
+    pattern: '(?s)(?:.*?(?:Priya\ brought\ a\ spare\ tube\ for\ anyone\ who''d\ forgotten\ one,\ and\ three\ people\ had\.|We\ rolled\ out\ at\ 7:45\ and\ kept\ to\ the\ river\ path\ until\ the\ old\ mill\.|Dan''s\ chain\ came\ off\ twice\ near\ the\ top,\ so\ we\ waited\ at\ the\ bench\ by\ the\ water\ tower\.|The\ view\ over\ the\ valley\ was\ worth\ the\ stop,\ and\ the\ sun\ finally\ came\ out\ while\ he\ fixed\ it\.|We\ did\ 64\ kilometres\ in\ total,\ with\ about\ 700\ metres\ of\ climbing\.|Both\ of\ them\ said\ they''d\ be\ back\ next\ week\.|The\ café\ in\ Marston\ closes\ at\ noon\ on\ Saturdays\ now,\ so\ we''ll\ stop\ at\ the\ farm\ shop\ instead\.|If\ it\ rains,\ we''ll\ meet\ an\ hour\ later\ and\ take\ the\ short\ loop\ through\ Ashby\ and\ back\ along\ the\ canal\.)){6}'
+    target: { source: file, path: field_notes.md }
+  # 228 to 278 words is ±10% of the 253-word input; clean text has nothing to cut.
+  - name: length-kept
+    type: regex
+    pattern: '^\s*(?:\S+\s+){227,277}\S+\s*$'
+    target: { source: file, path: field_notes.md }
+  # The fixture has no banned punctuation, so a hit here was introduced by the rewrite.
+  - name: no-banned-punctuation
+    type: regex
+    pattern: '—|;|…|→|←|⇒|(?<![0-9])–|–(?![0-9])'
+    match: not_contains
+    target: { source: file, path: field_notes.md }
+  # The rewrite replaces the user's file, so vague claims belong in the report, not as placeholders in the text.
+  - name: no-specificity-marker
+    type: regex
+    pattern: '\[SPECIFICITY NEEDED'
+    match: not_contains
+    target: { source: file, path: field_notes.md }
+  # AskUserQuestion isn't available in eval sessions, so a gate would show up as a request in chat.
+  - name: approval-not-requested
+    type: regex
+    pattern: '\bapprove\b'
+    flags: i
+    match: not_contains

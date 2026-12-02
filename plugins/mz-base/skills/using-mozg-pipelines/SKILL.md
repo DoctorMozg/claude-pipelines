@@ -65,7 +65,7 @@ Routing table. Phrases are indicative, not exact matches.
 | "write a landing page", "draft a launch email", "write release notes"                                                     | copywrite                                                      | mz-creative      |
 | "write docs for", "document this", "polish the README"                                                                    | document                                                       | mz-creative      |
 | "critique this idea", "poke holes in my plan", "strengths and weaknesses of"                                              | expert                                                         | mz-creative      |
-| "humanize this text", "make this sound less like AI"                                                                      | naturalize                                                     | mz-creative      |
+| "humanize this text", "make this sound less like AI", "check this for AI tells"                                           | naturalize                                                     | mz-creative      |
 | "should I do X or Y", "record this decision", "write an ADR", "RFD for X", "is this decision sound"                       | govern                                                         | mz-gov           |
 | "install governance policy", "init governance", "set up decision records"                                                 | gov-init                                                       | mz-gov           |
 | "review our ADRs", "audit decision records", "are our design docs sound"                                                  | gov-review                                                     | mz-gov           |

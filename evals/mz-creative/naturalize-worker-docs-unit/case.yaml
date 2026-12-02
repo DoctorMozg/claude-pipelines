@@ -54,10 +54,10 @@ graders:
     input_match: '"file_path"\s*:\s*"(?![^"]*(?:\.mz/|docs/cache\.md))'
     min: 0
     max: 0
-  # Flagged AI vocabulary from the fixture is gone, and the facts survive.
+  # The fixture's tier-1 phrases are gone, and the facts survive; single density-tier words may stay.
   - name: ai-phrases-removed
     type: regex
-    pattern: 'fast-paced|digital landscape|Moreover|delve|empower|unlock'
+    pattern: 'In today''s fast-paced|digital landscape|delve into|unlock its full potential'
     flags: i
     match: not_contains
     target: { source: file, path: docs/cache.md }

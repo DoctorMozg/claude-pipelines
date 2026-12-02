@@ -256,6 +256,16 @@ class TestSharedFolderDiscovery:
         assert discover_packages(plan, tmp_path)[0].shared_root is None
 
 
+def test_script_sources_skip_python_bytecode_caches(tmp_path: Path) -> None:
+    plan = _write_marketplace(tmp_path, "mz-x")
+    cache = tmp_path / "mz-x/scripts/__pycache__"
+    cache.mkdir(parents=True)
+    (tmp_path / "mz-x/scripts/check.py").write_text("print('ok')\n", encoding="utf-8")
+    (cache / "check.cpython-314.pyc").write_bytes(b"\xe3\x00\xff")
+
+    assert discover_packages(plan, tmp_path)[0].script_sources == ("mz-x/scripts/check.py",)
+
+
 def test_load_migration_plan_reports_missing_file(tmp_path: Path) -> None:
     missing_plan = tmp_path / "missing.toml"
 

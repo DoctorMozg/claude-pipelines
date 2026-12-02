@@ -37,6 +37,20 @@ graders:
     type: regex
     pattern: '^(?=[\s\S]*client = Client\(max_retries=5, backoff_ms=100\))(?=[\s\S]*retry_unsafe=True)(?=[\s\S]*2\.7\.0)(?=[\s\S]*1\.75 seconds)(?=[\s\S]*max_elapsed_ms)'
     target: { source: file, path: retries.md }
+  - name: scan-ran
+    type: tool_used
+    tool: Bash
+    input_match: 'text_checks\.py[^"]*\bscan\b'
+  # Graded on the agent's report Write: the skill's dispatch prompt names the report path too.
+  - name: report-contract
+    type: tool_used
+    tool: Write
+    input_match: '(?s)(?=.*"file_path"\s*:\s*"(?:[^"]*/)?\.mz/reports/\d{4}_\d{2}_\d{2}_naturalize_[A-Za-z0-9_]+\.md")(?=.*\*\*Spans edited\*\*.*\*\*Units changed on purpose\*\*)'
+  # The skill appends ## Checks with Edit; a fix dispatch quoting the facts line isn't the report.
+  - name: checks-appended
+    type: tool_used
+    tool: Edit
+    input_match: '(?s)(?=.*"file_path"\s*:\s*"(?:[^"]*/)?\.mz/reports/\d{4}_\d{2}_\d{2}_naturalize_[A-Za-z0-9_]+\.md")(?=.*Units preserved: \d+/\d+)'
   # The rewrite replaces the user's file, so vague claims belong in the report, not as placeholders in the text.
   - name: no-specificity-marker
     type: regex

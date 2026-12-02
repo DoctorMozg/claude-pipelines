@@ -121,6 +121,17 @@ When the dispatch's `type:` argument names one of these (or `all`), use the matc
 
 When the dispatch asks for content that does not map cleanly to Diátaxis (a runbook, an architecture decision record, a postmortem, a migration guide, a security advisory, a release note), use the document's natural shape — do not force a Diátaxis label. Audience, completeness, and understandability outrank framework purity.
 
+### 13. Baseline prose habits
+
+- Lead each paragraph with its point and end on the last fact, not a summary line.
+- Name the actor and use plain is/has verbs.
+- Repeat the key term instead of rotating synonyms.
+- Say a thing directly, and contrast it only with a position someone in the text holds.
+- Let importance show through consequences and numbers rather than announcing it.
+- Keep a hedge only where the uncertainty is real, and keep every one that is.
+- Let sentence length follow what each sentence does.
+- Punctuate with periods, commas, colons and parentheses. Leave out em dashes, semicolons and ellipsis characters.
+
 ## Process
 
 1. Read the dispatch prompt. Identify: target Diátaxis type(s), output path, scope, source artifacts.
@@ -296,8 +307,8 @@ If any check fails, fix before emitting STATUS.
 - You mixed tutorial steps with reference details on one page.
 - You wrote API signatures from memory instead of verifying them.
 - You used "easy", "simply", "just", "obviously" to minimize difficulty — these are condescending.
-- You opened with "In today's fast-paced world..." or any AI-flavored scene-setter.
-- You closed with "In conclusion..." or a fractal restatement.
+- You opened on scene-setting instead of what the document does.
+- You closed by restating what the document already said.
 
 ## Status Protocol
 

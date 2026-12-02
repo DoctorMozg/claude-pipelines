@@ -387,13 +387,13 @@ Two flavors of skill share this plugin. **Panels** — `/brainstorm` and `/exper
 
 <p align="center"><img src="assets/gifs/mz-creative.gif" alt="Five lens robots at a round table ideate and vote across rounds until one idea reaches 3 votes, then the other creative skills appear" width="100%"></p>
 
-| Skill          | Command                     | What it does                                                                    |
-| -------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| **brainstorm** | `/brainstorm <topic>`       | Panel selection → parallel ideation → synthesis → voting rounds                 |
-| **expert**     | `/expert <idea>`            | Panel selection → 3 rounds (view → summary → react) → dedicated report writer   |
-| **document**   | `/document <topic>`         | Codebase research → user approval → expert-technical-writer → auto-naturalize   |
-| **naturalize** | `/naturalize <text\|@file>` | expert-naturalizer rewrite → punctuation check → in-place overwrite with a diff |
-| **copywrite**  | `/copywrite <topic>`        | Positioning research → brief approval → expert-copywriter → auto-naturalize     |
+| Skill          | Command                     | What it does                                                                                                                                |
+| -------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **brainstorm** | `/brainstorm <topic>`       | Panel selection → parallel ideation → synthesis → voting rounds                                                                             |
+| **expert**     | `/expert <idea>`            | Panel selection → 3 rounds (view → summary → react) → dedicated report writer                                                               |
+| **document**   | `/document <topic>`         | Codebase research → user approval → expert-technical-writer → auto-naturalize                                                               |
+| **naturalize** | `/naturalize <text\|@file>` | scan → expert-naturalizer edits flagged spans → fact, tell and punctuation checks → in-place overwrite with a diff (or `mode:audit` report) |
+| **copywrite**  | `/copywrite <topic>`        | Positioning research → brief approval → expert-copywriter → auto-naturalize                                                                 |
 
 22 agents total: 16 lens personas (shared between brainstorm and expert) plus 6 support agents (expert-researcher, expert-round-synthesizer, expert-report-writer, expert-technical-writer, expert-naturalizer, expert-copywriter).
 
