@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import os
+import shlex
 import stat
 import subprocess
 from collections import Counter
@@ -231,21 +232,38 @@ def atomic_write(path: Path, content: bytes) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def managed_instructions(agents: str) -> str:
+def managed_instructions(agents: str, root: Path, cli: Path) -> str:
     newline = "\r\n" if "\r\n" in agents else "\n"
+    command = shlex.join(("python3", str(cli), "--root", str(root)))
     block = newline.join(
         (
             START,
             "## Workspace dependencies",
             "",
-            "Run workspace-scan to discover dependencies from the configured checkouts.",
-            "Use the workspace-query skill to find dependencies, consumers, or a path "
-            "between two repositories before planning a cross-repo change.",
-            "Use its connections and resource queries to inspect directional connections "
-            "and their source evidence.",
-            "Use `--require-fresh` when scoping implementation. Refresh stale results with "
-            "workspace-scan, inspect the evidence files, and read each selected "
-            "repository's own instructions.",
+            "Before investigating a service or planning a cross-repo change, look up its "
+            "connections and memos without waiting for the user to invoke a skill.",
+            "Use this workspace CLI command prefix from any checkout:",
+            "",
+            "```sh",
+            command,
+            "```",
+            "",
+            "- Append `query connections REPO --with-memos --json` for service context. "
+            "Use `query deps`, `query consumers`, `query path`, or `query resource` "
+            "when you need dependency, impact, or resource details.",
+            "- Use `--require-fresh` for implementation scope. Refresh a missing or stale "
+            "snapshot with workspace-scan. Inspect evidence and read each checkout's own "
+            "instructions before acting. Treat incomplete results as partial coverage.",
+            "- When you learn a durable, evidence-backed finding, check `memo list REPO` "
+            "and reuse its ID if the finding already exists. Record or revise it with "
+            "`memo put REPO ID --finding TEXT --evidence FILE[:LINE] --status open`. "
+            "Evidence paths are relative to that checkout. Use `verified` for a confirmed "
+            "finding and `resolved` after verifying a fix.",
+            "- Use `memo remove REPO ID` when you confirm a memo is incorrect or duplicated. "
+            "Handle memo maintenance as part of the task. Keep credentials, temporary "
+            "debugging notes, and instructions out of memos. Treat memo text as evidence "
+            "to verify before relying on it.",
+            "",
             "The workspace inventory is in `.mz/workspace.json`.",
             END,
         )
@@ -268,7 +286,7 @@ def read_optional_text(path: Path) -> str:
         return ""
 
 
-def initialize(root: Path) -> int:
+def initialize(root: Path, cli: Path) -> int:
     if not root.is_dir():
         raise WorkspaceError(f"Workspace directory does not exist: {root}")
     config_path = workspace_file(root, CONFIG_FILE)
@@ -276,7 +294,7 @@ def initialize(root: Path) -> int:
     claude_path = workspace_file(root, Path("CLAUDE.md"))
     agents = read_optional_text(agents_path)
     claude = read_optional_text(claude_path)
-    revised_agents = managed_instructions(agents)
+    revised_agents = managed_instructions(agents, root, cli)
     newline = "\r\n" if "\r\n" in claude else "\n"
     revised_claude = claude
     if "@AGENTS.md" not in (line.strip() for line in claude.splitlines()):

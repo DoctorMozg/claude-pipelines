@@ -29,6 +29,7 @@ from workspace_inventory import (
     workspace_file,
     workspace_root,
 )
+from workspace_memos import Memo, list_memos, memo_arguments, run_memo
 
 LOGGER = logging.getLogger(__name__)
 CONNECTION_QUERIES = {"connections", "resource"}
@@ -47,6 +48,7 @@ class QueryResult(TypedDict):
     edges: list[Edge]
     issues: list[str]
     connections: NotRequired[list[QueriedConnection]]
+    memos: NotRequired[list[Memo]]
 
 
 def valid_connection(row: object, repositories: set[str]) -> bool:
@@ -243,6 +245,7 @@ def create_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Discover repos and install workspace guidance.")
     commands.add_parser("scan", help="Refresh the dependency snapshot.")
+    memo_arguments(commands.add_parser("memo", help="Manage durable repository findings."))
     query = commands.add_parser("query", help="Query the saved snapshot.")
     query.add_argument(
         "operation", choices=("deps", "consumers", "path", "connections", "resource")
@@ -256,6 +259,7 @@ def create_parser() -> argparse.ArgumentParser:
     query.add_argument("--scope", help="Filter connection records by resource scope.")
     query.add_argument("--json", action="store_true", help="Emit structured output.")
     query.add_argument("--require-fresh", action="store_true", help="Verify local scan inputs.")
+    query.add_argument("--with-memos", action="store_true", help="Include active repository memos.")
     return parser
 
 
@@ -285,6 +289,10 @@ def print_query(result: QueryResult, *, json_output: bool, operation: str) -> No
         )
     for issue in result["issues"]:
         print(f"  {issue}")
+    for memo in result.get("memos", []):
+        print(f"  Memo {memo['repo']}/{memo['id']} ({memo['status']})")
+        print(f"    {memo['finding']}")
+        print(f"    Evidence: {', '.join(memo['evidence'])} at {memo['revision']}")
 
 
 def publish_scan(root: Path) -> int:
@@ -338,12 +346,21 @@ def main() -> int:
     try:
         root = workspace_root(Path.cwd(), args.root, initializing=args.command == "init")
         if args.command == "init":
-            count = initialize(root)
+            count = initialize(root, Path(__file__).resolve())
             print(f"Workspace initialized with {count} repositories. Run workspace scan next.")
         elif args.command == "scan":
             return publish_scan(root)
+        elif args.command == "memo":
+            run_memo(root, args)
         else:
             result = query_graph(root, args)
+            if args.with_memos:
+                repos = (
+                    set(result["matches"]) if args.operation == "resource" else {args.repository}
+                )
+                if args.target is not None:
+                    repos.add(args.target)
+                result["memos"] = list_memos(root, repos)
             print_query(result, json_output=args.json, operation=args.operation)
             if args.require_fresh and result["status"] != "ok":
                 return 3

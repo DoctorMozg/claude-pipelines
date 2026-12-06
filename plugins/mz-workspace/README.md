@@ -24,7 +24,7 @@ Open your agent in the directory containing your checkouts. The workspace direct
 | Skill             | What it does                                                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `workspace-init`  | Discovers independent checkouts and installs root agent guidance. Reruns preserve your inventory and refresh the managed instructions. |
-| `workspace-scan`  | Creates or refreshes the graph and reports invalid inputs, missing checkouts, or other coverage gaps.                                  |
+| `workspace-scan`  | Refreshes the graph and uses read-only Haiku or Luna subagents to check each checkout for missing connections.                         |
 | `workspace-query` | Finds dependencies, downstream consumers, and shortest paths, with evidence for each relationship.                                     |
 
 ## Example

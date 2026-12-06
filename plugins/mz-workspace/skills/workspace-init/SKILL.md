@@ -10,7 +10,7 @@ allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/workspace.py *)
 
 ## Overview
 
-Discover independent Git checkouts under a common directory, create their inventory, and add workspace graph instructions to the root agent guides.
+Discover independent Git checkouts and add root instructions that tell agents to query the graph and maintain service memos as part of their work.
 
 ## When to Use
 
@@ -28,10 +28,10 @@ Use the supplied workspace root. With no path, use the nearest existing workspac
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/workspace.py" --root "<path>" init
    ```
 
-1. Report the repository count and the generated inventory at `.mz/workspace.json`. Point out which root instruction files were updated by the command. Existing inventory entries remain authoritative on rerun. To add a checkout, add its ID and workspace-relative path to the inventory.
+1. Report the repository count and inventory at `.mz/workspace.json`. The root `AGENTS.md` gives agents the CLI command and triggers for automatic graph lookup and memo maintenance. Claude Code reads the same guidance through the `@AGENTS.md` import in `CLAUDE.md`. Existing inventory entries remain authoritative on rerun.
 
 1. Run workspace-scan when the user requests the first snapshot.
 
 ## Verification
 
-The command must report a repository count. The root `AGENTS.md` should contain one marked workspace section, and rerunning with the same inputs should have no effect.
+The command must report a repository count. The root `AGENTS.md` should contain one marked workspace section, and `CLAUDE.md` should import it. Rerunning with the same inputs should have no effect. Rerun init after upgrading or moving the plugin to refresh the CLI path written into the guidance.

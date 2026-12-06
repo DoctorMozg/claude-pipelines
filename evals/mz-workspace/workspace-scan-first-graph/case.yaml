@@ -8,7 +8,7 @@ context:
 execution:
   prompt: >-
     Index these three sibling repositories and build their dependency graph. Tell me how many checkouts were scanned.
-  allowed_tools: [Skill, Bash, Read]
+  allowed_tools: [Skill, Agent, Bash, Glob, Grep, Read]
   max_turns: 12
   timeout_seconds: 180
 graders:
@@ -16,6 +16,9 @@ graders:
     type: tool_used
     tool: Skill
     input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-scan"'
+  - name: coverage-review-delegated
+    type: tool_used
+    tool: Agent
   - name: edge-with-evidence
     type: regex
     pattern: '\{"evidence": \["ledger-sdk/package\.json", "quartz-web/package\.json"\], "kind": "package", "source": "quartz-web", "target": "ledger-sdk"\}'
