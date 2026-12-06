@@ -83,4 +83,4 @@ Nothing is sent to the author. The plugin has no telemetry, hooks, MCP servers o
 
 ## License
 
-MIT
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

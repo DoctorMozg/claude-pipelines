@@ -119,4 +119,4 @@ The plugin runs inside your Claude session and has no server of its own. As in a
 
 ## License
 
-MIT
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

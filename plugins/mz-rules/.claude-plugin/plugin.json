@@ -7,7 +7,7 @@
   "displayName": "Mozg Coding Rules",
   "documentationUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/plugins/mz-rules/README.md",
   "homepage": "https://www.sgon.ai/open-source/claude-pipelines",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "name": "mz-rules",
   "privacyPolicyUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md",
   "repository": "https://github.com/DoctorMozg/claude-pipelines",

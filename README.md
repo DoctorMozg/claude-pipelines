@@ -563,4 +563,6 @@ Some rules in `mz-rules` were inspired by [iamfakeguru/claude-md](https://github
 
 ## License
 
-MIT
+[Apache-2.0](LICENSE)
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for upstream attributions.

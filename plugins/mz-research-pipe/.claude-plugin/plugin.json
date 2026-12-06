@@ -11,7 +11,7 @@
   "displayName": "Mozg Research Pipelines",
   "documentationUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/plugins/mz-research-pipe/README.md",
   "homepage": "https://www.sgon.ai/open-source/claude-pipelines",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "name": "mz-research-pipe",
   "privacyPolicyUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md",
   "repository": "https://github.com/DoctorMozg/claude-pipelines",

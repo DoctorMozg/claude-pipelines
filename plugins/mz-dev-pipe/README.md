@@ -241,4 +241,4 @@ Open an issue at <https://github.com/DoctorMozg/claude-pipelines/issues> or emai
 
 ## License
 
-MIT
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
