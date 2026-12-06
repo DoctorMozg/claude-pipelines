@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: workspace-query-direct-deps
+description: 'Query a prebuilt graph for the direct package supplier and show its manifest evidence.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Using the existing workspace graph, which repo does quartz-web depend on directly, and which files support that result?
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: query-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-query"'
+  - name: supplier-reported
+    type: regex
+    pattern: '\bledger-sdk\b'
+  - name: source-evidence-reported
+    type: regex
+    pattern: 'quartz-web/package\.json'

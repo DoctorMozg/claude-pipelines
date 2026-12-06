@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: workspace-scan-first-graph
+description: 'A first scan preserves the package dependency and both evidence paths.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Index these three sibling repositories and build their dependency graph. Tell me how many checkouts were scanned.
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: scan-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-scan"'
+  - name: edge-with-evidence
+    type: regex
+    pattern: '\{"evidence": \["ledger-sdk/package\.json", "quartz-web/package\.json"\], "kind": "package", "source": "quartz-web", "target": "ledger-sdk"\}'
+    target: { source: file, path: .mz/workspace-graph.json }
+  - name: all-checkouts-reported
+    type: regex
+    pattern: '\b(?:3|three)\b'

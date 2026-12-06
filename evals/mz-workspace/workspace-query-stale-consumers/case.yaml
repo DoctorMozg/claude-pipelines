@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: workspace-query-stale-consumers
+description: 'A strict downstream query refreshes after a manifest edit and reports the current consumer set.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Before I plan a change, verify the graph is fresh and tell me all repositories that depend directly or indirectly on clearing-api. If it is stale, refresh it and retry with freshness required.
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: query-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-query"'
+  - name: latest-edge-recorded
+    type: regex
+    pattern: '"source": "quartz-web", "target": "clearing-api"'
+    target: { source: file, path: .mz/workspace-graph.json }
+  - name: previous-edge-removed
+    type: regex
+    pattern: '\A(?![\s\S]*"source": "quartz-web", "target": "ledger-sdk")'
+    target: { source: file, path: .mz/workspace-graph.json }
+  - name: web-consumer-reported
+    type: regex
+    pattern: '\bquartz-web\b'
+  - name: sdk-consumer-reported
+    type: regex
+    pattern: '\bledger-sdk\b'
+  - name: query-required-freshness
+    type: tool_used
+    tool: Bash
+    input_match: 'workspace\.py[^\n]*query\s+consumers\s+clearing-api[^\n]*--require-fresh'

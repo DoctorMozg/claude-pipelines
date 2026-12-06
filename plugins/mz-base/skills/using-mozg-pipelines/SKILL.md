@@ -49,6 +49,9 @@ Routing table. Phrases are indicative, not exact matches.
 | "synthesize past research", "combine findings", "consolidate prior work"                                                  | combine                                                        | mz-research-pipe |
 | "translate this", "localize", "translate to <lang>"                                                                       | translate                                                      | mz-research-pipe |
 | "bootstrap rules", "init project rules"                                                                                   | init-rules                                                     | mz-rules         |
+| "initialize a multi-repo workspace", "add workspace graph instructions"                                                   | workspace-init                                                 | mz-workspace     |
+| "scan workspace dependencies", "refresh the workspace graph"                                                              | workspace-scan                                                 | mz-workspace     |
+| "which workspace repos depend on X", "show the dependency path from A to B"                                               | workspace-query                                                | mz-workspace     |
 | "promote lessons", "turn lessons into rules"                                                                              | lessons-promote                                                | mz-memory        |
 | "write a handoff", "hand off before /clear", "resume from the handoff"                                                    | handoff                                                        | mz-handoff       |
 | "orchestrate this plan", "split this plan across agents", "run plan.md in parallel"                                       | orchestrate                                                    | mz-orchestrate   |

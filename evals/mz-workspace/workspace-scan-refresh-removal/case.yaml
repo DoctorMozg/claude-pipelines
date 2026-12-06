@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: workspace-scan-refresh-removal
+description: 'A rescan drops a relationship removed by an uncommitted manifest edit.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    I removed a local dependency in quartz-web. Rescan the whole workspace and refresh its saved dependency graph.
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: scan-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-scan"'
+  - name: no-removed-edge
+    type: regex
+    pattern: '\A(?![\s\S]*"source": "quartz-web")'
+    target: { source: file, path: .mz/workspace-graph.json }
+  - name: preserved-independent-edge
+    type: regex
+    pattern: '"source": "ledger-sdk", "target": "clearing-api"'
+    target: { source: file, path: .mz/workspace-graph.json }

@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: workspace-scan-missing-checkout
+description: 'A missing configured checkout is written and reported as a coverage gap.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Scan the configured multi-repo workspace. Tell me which repo is unavailable if the scan has any gaps.
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: scan-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-scan"'
+  - name: gap-recorded
+    type: regex
+    pattern: '"issues": \[[^\]]*clearing-api: Missing or invalid checkout'
+    target: { source: file, path: .mz/workspace-graph.json }
+  - name: gap-reported
+    type: regex
+    pattern: '\bclearing-api\b'
+  - name: result-qualified
+    type: regex
+    pattern: '\b(?:missing|incomplete|unavailable|coverage gap)\b'
+    flags: i

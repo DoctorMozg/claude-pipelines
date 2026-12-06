@@ -66,3 +66,7 @@ dependencies = ["mz-base", "mz-creative", "mz-dev-git", "mz-dev-pipe", "mz-resea
 blockers = [
     "Runs workers through Claude Code subagent worktree isolation, cross-session messaging (ListAgents, SendMessage) and the claude CLI; Codex has no equivalent.",
 ]
+
+[[packages]]
+name = "mz-workspace"
+disposition = "ready"

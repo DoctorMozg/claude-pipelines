@@ -1,7 +1,7 @@
 {
   "metadata": {
     "description": "Collection of Claude Code plugins - agents and skills for development workflows",
-    "version": "0.71.1"
+    "version": "0.72.0"
   },
   "name": "mozg-pipelines",
   "owner": {
@@ -191,6 +191,17 @@
       ],
       "name": "mz-orchestrate",
       "source": "./plugins/mz-orchestrate"
+    },
+    {
+      "category": "development",
+      "keywords": [
+        "workspace",
+        "multi-repo",
+        "dependency-graph",
+        "impact-analysis"
+      ],
+      "name": "mz-workspace",
+      "source": "./plugins/mz-workspace"
     }
   ],
   "renames": {

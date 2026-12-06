@@ -232,6 +232,7 @@ claude plugin install mz-handoff        # Session handoff after compaction
 claude plugin install mz-knowledge      # Obsidian knowledge base
 claude plugin install mz-gov            # Development governance
 claude plugin install mz-orchestrate    # Run a plan across parallel workers
+claude plugin install mz-workspace      # Query dependencies across repositories
 ```
 
 Installing a plugin also installs the plugins it declares as dependencies: `mz-dev-pipe`, `mz-dev-git` and `mz-creative` bring in `mz-base`; `mz-research-pipe` brings in `mz-base` and `mz-dev-pipe`; `mz-gov` brings in `mz-base`; `mz-orchestrate` brings in `mz-base`, `mz-dev-pipe`, `mz-dev-git` and `mz-creative`.
@@ -338,6 +339,12 @@ Plans a goal with `/orchestrate-plan`, or takes a plan you have already settled,
 5 agents (planner, plan-compiler, dag-reviewer, unit-runner, merge-resolver).
 
 **[Full documentation →](plugins/mz-orchestrate/)**
+
+______________________________________________________________________
+
+### [Mozg Workspace](plugins/mz-workspace/) (`mz-workspace`)
+
+Use `/workspace-init` to register sibling Git checkouts and add agent guidance. Use `/workspace-scan` to build a dependency snapshot, then `/workspace-query` to find dependencies, consumers, and paths with file evidence.
 
 ______________________________________________________________________
 

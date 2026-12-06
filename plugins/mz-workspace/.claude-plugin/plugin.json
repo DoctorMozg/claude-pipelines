@@ -1,0 +1,17 @@
+{
+  "author": {
+    "name": "Stanislav Gonorovskii",
+    "url": "https://github.com/drmozg"
+  },
+  "description": "Scans a multi-repo workspace into a dependency graph and answers dependency, consumer, and path queries with source evidence.",
+  "displayName": "Mozg Workspace",
+  "documentationUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/plugins/mz-workspace/README.md",
+  "homepage": "https://www.sgon.ai/open-source/claude-pipelines",
+  "license": "MIT",
+  "name": "mz-workspace",
+  "privacyPolicyUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md",
+  "repository": "https://github.com/DoctorMozg/claude-pipelines",
+  "supportUrl": "https://github.com/DoctorMozg/claude-pipelines/issues",
+  "termsOfServiceUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE",
+  "version": "0.72.0"
+}

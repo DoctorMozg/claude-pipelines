@@ -59,8 +59,9 @@ def test_migration_plan_covers_the_canonical_marketplace() -> None:
         "mz-gov",
         "mz-rules",
         "mz-orchestrate",
+        "mz-workspace",
     )
-    assert sum(len(package.skill_sources) for package in packages) == 51
+    assert sum(len(package.skill_sources) for package in packages) == 54
     assert sum(len(package.role_sources) for package in packages) == 104
     assert {
         package.plan.name
@@ -302,6 +303,7 @@ def test_renderable_packages_build_complete_codex_specs(tmp_path: Path) -> None:
         "mz-design",
         "mz-knowledge",
         "mz-gov",
+        "mz-workspace",
     )
     for package, spec in zip(renderable_packages, specs, strict=True):
         role_names = tuple(Path(source).stem for source in package.role_sources)

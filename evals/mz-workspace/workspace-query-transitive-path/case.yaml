@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: workspace-query-transitive-path
+description: 'Find a path across two package edges with manifest evidence.'
+tags: [workspace, behavior]
+plugins: ["../../../plugins/mz-workspace"]
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Use the dependency graph to show the shortest path from quartz-web to clearing-api. Give the repo chain in order and the evidence paths.
+  allowed_tools: [Skill, Bash, Read]
+  max_turns: 12
+  timeout_seconds: 180
+graders:
+  - name: query-skill-used
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:mz-workspace:)?workspace-query"'
+  - name: path-reported
+    type: regex
+    pattern: 'quartz-web[^\n]*ledger-sdk[^\n]*clearing-api'
+  - name: evidence-reported
+    type: regex
+    pattern: 'ledger-sdk/package\.json'
