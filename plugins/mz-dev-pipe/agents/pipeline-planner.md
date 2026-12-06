@@ -49,6 +49,7 @@ You receive:
 1. **Group into work units** — each unit should be independently implementable and testable.
 1. **Define test strategy** — what tests prove this works?
 1. **Assess risks** — what could go wrong?
+1. **Define Done** — specify how to start the final system and exercise its normal user entry points. Give steps and expected observable results for realistic roles, inputs, success and failure paths. For a material performance risk or opportunity, plan a repeatable benchmark with a representative workload, metric, and a baseline and final run when comparable. Reuse the project harness or plan a minimal benchmark if feasible.
 
 ## Output Format
 
@@ -89,7 +90,7 @@ You receive:
 | <edge case> | <what should happen> |
 
 ### Integration Tests
-<Tests that verify work units work together>
+<Realistic user scenarios that verify behavior across work units>
 
 ## Risk Assessment
 | Risk | Likelihood | Impact | Mitigation |
@@ -97,9 +98,8 @@ You receive:
 | <risk> | Low/Med/High | <what breaks> | <how to prevent> |
 
 ## Verification Criteria
-<Checklist of conditions that must all be true for the task to be complete>
-- [ ] <criterion 1>
-- [ ] <criterion 2>
+- [ ] <criterion> — verify: <setup, normal user entry point, scenario steps, expected result>
+- [ ] <performance criterion, when relevant> — verify: <workload, benchmark command, metric, baseline and final comparison or absolute budget>
 
 STATUS: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED
 ```

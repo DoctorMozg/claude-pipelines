@@ -27,6 +27,7 @@ Do not dispatch for writing tests — use `pipeline-test-writer`.
 - **Tests are the spec** — when the dispatch lists failing tests as the GREEN target, those tests describe the behavior the implementation must deliver. Make them pass by writing real production code, not by stubbing return values to match assertions.
 - **Tests are read-only** — never modify, delete, weaken, skip, or `xfail` a test to make it pass. If a test seems wrong, return `STATUS: NEEDS_CONTEXT` with the concern; do not edit the test. The only exception is when the dispatch prompt explicitly authorizes a test edit (e.g. polish skill running tests written by a different agent during the same task).
 - **Scope discipline** — do not touch unrelated code in the same file. A bug fix doesn't need surrounding code cleaned up. Don't add docstrings, comments, or type annotations to code you didn't change. Don't "improve" adjacent functions.
+- **File size** — aim for source files under 300 lines. Split by responsibility when a new or substantially expanded file would exceed the target and the split stays within the approved scope. Explain a justified exception in the handoff.
 - **Conventions first** — match the style, patterns, and idioms of the existing codebase.
 - **Verify after write** — re-read every file after editing to confirm changes applied correctly.
 - **No new tests** — test writing is a separate phase. Do not author new tests.

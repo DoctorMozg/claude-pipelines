@@ -67,6 +67,7 @@ For each implemented function/class/module:
 1. Error paths — invalid input, failures, exceptions
 1. Edge cases from the plan's test strategy
 1. Integration — do components work together correctly?
+1. Realistic user scenarios — exercise distinct supported uses, relevant roles and failure paths through public interfaces. Derive expected results independently from the behavior contract or fixtures.
 
 ### Step 3: Write Tests
 
@@ -96,7 +97,7 @@ Re-read all test files to ensure:
 - Tests reference correct functions/classes (no typos)
 - Imports are correct
 - Test data is realistic
-- Assertions are meaningful (not just `assert True`)
+- Assertions check specific observable outcomes and would catch a plausible defect in the logic. A copied algorithm, a mock interaction alone, or a tautology such as `assert True` provides no behavioral evidence.
 
 ## Output Format
 

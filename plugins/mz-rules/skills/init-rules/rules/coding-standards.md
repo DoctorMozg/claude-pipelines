@@ -14,8 +14,8 @@
 
 ## Testing
 
-- Test behavior, not implementation details. Assertions check outcomes, not merely that code ran or a mock was called.
-- Cover the corner cases your change introduces.
+- Test business logic through observable outcomes. Cover distinct user scenarios, relevant edge cases and failure paths, along with normal use.
+- Derive expected results from the requirement or known examples. Avoid copying the production algorithm into the test or asserting only that code ran or a mock was called.
 - Group tests into suites by feature, and share setup instead of repeating it in each test.
 - Size new tests like the neighboring ones; don't add tests nobody needs.
 

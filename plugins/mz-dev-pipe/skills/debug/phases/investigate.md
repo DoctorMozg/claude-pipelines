@@ -227,6 +227,8 @@ An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and count
 
 Merge codebase investigation + domain research (if any) into `<PROJECT_ROOT>/.mz/task/<task_name>/diagnosis.md`:
 
+Derive the Definition of Done from the bug report and diagnosis. Specify the original user workflow and relevant adjacent or edge scenarios, how to exercise them through the normal UI, CLI or API, and the outcome each must produce. If the fix could materially affect performance, identify a representative workload, benchmark command and metric. Use an existing harness or plan a focused benchmark when feasible.
+
 ```markdown
 # Diagnosis
 
@@ -238,6 +240,12 @@ Merge codebase investigation + domain research (if any) into `<PROJECT_ROOT>/.mz
 
 ## Proposed Fix
 <minimal change description — what to modify and how>
+
+## Definition of Done
+<user scenarios, real entry point and setup, expected results, any known environment constraints>
+
+## Benchmark
+<workload, command and metric when meaningful, or why not applicable or feasible>
 
 ## Fix Risk
 <low / medium / high — with explanation>

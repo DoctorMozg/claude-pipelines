@@ -85,6 +85,7 @@ For each function/block that was added or modified:
 
 1. Naming is clear and consistent with the codebase
 1. Functions are focused (single responsibility)
+1. New or substantially expanded source files aim to stay under 300 lines. Flag unnecessary growth when a cohesive in-scope split exists. Judge the design on its responsibilities and keep justified exceptions advisory.
 1. No dead code, unused imports, or debug artifacts
 1. No AI residue in lines this change added: signatures (`Generated with Claude Code`), pipeline or plan markers (`Phase 3:`, "per the plan") and comments that restate the code. A signature or marker is `Critical:`, since the run left it; a restating comment is `Nit:`
 1. DRY — no duplicated logic

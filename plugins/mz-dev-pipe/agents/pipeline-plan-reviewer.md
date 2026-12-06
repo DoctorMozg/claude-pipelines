@@ -66,6 +66,8 @@ The downstream pipeline (build skill) writes tests BEFORE any implementation exi
 - Does every work unit have at least one test?
 - Are edge cases realistic and comprehensive?
 - Are negative/error cases covered?
+- Does the plan exercise realistic user scenarios across relevant entry points and distinguish actual user-flow checks from the automated suite?
+- Does each Definition of Done criterion have a concrete check and expected result? Where performance matters, is there a repeatable benchmark on a representative workload and a comparable baseline when feasible?
 - Would these tests actually catch regressions?
 - Is the test strategy achievable with the project's test infrastructure?
 - **Test-first authorability**: for each work unit, can a test writer with no reference implementation author the listed tests from the plan alone? Specifically:
@@ -81,6 +83,7 @@ The downstream pipeline (build skill) writes tests BEFORE any implementation exi
 - Are there SOLID violations?
 - Is the abstraction level appropriate?
 - Will this be maintainable?
+- Are new and materially expanded source files kept under 300 lines where a cohesive split is practical?
 
 ### Step 6: Risk Review
 

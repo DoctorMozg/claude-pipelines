@@ -143,7 +143,7 @@ Compute `<N>` from `assessment.md` quick-fix count plus the maximum review-loop 
 
 ## Verification
 
-Output the final criteria checklist with every item checked, along with the test run status, lint status, iteration count, and the question-review telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`). Any unchecked item blocks completion.
+Output the final criteria checklist with evidence from the affected user workflows, test and lint results, benchmark results or limitations, iteration count, and the question-review telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`). Report failed or unverified required checks explicitly. Any unchecked required item blocks completion.
 
 In worker mode, end as `<PLUGIN_ROOT>/shared/worker-mode.md`, "Final message", describes, with the `STATUS:` line last.
 

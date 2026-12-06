@@ -15,7 +15,7 @@ The user's branch may have moved during the run. For each repository, bring it i
 1. `integrate.sh merge <worktree> <start_branch> "orch sync <start_branch>"`.
 1. `state=up-to-date`: nothing to sync. `state=staged`: leave the merge open for Step 2. Exit 3: resolve it as run.md, Step 4.3, says, with `sync` as the unit id and every merged unit whose `owns` covers a conflicted file; when the resolver fails, `integrate.sh abort <worktree>` and record `sync: conflict` for the repository, which Step 4 lists like a failing test.
 
-## Step 2: Full suite, lint and types
+## Step 2: Full suite, lint, types and user workflows
 
 Reuse validated `<TASK_DIR>/final/<base>/tooling.md` from run.md Step 1; dispatch `mz-dev-pipe:pipeline-tooling-detector` (model as pinned) only when the artifact or its configuration identity is missing or stale.
 
@@ -31,6 +31,8 @@ Report command IDs, actual exit status and log paths as checks finish. Commands 
 - Red, with a sync staged: `integrate.sh abort <worktree>`; record `suite: red after sync` and the failing tests.
 - Red without a sync: record `suite: red` and the failing tests.
 - Lint, format or type errors in the run's files: record them as `lint` or `types` findings with `file:line` and rule. Errors in other files were there before the run: record only their count.
+
+**Definition of Done.** After sync, read `source_plan.md`, unit specs and the controller's saved unit results for user workflows, including scenarios deferred by workers. Run the integrated system through its normal entry points with realistic data and the relevant connected components. Run known commands through `EXEC check` with `cache_context: null`. For interactive checks, record the actions and observed results on the current integration tree. Save the expected outcome, observation and evidence for each criterion with the final artifacts. A unit receipt or green suite alone does not cover the integrated workflow. If a check is inapplicable, record why. Treat a failed or unavailable required outcome as an open item and keep the run from the final gate until it is verified. For other approved performance checks in the source plan, record comparable benchmark evidence or why it is unavailable.
 
 **Benchmarks.** After that wave, for each `merged` unit whose skill is `mz-dev-pipe:optimize`, one at a time and with nothing else running, so the numbers don't share the machine: dispatch `mz-dev-pipe:pipeline-measure-runner` with `measure_command: cd <worktree> && <the measurement command from the unit's spec>`, `reps: 10`, `warmup: 3`, `noise_ceiling_cv: 0.10` and `output_path: <TASK_DIR>/final/<base>/bench_<id>_<final_round>.md`. Compare its median with the unit's `result` line and its spec's target. A missed target, or a median worse than the banked value by more than twice the measured CV in the metric's direction, is a `bench` finding: `<id>: <metric> <banked> → <median now>`. `BENCHMARK UNRELIABLE` is reported, not a finding.
 
@@ -60,13 +62,13 @@ After a full-scope attempt or a same-head resume, save a record with `mode: "ful
 
 ## Step 4: Triage
 
-Collect, per repository: the suite result and failing tests, a sync conflict, lint and type errors in the run's files, `bench` findings, and the review findings by severity. Findings marked `critical` or `major`, every failing test, every lint or type error in the run's files, every `bench` finding and incomplete required final coverage are the **open items**. List missing coverage with its reason, even with zero findings. Preserve valid findings from an incomplete report. `minor` findings and errors that predate the run are only reported.
+Collect, per repository: the suite result and failing tests, a sync conflict, lint and type errors in the run's files, Definition of Done results, `bench` findings, and the review findings by severity. Findings marked `critical` or `major`, every failing test, every lint or type error in the run's files, every `bench` finding, unverified or failing required Definition of Done criteria, and incomplete required final coverage are the **open items**. List missing coverage with its reason, even with zero findings. Preserve valid findings from an incomplete report. `minor` findings and errors that predate the run are only reported.
 
 No open items in any repository: go to Step 6.
 
 ## Step 5: The findings gate
 
-**This orchestrator** presents this gate; it is a variant gate with named actions. Write `<TASK_DIR>/final/findings_<final_round>.md` with, per repository, the suite result with its failing tests, the lint and type errors in the run's files, the `bench` findings, then a table of findings (`severity | file:line | finding | fix`), and the minor findings after it.
+**This orchestrator** presents this gate; it is a variant gate with named actions. Write `<TASK_DIR>/final/findings_<final_round>.md` with, per repository, the suite result with its failing tests, the lint and type errors in the run's files, the Definition of Done results, the `bench` findings, then a table of findings (`severity | file:line | finding | fix`), and the minor findings after it.
 
 **State**: `awaiting approval: findings gate round <final_round>` in `what_remains`.
 
@@ -83,17 +85,20 @@ No open items in any repository: go to Step 6.
 
 When required coverage is incomplete, replace **Continue** with **Retry review** — review the missing coverage before landing. Offer **Fix** only if there are other fixable items and `final_round` is below `MAX_FINAL_ROUNDS`. When the fix rounds are used up, say so. Always offer **Stop**.
 
+When a required Definition of Done check fails or is unavailable, withhold **Continue** even when review coverage is complete. Offer **Fix** for reproducible failures under the existing retry limit. For an unavailable check, offer **Retry checks**, record the blocker, and rerun Step 2 once the blocker is resolved.
+
 **Surface 2.** AskUserQuestion, question `Round <final_round> found open items. What next?`, header `Findings`, with the same options and summaries as Surface 1. Without AskUserQuestion in your tool list, this is **No answer**.
 
 **Response handling**:
 
 - **Retry review**: return to Step 3 with a fresh unit ID and preserve valid final-check receipts under their existing identity rules. Keep open findings from the prior review by ID until reconciled. Exclude missing coverage from every **Fix** request.
+- **Retry checks**: rerun the blocked Definition of Done checks from Step 2 against the same integration tree and return to Step 4. If the tree changed, start a new final round. If the same check is still unavailable, save `Status: blocked` with the affected criteria in `what_remains`.
 - **Fix**, or typed text, which is Fix narrowed to the items it names: dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with the Phase 1 compile prompt plus `Fix round <final_round>: add change units with ids of FX<final_round>-<n> followed by a name for what each fixes, such as FX1-1_Lint_Errors, that fix these items: <the items, verbatim, with their repositories>. At most one unit per repository for tests, bugs, lint and types: mz-dev-pipe:debug for failing tests and bugs, mz-dev-pipe:polish for the rest. A bench finding gets its own mz-dev-pipe:optimize unit with exclusive: true, whose spec repeats the original unit's measurement command, metric and target. Each unit's verify runs that repository's full suite. Keep every existing unit unchanged.` Run `dag.sh DAG lint <REGISTRY>` and show `dag.sh DAG render` in chat. Add a `(review)` line under `## Lessons` for each item that a later plan should avoid. Set `final_round` to one more, `Phase: run`, and continue with run.md Step 2; run.md Step 6 brings the run back to Step 1 here.
-- **Continue**: go to Step 6 only if required coverage is complete. If the user types **Continue** despite a coverage gap, record `Status: blocked` and the missing review in `what_remains`.
+- **Continue**: go to Step 6 only if required coverage is complete and required Definition of Done checks passed. Otherwise record `Status: blocked` and the missing evidence in `what_remains`.
 - **Stop**: set `landed: no` for every repository and go to Step 7 with `Status: aborted_by_user`.
 - **No answer**: `Status: blocked` with the gate in `what_remains`, and stop.
 
-**Unattended** (`unattended: true`): skip both surfaces. Choose **Fix** for fixable items if any exist and `final_round` is 1. Otherwise, choose **Continue** when coverage is complete or record `Status: blocked` with the missing review in `what_remains`. Log the choice under `## Auto-approvals` as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
+**Unattended** (`unattended: true`): skip both surfaces. Choose **Fix** for fixable items if any exist and `final_round` is 1. Otherwise, choose **Continue** when review coverage is complete and the required Definition of Done checks passed, or record `Status: blocked` with the missing evidence in `what_remains`. Log the choice under `## Auto-approvals` as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
 
 Journal the gate as `<PLUGIN_ROOT>/shared/approval-gate.md` says, with `<TASK_DIR>/final/findings_<final_round>.md` as the artifact.
 
@@ -101,7 +106,7 @@ Journal the gate as `<PLUGIN_ROOT>/shared/approval-gate.md` says, with `<TASK_DI
 
 For each repository, decide how it lands. When `start_checkout` is not the repository path this session uses, the session runs in a `--bg` worktree of that repository and may not touch the user's checkout, so landing there is the user's command: `git -C <start_checkout> merge --ff-only <integration_branch>`. Every other repository lands through `integrate.sh land`.
 
-Write `<TASK_DIR>/final_gate.md` with one section per repository: `start_branch` and `start_checkout`; the commits `git -C <worktree> log --oneline <start_branch>..HEAD` prints; the last line of `git -C <worktree> diff --stat <start_branch>...HEAD`; the suite result; lint and type errors in the run's files; each optimize unit's banked and re-measured value; the checkpoints and the fix units they added; open items left; the units that ended `blocked`, `skipped` or `failed`; and how it lands.
+Write `<TASK_DIR>/final_gate.md` with one section per repository: `start_branch` and `start_checkout`; the commits `git -C <worktree> log --oneline <start_branch>..HEAD` prints; the last line of `git -C <worktree> diff --stat <start_branch>...HEAD`; the suite result; lint and type errors in the run's files; the Definition of Done results; each optimize unit's banked and re-measured value; the checkpoints and the fix units they added; open items left; the units that ended `blocked`, `skipped` or `failed`; and how it lands.
 
 **State**: before Surface 1, edit `state.md`: `what_remains: ["awaiting approval: final gate"]`.
 
@@ -122,7 +127,7 @@ Write `<TASK_DIR>/final_gate.md` with one section per repository: `start_branch`
 
 - **Approve**: for each repository that lands through the script, `integrate.sh land <start_checkout> <start_branch> <integration_branch>`:
   - `tip=<sha>`: record `landed: <sha>`, then `integrate.sh cleanup <repo> <worktree> <integration_branch> <start_branch>`, which removes the integration worktree and branch now that the start branch holds them.
-  - `merge <start_branch> into <integration_branch> first`: the user committed during the gate. Run Steps 1 and 2 for that repository once more; green lands without asking again; red records `landed: no` with the failing tests.
+  - `merge <start_branch> into <integration_branch> first`: the user committed during the gate. Run Steps 1 and 2 for that repository once more. Land only if the required checks, including Definition of Done, pass. Otherwise record `landed: no` with the concrete failure or blocker.
   - Any other failure, such as a checkout on another branch or uncommitted edits in the way: record `landed: no` with the message and the command for the user. Never force it.
   - For a `--bg` repository, record `landed: user` and keep its integration worktree.
 - **Reject**: record `landed: no` for every repository.
@@ -138,7 +143,7 @@ Write `<PROJECT_ROOT>/.mz/reports/<task_name>.md`:
 
 - **Outcome**: one line per repository: `landed <sha> on <start_branch>`, `land it yourself: <command>`, or `not landed: <reason>`, plus the integration branch and worktree that remain.
 - **Units**: the output of `dag.sh DAG render`.
-- **Final checks**: per repository and round, the suite, lint and type results, the re-measured benchmarks and the review's finding counts by severity, plus each checkpoint with the merge it blamed, if any.
+- **Final checks**: per repository and round, the suite, lint and type results, the observed Definition of Done outcomes, the re-measured benchmarks and the review's finding counts by severity, plus each checkpoint with the merge it blamed, if any.
 - **Grouped reviews**: list each passing group whose receipt records `isolation: unqualified` and its member units.
 - **Open items**: what is left, with `file:line`, and the minor findings.
 - **Concerns**: what workers raised in `DONE_WITH_CONCERNS` results.

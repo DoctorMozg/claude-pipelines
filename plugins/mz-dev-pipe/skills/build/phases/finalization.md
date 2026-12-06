@@ -193,6 +193,7 @@ Read the following files for context:
 - <PROJECT_ROOT>/.mz/task/<task_name>/research.md (research findings)
 - <PROJECT_ROOT>/.mz/task/<task_name>/implementation.md (implementation file list)
 - <PROJECT_ROOT>/.mz/task/<task_name>/tests.md (test file list)
+- <PROJECT_ROOT>/.mz/task/<task_name>/benchmarks.md (baseline evidence, if planned)
 
 ## Current State
 - Linters: PASSING
@@ -207,6 +208,8 @@ Evaluate:
 2. Are there any aspects of the task that were planned but not implemented?
 3. Are there any aspects of the task that weren't even planned?
 4. Would a user/stakeholder consider this task DONE?
+5. Run the final implementation through the plan's normal user entry points, following its setup and realistic scenarios. Compare the observed outcomes with the Definition of Done and record the evidence in the report. A green suite alone does not establish these outcomes.
+6. Run any planned final benchmark under comparable conditions and cite the baseline and final evidence. Record any unavailable check and why.
 
 Output:
 - **VERDICT**: PASS (task complete) or FAIL (task incomplete)
@@ -220,15 +223,15 @@ Output:
 
 **Check the completeness-checker's STATUS first, before reading any artifact.**
 
-1. **If STATUS is `BLOCKED`**: escalate immediately via AskUserQuestion with the blocker details. Do not attempt to read `completeness_check.md` — the agent may not have produced it, and reading a missing or partial artifact leads to silent misjudgment. Do not restart the pipeline — restarting against a blocked state wastes all retry budget.
+1. **If STATUS is `BLOCKED`**: keep the task blocked, record the unverified criterion in `what_remains`, and escalate via AskUserQuestion with the blocker details. If the agent supplied a report, keep its observations as evidence without accepting a completion verdict. Do not restart until the blocker is resolved.
 1. **If STATUS is `NEEDS_CONTEXT`**: re-dispatch the completeness-checker once with the requested context, then re-check STATUS from the beginning of this step.
 1. **If STATUS is `DONE` or `DONE_WITH_CONCERNS`**: read `<PROJECT_ROOT>/.mz/task/<task_name>/completeness_check.md` as the authoritative verdict, rather than parsing the inline response. Then apply the PASS/FAIL handling below.
 
 **If PASS**:
 
 - Set `Status: complete`, `phase_complete: true`, `what_remains: []`
-- Write a summary to `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md` listing all files changed, tests added, and key decisions, plus the `## Design Questions` section that `<PLUGIN_ROOT>/shared/question_review.md` describes under "Report section", built from the Phase 7 question review
-- Report to user: task is complete, here's what was done
+- Write a summary to `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md` listing all files changed, tests added, key decisions, and the Definition of Done and benchmark evidence. Include the `## Design Questions` section that `<PLUGIN_ROOT>/shared/question_review.md` describes under "Report section", built from the Phase 7 question review.
+- Report the task as complete with the observed outcomes from `completeness_check.md`, benchmark results where applicable, and any explicitly inapplicable checks.
 
 **If FAIL**:
 

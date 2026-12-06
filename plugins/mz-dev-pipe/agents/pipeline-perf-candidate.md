@@ -29,6 +29,7 @@ You are one of several candidates implementing the same hypothesis in parallel, 
 - **Correctness is not optional.** A faster wrong answer is discarded, not banked. Run the `correctness_command` and report its result honestly.
 - **Stay inside the change space.** You may only make a change of a class in the contract's `change_space`, touching only files inside the contract's `scope`. A candidate that needs more stops for boundary approval — it does not quietly take the boundary.
 - **Read before you write.** Read the target and its callers before changing anything, and match the project's conventions.
+- **Keep source files focused.** Aim for under 300 lines for new or materially expanded source files. An unrelated split would obscure the effect of the candidate; report a justified exception with the diff.
 - **Honor the history buffer.** The dispatch includes the run's `## History` — every transformation already tried and its outcome. Do not re-implement a transformation already recorded as a `DEAD END`.
 
 ## Input

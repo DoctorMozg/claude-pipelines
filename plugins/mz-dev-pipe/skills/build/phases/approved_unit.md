@@ -33,7 +33,7 @@ On retry in the same retained worktree, query `phase-resume` for `test_author`, 
 
 ## test_author
 
-Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require happy paths, boundaries, errors and required cross-unit interactions. It may edit only owned test paths, never production code or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it.
+Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require realistic user scenarios, boundaries, errors and required cross-unit interactions, with expectations taken from the accepted behavior. It may edit only owned test paths, never production code or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it.
 
 Write `tests.md` mapping each acceptance criterion to test files and test names, with any cross-unit integration cases called out. Re-read those test files. Save `test_author` receipt with the written tests and coverage map. Verify: every promised behavior has an executable test target and production code remains untouched.
 
@@ -71,13 +71,17 @@ Every new behavioral test must fail for its expected reason. Return unexpected p
 
 ## implementation
 
+Capture any approved comparable benchmark baseline before the production edit using the existing harness or planned benchmark, unless the brief supplies a valid baseline. Record the command, workload, result or blocker in `checks.md`.
+
 After validated RED only, dispatch one `pipeline-coder` using its existing opus pin for this already approved unit. Supply plan.md, context.md, owns, the exact failing test names from tests.md and red_run.md. Require exact approved behavior, no test edits or deletion, no weakened assertions, no unrelated refactoring, and `decisions.md` for non-obvious choices. A disputed test returns NEEDS_CONTEXT and blocks; the coder cannot repair it unilaterally.
 
 Run GREEN checks through the helper while implementing, reserving the exact unit verify command for the wrapper as below; tell the coder this command assignment explicitly. Have the coder remove any dead code/debug artifacts introduced by its own changes once GREEN is restored, then recheck. Do not dispatch the standalone optimizer/research/planner or production reviewers here. Check changed paths and test hashes against approved ownership and reviewed tests. Record the production file list and acceptance map in `implementation.md`, then save `implementation` receipt. Verify: approved behavior implemented without altering the reviewed tests.
 
 ## verification and return
 
-Run the approved target tests, relevant regression tests, lint/format and configured type checks through check requests, using supplied tooling rather than rediscovery agents. Follow repository rules for command selection; where pre-commit is configured, run lint/format through `pre-commit run --files <changed files>`. Report absent tooling explicitly. Save actual command/log paths and outcomes in `checks.md`. Any failing required check blocks success and triggers a scoped coder fix followed by invalidated checks.
+Run the approved target tests, relevant regression tests, lint/format and configured type checks through check requests, using supplied tooling rather than rediscovery agents. Follow repository rules for command selection; where pre-commit is configured, run lint/format through `pre-commit run --files <changed files>`. Report absent tooling explicitly. Add actual command/log paths and outcomes to `checks.md`, preserving any baseline evidence. Any failing required check blocks success and triggers a scoped coder fix followed by invalidated checks.
+
+Exercise the approved Definition of Done scenarios through the normal user entry point wherever the unit can run in its worktree. Record steps, expected and observed results, plus any approved benchmark comparisons, in `checks.md`. Leave scenarios that require integration explicitly pending for the controller, with the entry point and expected outcome in the handoff. If the wrapper's exact `verify` command already covers a scenario, let the wrapper execute it once and identify that coverage in `checks.md`.
 
 The worker wrapper owns the unit's exact `verify` command and its verification receipt after build returns. Do not run that same command again here: mark it `pending-wrapper` in checks.md; when it is identical to a planned GREEN/lint/type check, leave that command to the wrapper once and say which checks it covers. Never claim a pending command passed. Distinct required checks still run locally. The wrapper completes the `verification` stage only after its unit verify and the local required checks pass; it must not skip a null-cache-context command by calling it reused.
 

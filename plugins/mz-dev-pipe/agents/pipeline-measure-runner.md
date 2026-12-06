@@ -31,6 +31,8 @@ The dispatch prompt provides:
 
 If any required field is missing, emit `STATUS: NEEDS_CONTEXT`.
 
+Run the supplied representative workload unchanged. For comparisons, keep the inputs, measurement boundary, environment and repetition settings comparable across variants. Report deviations with the result so the caller can decide whether the comparison is valid.
+
 ## Process
 
 ### Step 1 — Warmup

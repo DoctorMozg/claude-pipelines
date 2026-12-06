@@ -28,6 +28,7 @@ Files: <exact file list for this chunk>
 Read <PROJECT_ROOT>/.mz/task/<task_name>/assessment.md for the criteria and, when present, the Cleanup section.
 Own the files above. If another file must change to keep the code compiling, report it under "Cross-Scope Edits" with the reason.
 Never change test-observable behavior, and search the whole project before removing anything as dead.
+Aim to keep source files under 300 lines. Split along clear responsibilities only when the cleanup scope supports it and the result is easier to follow.
 
 Work through your full optimization checklist:
 1. Debug artifacts (print statements, commented-out code, TODOs)
@@ -147,7 +148,11 @@ Run the project's full lint and format suite to catch anything the optimization 
 
 ### 6.3 Confirm completion
 
-All criteria must be PASS. If any fail at this point, return to Phase 4 with `iteration` incremented (read `phases/fix_and_review.md`).
+Run the affected system through its normal entry point and carry out the user workflows specified in the Definition of Done in `assessment.md` whenever feasible. Record the steps or commands and observed result for each criterion in `state.md`. A green suite alone leaves these workflows unchecked.
+
+Run any planned benchmark with a representative workload in conditions comparable to the baseline. Record benchmark results and any limits on the comparison. Give the reason if a runtime check or benchmark is inapplicable or cannot run.
+
+All required criteria must be PASS. Add failed checks to the Phase 4 failure list in `state.md` with their reproduction steps and observed results. Read `phases/fix_and_review.md`, increment `Iteration`, and re-enter Phase 4 or follow its escalation path if the existing iteration limit is reached. Re-check the final result after any fix. If a required check cannot safely run after trying a practical local or test-environment path, set `Status: blocked`, keep the exact outstanding check in `what_remains`, and report it explicitly as unverified.
 
 ### 6.4 Report
 
@@ -159,6 +164,9 @@ Write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
 ## Criteria Status
 - [x] <criterion 1> — PASS
 - [x] <criterion 2> — PASS
+
+## Verification
+<Definition of Done workflow steps or commands and observed outcomes, tests, lint, benchmark comparison or limitations>
 
 ## Changes Made
 <list of all files modified with brief descriptions>

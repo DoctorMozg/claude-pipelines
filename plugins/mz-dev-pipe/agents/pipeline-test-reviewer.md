@@ -67,6 +67,7 @@ Compare the implementation inventory against the test map:
 - Edge cases not covered (empty, null, boundary, max, large inputs)
 - Error paths not tested (what happens when dependencies fail?)
 - Integration scenarios not tested (components working together)
+- Supported user scenarios and roles that could exercise different outcomes
 
 ### Step 4: Quality analysis (per-test evaluation)
 
@@ -77,6 +78,7 @@ For each test that DOES exist, evaluate:
 - Are assertions verifying actual behavior (not just "didn't crash")?
 - Are assertions specific enough? (`assert result == expected` vs `assert result is not None`)
 - Is the test asserting the right thing? (testing the output, not implementation detail)
+- Are expected values independent of the code under test? Treat an assertion that reproduces the production logic as a quality defect when it could repeat the same bug and still pass.
 
 **Test independence**
 

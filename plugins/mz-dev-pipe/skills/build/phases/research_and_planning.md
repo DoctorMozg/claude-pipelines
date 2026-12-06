@@ -178,7 +178,8 @@ Create a detailed implementation plan with:
    - Integration tests for cross-unit interactions
    Each test must be specified in enough detail that the test writer can author it from the plan alone, with no access to a reference implementation. Avoid "TBD — see implementation".
 5. **Risk Assessment** — What could go wrong, what to watch out for. Address risks identified in the feasibility analysis.
-6. **Verification Criteria** — How we know the task is truly complete (these become assertions, not just prose).
+6. **Verification Criteria** — Define Done in terms of observable outcomes, the normal entry point (UI, CLI, API, or other public interface), setup, and the user scenarios to run against the finished system. List a concrete check and expected result for each criterion. Include relevant roles, inputs, and failure paths.
+7. **Performance Checks** — For changes with a meaningful performance risk or opportunity, name a representative workload, metric, and repeatable benchmark. Reuse the project harness or plan a minimal benchmark when feasible. Plan the baseline on the existing behavior and the final run under comparable conditions. For a new path with no comparable baseline, record the absolute result and any agreed budget.
 
 Mark each work unit as either PARALLEL (can run simultaneously with others) or SEQUENTIAL (depends on prior units).
 Be specific about file paths and function signatures. Vague plans waste time — and in TDD they break Phase 3 entirely.
@@ -216,6 +217,7 @@ Evaluate:
    - Do any test descriptions implicitly assume access to the implementation (e.g. "asserts the same value the function computes")?
 7. **Test coverage** — Does every work unit have happy-path, edge-case, and error-path tests? Is integration coverage adequate?
 8. **Risk** — Are risks properly identified? Does it address risks from the feasibility analysis?
+9. **Definition of Done** — Does the plan say how to run the finished system through its normal entry point with realistic user scenarios and observable outcomes? Are any meaningful performance risks backed by a feasible benchmark plan?
 
 A plan that fails any "Test-first authorability" check is FAIL — it cannot drive TDD.
 

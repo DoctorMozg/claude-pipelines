@@ -61,9 +61,9 @@ Check every item in the plan's verification criteria checklist:
 
 ### Step 4: Practical Verification
 
-- Could a developer pull this code and use the new feature immediately?
-- Are there any missing documentation, comments, or setup steps?
-- Would CI/CD pass? (all linters, formatters, tests passing)
+- Run the final system from the changed checkout, using the documented setup and the entry point a real user uses (UI, CLI, API, or public library interface). Follow the planned scenarios and any missing scenarios required by the original request, with representative data and relevant success, edge and error paths.
+- Record the setup, actions or commands, expected and observed outcomes, and evidence for each Definition of Done criterion. A suite result or code trace alone cannot establish a runtime outcome. If a check is inapplicable, explain why. If a required outcome cannot be exercised, write the blocker in the report before returning `STATUS: BLOCKED`.
+- Run the plan's final benchmark when applicable. Match the baseline workload, environment and measurement procedure, or check the agreed absolute budget. Cite the commands, metric and artifacts, and report any unavailable or inconclusive result. Never claim an unmeasured improvement.
 
 ### Step 5: Regression Check
 
@@ -90,6 +90,16 @@ Write the full report to `output_path`. The orchestrator reads this file as the 
 - [x] All tests passing
 - [x] All linters passing
 - [ ] <anything not done>
+
+## Definition of Done Evidence
+
+| Criterion | Setup and steps | Expected | Observed | Result and evidence |
+| --------- | --------------- | -------- | -------- | ------------------- |
+| <criterion> | <normal entry point and action> | <result> | <result or blocker> | Pass / Fail / Blocked / Inapplicable |
+
+## Benchmark Evidence
+
+<Workload, metric, baseline and final result with evidence, or why measurement was inapplicable or unavailable.>
 
 ## Issues (if FAIL)
 
@@ -121,6 +131,7 @@ VERDICT: PASS | FAIL
 
 - Every requirement from the task description is implemented
 - Every verification criterion from the plan is satisfied
+- Applicable user flows were exercised successfully and any required performance criteria have measurement evidence
 - All tests pass
 - All linters pass
 - No broken integration points

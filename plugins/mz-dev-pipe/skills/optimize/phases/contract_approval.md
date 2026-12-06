@@ -22,11 +22,15 @@ measure_command:     "<command emitting one parseable scalar — a JSON field or
 measure_reps:        10
 measure_warmup:      3
 noise_ceiling_cv:    0.10        # hard-block if the measured CV exceeds this
-correctness_command: "<test command>"   # or the literal: manual
+correctness_command: "<behavioral test command>"   # or the literal: manual
 change_space:        [<allowed transformation classes>]   # objects {class, domain, paths} for target_type: system
 scope:               working     # working | branch | global
 iteration_cap:       6
 ```
+
+Specify the representative workload in `contract.md`: normal input sizes and mix, relevant stress cases, environment, and fixture or dataset version. Reuse a benchmark that represents the target. If one is missing and feasible to write, propose a small repeatable harness within the approved scope or task directory. Prepare it after contract approval and before the baseline, and make it available to every candidate. Use the same harness, workload, and environment for the baseline, candidate, and validation measurements.
+
+Add a `## Definition of Done` section to `contract.md`. Record the behavior to preserve, with the applicable business logic, edge cases, and distinct user scenarios the correctness command must cover. Derive expected outputs and effects from the behavior contract. Name the normal entry point, setup, workflow steps, and expected outcomes for a real-system check in a safe environment. Mark required checks and record any known blockers and what partial evidence is possible. Refer to the metric and target fields for the performance goal.
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 

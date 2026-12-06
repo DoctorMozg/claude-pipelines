@@ -34,6 +34,8 @@ Proceed to Phase 2. Read `phases/profile_and_hypothesize.md`.
 
 ## 6.4 Stop — final report
 
+Check the approved Definition of Done against the final tree. Reuse the real-system evidence from §5.2 for the final banked tree or from §1.1 if nothing was banked, when it still applies. Rerun affected workflow checks on the final tree if it changed since the last relevant verification. Record and report failed or unverified checks and what prevented verification. If a required behavior criterion remains open, sweep as in §6.5, keep the criterion in `what_remains`, and set `Status: failed` or `Status: blocked` as appropriate. Report the measured results and incomplete verification, then stop.
+
 Run the leftover sweep (§6.5) first. Then set `state.md` `Status: complete`, `Phase: 6`, `PhaseName: terminate`; mark the Phase 6 task tracker done.
 
 Emit the final results block. Every number in it must trace to a `pipeline-measure-runner` measurement artifact under `.mz/task/<task_name>/measurements/`; cite the artifact path beside each. A number with no artifact path is invalid — do not emit it.
@@ -54,6 +56,7 @@ Banked changes (<count>):
 
 Iterations run: <N> of <iteration_cap>
 Correctness:    every banked change passed <correctness_command | the manual checkpoint>.
+Definition of Done: <real workflow steps, expected and observed behavior, unverified checks with reasons>.
 ```
 
 - **Cumulative gain** is the geometric mean of the per-iteration speedup ratios — never the arithmetic sum of the per-iteration percentages. With no banked change the cumulative gain is 0% and the report states that plainly.

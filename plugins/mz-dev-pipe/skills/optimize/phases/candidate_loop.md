@@ -52,7 +52,9 @@ Allowed scope:     <change_space classes + scope paths from the contract>
 
 First pin your worktree to the base commit and verify HEAD equals it; return
 STATUS: BLOCKED if it does not. Then implement exactly one change of the assigned
-transformation class and commit it. Then run the correctness command and report its result:
+transformation class and commit it. Aim to keep touched source files under 300 lines.
+Split along a clear responsibility where useful and within scope. Then run the
+correctness command and report its result:
 
   correctness_command: <correctness_command from contract.md>
 

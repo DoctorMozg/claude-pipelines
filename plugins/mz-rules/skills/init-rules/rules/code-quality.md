@@ -6,6 +6,14 @@ A successful write says nothing about whether the code works. Before finishing, 
 
 Write code that reads like a human wrote it. No robotic comment blocks, no excessive section headers, no corporate descriptions of obvious things. If three experienced devs would all write it the same way, that's the way.
 
+## Keep Source Files Focused
+
+Aim to keep source files under 300 lines. If a new or changed file grows past that target, look for responsibilities that can move into cohesive modules. Keep a file together when splitting it would make the code harder to follow. Leave unrelated oversized files outside the scope of the change.
+
+## Measure Performance Where It Matters
+
+Consider the cost of the changed path. When performance could matter and you can measure it reliably, reuse or write a benchmark for a representative workload and run it. For a performance change, compare the baseline and the result under the same conditions and verify that behavior still holds. Use the measurements to decide whether an optimization is worth keeping.
+
 ## YAGNI — You Aren't Gonna Need It
 
 Build for the problem in front of you. Don't add capabilities, parameters, config knobs, abstraction layers, or extension points for needs nobody has stated; each one costs maintenance whether or not the need ever arrives. When a real need appears it will be clearer than your guess about it now, so build it then.

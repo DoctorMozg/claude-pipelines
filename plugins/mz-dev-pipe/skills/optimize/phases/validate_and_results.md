@@ -31,7 +31,13 @@ Apply the gates again to the validation run:
 - Improvement fell below `SIGNIFICANCE_THRESHOLD` on the clean run → the worktree number did not reproduce. Same handling — revert, record, return to Phase 4.
 - Improvement holds at or above the threshold with CV within the ceiling → the win is confirmed; continue.
 
-## 5.2 Review the change
+## 5.2 Verify the Definition of Done and review the change
+
+Before sign-off, exercise the real system in the promoted working tree using the contract's `## Definition of Done` and the same scenarios recorded at baseline. Record the setup, steps, and observed results against expectations in `state.md` under `## Definition of Done`. Reuse evidence from the validation benchmark, correctness run, or manual checkpoint only when it records the same real workflow and its observed outcomes on this tree.
+
+- If a behavior criterion fails, revert the promotion, record a `DEAD END`, and return to Phase 4 for the next hypothesis.
+- If a required criterion cannot be checked, report the blocker and any partial evidence. Revert the unbanked promotion, run the leftover sweep in `phases/terminate.md` §6.5, set `Status: blocked`, and keep the criterion in `what_remains`.
+- Carry other unverified checks and their reasons into the sign-off and final reports.
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated reviewer dispatch. Qualify the runtime and allowed evidence, and use a new instance, never a fork or resume. Pass the promoted diff and measured correctness/performance evidence explicitly. The over-engineering lens keeps its deliberate justification context; non-code targets still skip this review as specified below. Finish all independent reviews before reporting isolation failures; unavailable isolation or a missing mandatory reviewer blocks advancement without `VERDICT: PASS`, regardless of finding severity. Preserve valid findings and write the incomplete checks to state.
 
@@ -91,7 +97,7 @@ For targets requiring code review, this gate is reachable only after that review
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 
-**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/measurements/iter<N>_validated.md` with the Read tool and capture its full contents into context. Also capture the promoted diff, correctness result, review findings, and confidence rating.
+**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/measurements/iter<N>_validated.md` with the Read tool and capture its full contents into context. Also capture the promoted diff, correctness result, Definition of Done evidence, review findings, and confidence rating.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: validation sign-off]`; `Status` stays `running`.
 
@@ -109,6 +115,8 @@ Correctness: <status>. Review: <clean | N findings>. Confidence: <high|medium|lo
 <verbatim diff of the promoted change>
 
 <verbatim correctness result and review findings>
+
+<Definition of Done results, including the real workflow and any unverified checks>
 
 ---
 **Approve** → bank this change; the loop re-profiles (Phase 6)  ·  **Reject** → revert this change; record it and re-enter Phase 4 for the next hypothesis  ·  reply with feedback to revise

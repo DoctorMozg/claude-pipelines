@@ -66,16 +66,16 @@ Routing depends on `certainty:` selected in Phase 0.
 
 **`certainty:high` (default — TDD bug fix)**:
 
-| Phase | Goal                       | Details                    |
-| ----- | -------------------------- | -------------------------- |
-| 0     | Setup                      | Inline below               |
-| 1     | Reproduce                  | `phases/investigate.md`    |
-| 2     | Diagnose + domain research | `phases/investigate.md`    |
-| 2.5   | User approval              | Inline below               |
-| 3     | Regression test (TDD)      | `phases/fix_and_verify.md` |
-| 4     | Fix                        | `phases/fix_and_verify.md` |
-| 5     | Verify & review            | `phases/fix_and_verify.md` |
-| 6     | Report                     | `phases/fix_and_verify.md` |
+| Phase | Goal                       | Details                        |
+| ----- | -------------------------- | ------------------------------ |
+| 0     | Setup                      | Inline below                   |
+| 1     | Reproduce                  | `phases/investigate.md`        |
+| 2     | Diagnose + domain research | `phases/investigate.md`        |
+| 2.5   | User approval              | Inline below                   |
+| 3     | Regression test (TDD)      | `phases/fix_and_verify.md`     |
+| 4     | Fix                        | `phases/fix_and_verify.md`     |
+| 5     | Verify & review            | `phases/final_verification.md` |
+| 6     | Report                     | `phases/final_verification.md` |
 
 **`certainty:low` (hypothesis investigation — no fix)**:
 
@@ -161,7 +161,7 @@ Phase 3+ runs `pipeline-test-writer + pipeline-coder + pipeline-code-reviewer + 
 
 ## Verification
 
-**`certainty:high`**: output the final report block — reproducer command, root cause with file:line, regression test name, fix diff summary, green test run confirmation, and the question-review telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`).
+**`certainty:high`**: output the final report block — reproducer command, root cause with file:line, regression test name, fix diff summary, test results, Definition of Done evidence from the real user workflow, benchmark results or limitations, and the question-review telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`). Report blocked or failed acceptance checks explicitly, including in worker mode.
 
 **`certainty:low`**: output the final verdict block — hypothesis verbatim, verdict (confirmed / disproved / inconclusive / partially confirmed), confidence, top 2-3 evidence items, exploratory tests added with disposition (kept / xfail / removed), recommended next action (suggest `/debug` with `certainty:high` if confirmed), and the report file path under `.mz/reports/`.
 

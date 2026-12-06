@@ -1,6 +1,8 @@
 ## Verify Before Reporting
 
-When you report a task as done, show the evidence: the commands you ran and their results, including failures and skipped steps, and what you did not check. Re-reading your own diff is not a check. Confirm that nothing still references something you removed.
+Before calling a task done, go through each item in its definition of done. When feasible, run the actual system and walk through the affected flows as a user would through the normal UI, CLI, or public API. Check the outcomes against the acceptance criteria. Use passing automated tests and diff review to supplement the walkthrough.
+
+Report the commands or steps you ran, their observed results, and any criteria you could not verify. If the system cannot run, report why and do the best available checks. Mark blocked criteria as unverified. Confirm that references to anything you removed are gone.
 
 ## Test Integrity
 

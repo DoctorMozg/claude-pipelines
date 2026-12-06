@@ -129,6 +129,8 @@ Approve cost (estimated): <N> agents × ~20k tokens ≈ ~$<Y.YY> on mixed Sonnet
 
 ### Phase 3: Test Writing (RED)
 
+Before changing production code, prepare any planned benchmark harness and capture the baseline where comparable. Use the plan's workload and record the command, setup, and result in `<PROJECT_ROOT>/.mz/task/<task_name>/benchmarks.md`. Record a concrete reason when a baseline is unavailable.
+
 Create tests **before any implementation** with `pipeline-test-writer` (model: opus). Tests assert the correct behavior the plan requires; since no production code exists yet, they will fail. See `phases/testing.md` → Phase 3.
 
 ### Phase 4: Test Review
@@ -183,7 +185,7 @@ Final gate: `pipeline-completeness-checker` (model: opus) decides if the task is
 
 ## Verification
 
-Output the final state block: task dir path, all phases marked complete, review iteration counts, the question-review telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`), file list, and tests-passing status. If any phase is incomplete, print the blocker explicitly.
+Output the final state block with the task directory, phase status, review iteration counts, question-review telemetry (`questions: N, sound: N, unclear: N, not_optimal: N, question_review: <outcome>`), changed files, and test status. Include the observed Definition of Done outcomes and benchmark evidence or the reason a benchmark was inapplicable or unavailable. If any required outcome is still unverified, report the specific blocker.
 
 In worker mode, end as `<PLUGIN_ROOT>/shared/worker-mode.md`, "Final message", describes, with the `STATUS:` line last.
 

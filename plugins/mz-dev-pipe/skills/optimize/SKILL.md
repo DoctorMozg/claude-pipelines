@@ -163,6 +163,8 @@ Phase 4.7 is in `<SKILL_DIR>/phases/loop_checkpoints.md`, section "Phase 4.7: Ma
 
 ## Verification
 
+Verify the approved Definition of Done on the final tree. Exercise the real user workflow through its normal entry point where feasible, and record the steps, expected outcomes, and observed results. Report checks you could not run with their blockers and any partial evidence. An unmet required criterion keeps the task open.
+
 Output the final results block: the contract's metric and goal, the **measured** baseline and final values (each tagged harness-sourced, with its measurement-artifact path), the per-iteration measured gains, the cumulative speedup (geometric mean across iterations), the correctness status of every banked change, the iteration count, and the termination reason. Every number must trace to a `pipeline-measure-runner` artifact under `.mz/task/<task_name>/measurements/`. A results block carrying a number with no artifact path is invalid — do not emit it.
 
 ## References

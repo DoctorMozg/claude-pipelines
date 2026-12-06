@@ -4,7 +4,7 @@
 
 **Goal**: Iteratively fix failures, verify fixes, and review changes until all criteria pass.
 
-Set `iteration = 0`.
+Read `iteration` from `Iteration` in `state.md`, including when re-entering from final verification. Start at zero if the field is absent in a worker or legacy state.
 
 **Loop start:**
 
@@ -33,10 +33,10 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/research.md if it exists.
 
 ## Instructions
 1. Read existing tests to learn the project's framework, fixtures, and naming conventions.
-2. Write ONE focused test that asserts the CORRECT behavior for this criterion.
+2. Write ONE focused test that asserts the observable behavior specified by the criterion. Cover relevant edge cases and user scenarios that expose the failure, using parameters where appropriate. Derive expected results from the criterion and example inputs.
 3. The test must FAIL against the current code (otherwise it doesn't capture the criterion).
 4. Do not modify any production code.
-5. Do not mock the function/class under test — that defeats the assertion.
+5. Exercise real logic. Avoid mocking the code under test, copying the implementation into assertions, or checking only that it ran.
 
 ## Report
 - Test file path and test name
@@ -177,7 +177,7 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 **If review PASS with verified isolation for all mandatory reviews AND some criteria still FAIL**:
 
-- Increment `iteration`
+- Increment `iteration` and save it as `Iteration` in `state.md`
 - If `iteration < MAX_FIX_ITERATIONS` → **Go to Loop start**
 - Else → escalate to user
 

@@ -69,6 +69,10 @@ Do not proceed with unclear criteria. Get clarity first.
 
 Write `<PROJECT_ROOT>/.mz/task/<task_name>/assessment.md` with the triage table, all test/lint output, the verification commands for each criterion, and an explicit **TDD lane** section listing every behavioral criterion marked `uncovered`. The Phase 1.5 user approval gate must surface this section so the user knows which fixes will be preceded by a new test.
 
+Add a **Definition of Done** section for the criteria and affected behavior. Specify representative user workflows and edge cases to exercise through the normal UI, CLI or API, with expected outcomes. For behavior-preserving cleanup, state what the affected workflow must still do. Record known limits on running it.
+
+If a change could materially affect performance, identify the metric and representative workload in a **Benchmark** section. Reuse the project's harness where available, or plan a focused benchmark when feasible.
+
 When 1.1.5 ran, add a **Cleanup** section: the file count and the files left out, the chunk table (chunk, files, why grouped), the baseline status, and for cleanup criteria the blast-radius verdict with each high-risk file. A red baseline goes at the top of this section.
 
 Update state phase to `assessed`.
@@ -78,6 +82,8 @@ ______________________________________________________________________
 ## Phase 2: Quick Fixes
 
 **Goal**: Handle all simple failures directly before entering the agent loop.
+
+Before applying fixes, reuse the project harness or write a focused benchmark when feasible, and run any benchmark planned in `assessment.md`. Record the command, workload, environment and baseline results (or the reason a baseline could not be measured) in `state.md`.
 
 ### 2.1 Apply simple fixes
 

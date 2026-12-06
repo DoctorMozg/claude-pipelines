@@ -40,6 +40,7 @@ These tables catch hand-written copies in CLAUDE.md, outside sentinel blocks. No
 | Planning                                |                         | questions              | `agent-workflow`         |
 | Phased Execution                        |                         |                        | `agent-workflow`         |
 | Plan and Build Are Separate Steps       |                         |                        | `agent-workflow`         |
+| TDD Task Framing                        |                         | convert tasks into     | `agent-workflow`         |
 | Information Verification                |                         |                        | `agent-workflow`         |
 | Verify Before Reporting                 |                         |                        | `self-evaluation`        |
 | Fresh Eyes Pass                         |                         |                        | `self-evaluation`        |
@@ -47,6 +48,7 @@ These tables catch hand-written copies in CLAUDE.md, outside sentinel blocks. No
 | Error Handling                          |                         | try-catch              | `coding-standards`       |
 | Comments                                |                         | why, not what          | `coding-standards`       |
 | Testing                                 |                         | focus on behavior      | `coding-standards`       |
+| Testing                                 |                         | merely that code ran   | `coding-standards`       |
 | Architecture                            |                         | SOLID                  | `coding-standards`       |
 | Commit Messages                         | Git                     | co-authored-by         | `personal-git`           |
 | Pre-commit                              |                         | pre-commit run         | `pre-commit-conventions` |

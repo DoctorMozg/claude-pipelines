@@ -158,6 +158,7 @@ For each file in scope:
 
 1. Read the full file
 1. Run through the optimization checklist
+1. For a new or substantially expanded source file above 300 lines, consider a cohesive in-scope split. Leave justified exceptions in the report.
 1. For each potential optimization, verify safety (grep for references)
 1. Apply the fix
 1. Re-read to confirm
@@ -171,6 +172,8 @@ After per-file optimization:
 - Check for duplicate utility functions across the modified files
 
 ### Step 4: Report
+
+Hand any meaningful performance hypothesis back to the orchestrator with a representative workload and metric. This refactor role runs behavior-preserving cleanups; benchmark-backed performance changes belong to the performance workflow or an approved measurement plan.
 
 Keep the report prose minimal — the deliverable is the leaner code, not a description of it. If your summary runs longer than the diff it describes, cut it. The irony to avoid: prose defending a simplification can re-add the very bulk you removed.
 

@@ -22,9 +22,11 @@ When asked to "make a plan" or "think about this first," output only the plan. N
 
 Convert tasks into verifiable criteria before implementing. Weak criteria ("make it work") force constant clarification; strong criteria let you loop independently until the task is actually done.
 
-- "Add validation" → "write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "write a test that reproduces it, then make it pass"
-- "Refactor X" → "ensure tests pass before and after, with no behavior change"
+Use those criteria as the definition of done. For observable behavior, specify how to exercise the normal user entry point and what outcome to look for.
+
+- "Add validation" → "test invalid inputs, then submit one through the normal entry point and check the error the user gets"
+- "Fix the bug" → "write a failing regression test, then repeat the original user steps after the fix and check the expected result"
+- "Refactor X" → "run the existing tests and exercise the affected flow before and after, with no behavior change"
 
 For multi-step work, give each plan step a `verify:` check so it's obvious when the step is done:
 
