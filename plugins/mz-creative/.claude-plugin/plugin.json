@@ -10,7 +10,7 @@
   "displayName": "Mozg Creative Panels",
   "documentationUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/plugins/mz-creative/README.md",
   "homepage": "https://www.sgon.ai/open-source/claude-pipelines",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "name": "mz-creative",
   "privacyPolicyUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md",
   "repository": "https://github.com/DoctorMozg/claude-pipelines",

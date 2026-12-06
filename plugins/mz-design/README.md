@@ -140,4 +140,4 @@ The other seven agents have no web tools, and nothing in the plugin asks for any
 
 ## License
 
-MIT. See [LICENSE](https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE).
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

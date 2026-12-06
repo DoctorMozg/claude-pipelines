@@ -268,4 +268,4 @@ To remove it, run `/gov-init project --uninstall` or `/gov-init global --uninsta
 
 ## License
 
-MIT
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

@@ -101,4 +101,4 @@ The scripts run locally without network calls. The agent hosting the skill may i
 
 ## Support and license
 
-Report bugs in [GitHub Issues](https://github.com/DoctorMozg/claude-pipelines/issues). MIT license. [License](https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE)
+Report bugs in [GitHub Issues](https://github.com/DoctorMozg/claude-pipelines/issues). [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0).
