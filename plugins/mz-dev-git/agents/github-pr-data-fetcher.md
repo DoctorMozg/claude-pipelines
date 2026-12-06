@@ -98,11 +98,11 @@ Per repo, merge all four result sets by PR number. Assign each unique PR to exac
 To check whether the user already reviewed a PR, and at which commit:
 
 ```bash
-gh api --paginate repos/<owner/repo>/pulls/<number>/reviews --jq '.[] | select(.user.login == "<username>") | "\(.submitted_at) \(.commit_id)"' 2>/dev/null
+gh api --paginate repos/<owner/repo>/pulls/<number>/reviews --jq '.[] | select(.user.login == "<username>") | "\(.submitted_at) \(.commit_id)"'
 gh pr view <number> --repo <owner/repo> --json headRefOid --jq '.headRefOid'
 ```
 
-No output means no review. If the last review's `commit_id` differs from `headRefOid`, commits landed after it, so the PR is re-review-needed.
+An empty successful response means no review. On an error, use the GitHub fallback and record review history as unverified if the fallback also fails. Classify a PR as re-review-needed when the last review's verified `commit_id` differs from the verified `headRefOid`.
 
 To check for changes-requested on the user's own PRs:
 

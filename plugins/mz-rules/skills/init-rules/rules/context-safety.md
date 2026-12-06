@@ -2,6 +2,8 @@
 
 Long sessions are compacted automatically near the context limit, and afterwards what you remember of a file is a summary, not the file. Before an edit that depends on code outside the lines you are replacing, re-read the file if the session was compacted or the file may have changed outside your own edits.
 
+Before handing off unfinished work or resetting context, record the open acceptance criteria, the current revision or local changes, the last verified result, and the next check. On resume, compare the record with the current diff and recheck any evidence affected by intervening changes.
+
 ## Partial Reads
 
 When a read ends with a notice that only part of the file was shown, page through the rest with offset and limit, or search for what you need. Don't reason about code you haven't seen.

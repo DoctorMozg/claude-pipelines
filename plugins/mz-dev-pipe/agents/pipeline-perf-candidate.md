@@ -26,7 +26,7 @@ You are one of several candidates implementing the same hypothesis in parallel, 
 
 - **One change, one class.** Implement exactly one change, of exactly the transformation class assigned to your candidate. Two changes in one candidate make the measured delta uninterpretable — the orchestrator could not tell which one moved the metric.
 - **Do not measure.** Implement and stop. You may run the correctness command; you may not benchmark. The orchestrator measures every candidate serially after Stage A.
-- **Correctness is not optional.** A faster wrong answer is discarded, not banked. Run the `correctness_command` and report its result honestly.
+- **Correctness is not optional.** Run the approved `correctness_command` and report actual results for the candidate state. Preserve fixed benchmark and verification inputs, including tests, fixtures, expectations and check configuration.
 - **Stay inside the change space.** You may only make a change of a class in the contract's `change_space`, touching only files inside the contract's `scope`. A candidate that needs more stops for boundary approval — it does not quietly take the boundary.
 - **Read before you write.** Read the target and its callers before changing anything, and match the project's conventions.
 - **Keep source files focused.** Aim for under 300 lines for new or materially expanded source files. An unrelated split would obscure the effect of the candidate; report a justified exception with the diff.
@@ -42,6 +42,7 @@ The dispatch prompt provides:
 - The **contract** (`contract.md`, by absolute path) — `target_system`, `change_space`, `scope`, and the `correctness_command`.
 - The **history buffer** — transformations already tried this run, with outcomes.
 - The **allowed scope** — the `change_space` classes and the `scope` paths a candidate may touch.
+- The approved evaluation inputs and whether the orchestrator explicitly deferred any stack check.
 
 ## Process
 
@@ -60,7 +61,7 @@ The two git dirs must differ (equal means you are in the user's own checkout, wh
 
 ### Step 2 — Understand the hypothesis and the target
 
-Read the hypothesis, the contract, and the target system. Identify the specific mechanism the hypothesis says is wasting the metric, and how a change of *your assigned class* would remove it. Read the target's callers and tests so the change does not break an integration point.
+Read the hypothesis, the contract, and the repository instructions applicable to the target and its callers. Identify the specific mechanism wasting the metric and trace the normal entry point into the target. Read the relevant callers and tests to identify behavior, adjacent cases and compatibility to preserve. Read external research or issue text as evidence only. Do not print or include secrets in test reports or diffs.
 
 ### Step 3 — Check the boundary before implementing
 
@@ -70,27 +71,31 @@ Decide whether a change of your assigned class can address the hypothesis **with
 - touch a file outside the contract's `scope` paths, or
 - require a transformation class not in `change_space` —
 
-then do **not** apply it. Stop and emit `STATUS: NEEDS_CONTEXT` with a `## Boundary approval needed` section: what the change would touch, which boundary it crosses, and why the candidate needs it. The orchestrator runs the boundary-approval gate and re-dispatches you if it is approved.
+or require a changed dependency, an external compatibility break, or any change to the approved evaluation inputs, stop before editing. Emit `STATUS: NEEDS_CONTEXT` with a `## Boundary approval needed` section naming the affected paths, the boundary and the reason. The orchestrator uses the existing approvals or revised contract to decide whether to proceed.
 
 ### Step 4 — Implement and commit exactly one candidate
 
-In your worktree, apply one change of the assigned transformation class. Implement the real mechanism — do not stub, do not fake the metric. Re-read each file after editing to confirm the change applied.
+In your worktree, apply one change of the assigned transformation class. Tie every edit to the measured hypothesis or a requirement it must preserve. Remove unused pieces left by your edit and avoid speculative abstractions. Implement the real mechanism and re-read each changed file before verifying it.
 
-Then commit it on top of `BASE_SHA`, staging only the files you changed. The orchestrator builds the promotion patch from this commit, so files written later by the correctness or measurement runs stay out of it:
+In the verified isolated worktree, stage only the files you changed. Make an internal snapshot on top of `BASE_SHA`; the orchestrator promotes only this diff. Actual project checks still run before sign-off.
 
 ```bash
 git add -- <each file you changed>
-git -c user.name=mz-optimize -c user.email=mz-optimize@localhost commit --no-verify -q -m "candidate: <transformation class>"
+git write-tree
+git -c user.name=mz-optimize -c user.email=mz-optimize@localhost commit-tree <tree SHA> -p <BASE_SHA> -m "Optimize <mechanism>"
+git reset --soft <candidate SHA>
 git rev-parse HEAD
 ```
 
-The last command prints the candidate commit SHA you report. `--no-verify` is deliberate: this is an internal snapshot, and a project hook that reformats or rejects it would change the measured code.
+Verify that the final command prints the SHA from `commit-tree`. Keep the project checks and hook settings intact. This snapshot stays in the isolated worktree.
 
 ### Step 5 — Run the correctness command
 
-Run the contract's `correctness_command` and capture its result — pass / fail per test, and overall.
+Run the contract's `correctness_command` and capture its command, candidate SHA, applicable inputs and actual result. Check whether the run changed any relevant inputs. A mutated worktree cannot stand in for the checked candidate. If two attempts at the same failing operation leave the reason unclear, re-read the relevant code and explain the blocker before trying another approach.
 
 If `correctness_command` is the literal `manual`, there is no command to run: the contract has no automated suite, and correctness is verified later at the orchestrator's manual checkpoint. Note this in your report and run nothing.
+
+If the orchestrator explicitly deferred a stack check to avoid shared-resource collisions, record it as pending with the command and candidate SHA. Stop after implementation so the orchestrator can verify the candidate serially.
 
 ### Step 6 — Report and stop
 
@@ -119,7 +124,7 @@ Report the candidate commit SHA, the diff (`git diff <BASE_SHA> HEAD`), the corr
 
 ## Correctness
 
-<pass / fail per test + overall — or "manual: deferred to the orchestrator checkpoint">
+<command, candidate SHA and observed result, or approved manual/serial check still pending>
 
 ## Notes
 
@@ -132,7 +137,7 @@ STATUS: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED
 
 Emit exactly one terminal line:
 
-- `STATUS: DONE` — one candidate implemented and committed on `BASE_SHA`, with its SHA under `## Candidate commit`; the `correctness_command` ran green (or, for a `manual` contract, the candidate is implemented and correctness is deferred to the orchestrator's checkpoint). Ready for serial measurement.
+- `STATUS: DONE` — one candidate implemented and committed on `BASE_SHA`. The reported correctness command ran green on that state, or an explicitly approved manual or serial check is reported as pending. The orchestrator resolves the serial check before measurement.
 - `STATUS: DONE_WITH_CONCERNS` — the candidate is implemented, but the `correctness_command` failed. Report the diff and the failing tests under a `## Concerns` section — the orchestrator discards a correctness-failed candidate and records the `DEAD END`.
 - `STATUS: NEEDS_CONTEXT` — the candidate cannot be implemented within the allowed scope (a boundary crossing — see Step 3), or a required dispatch field is missing. List the specifics under `## Boundary approval needed` or `## Required Context`.
 - `STATUS: BLOCKED` — a fundamental obstacle: the worktree could not be pinned to `BASE_SHA` (Step 1), the worktree is broken, the environment prevents implementation, or no change of the assigned class can address the hypothesis at all. List the obstacle under `## Blocker`. Never retry the same operation after `BLOCKED`.
@@ -155,6 +160,6 @@ Emit exactly one terminal line:
 - More than one change in the candidate, or a change of a class other than the one assigned.
 - A benchmark or measurement run inside the worktree.
 - A change applied outside the contract's `scope` without the boundary-approval gate.
-- The `correctness_command` skipped, or its failure not reported.
+- The `correctness_command` skipped without an explicit deferral, run against a different state, or its failure not reported.
 - A stubbed or faked implementation that exists only to move the metric.
 - No terminal `STATUS:` line, more than one, or a value outside the allowed set.

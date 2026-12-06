@@ -6,6 +6,8 @@ This gate approves the plan and its DAG together. `/orchestrate` accepts that ap
 
 ## Step 1: Build the gate
 
+Check that no unresolved material decision prevents dispatch, except a decision explicitly assigned to a worker that depends on named evidence. Resolve blockers through the existing interview and review flow. Run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` before reading or rendering the artifacts and again after writing the gate. Compare both results with `reviewed_plan_sha256` and `reviewed_dag_sha256`. A missing or mismatching digest requires lint and a fresh qualified review before approval.
+
 Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
 
 Write `<TASK_DIR>/gate.md`:
@@ -40,8 +42,8 @@ Write `<TASK_DIR>/gate.md`:
 ## Design decisions before dispatch
 <Blocking choices from the compiler and DAG reviewer, with unit IDs, concrete options and testable consequences. Resolve choices available now and update/review the affected specs before approval. Only defer questions that need identified dependency evidence.>
 
-## Unresolved review findings
-<the Critical findings of the last review if it failed, or "none">
+## Review
+<the passing review's path and any remaining nonblocking findings>
 
 ## Cost
 Planning so far: <researchers> researchers, the planner and <review_round> review rounds. Running it: <units per skill>. Each build, debug and polish unit runs that skill's full pipeline of agents; rough cost per unit on small units: build about $2.50, debug about $1, polish about $0.50, review about $1, direct about $0.20.
@@ -71,19 +73,20 @@ Emit `gate.md` as written, every unit block included: never a path, a summary or
 
 **Response handling**:
 
-- **Approve** → run `sha256sum <TASK_DIR>/dag.json`, record `dag_sha256: <hash>` in state and `- Plan approved: <PLAN_DOC>, dag.json sha256 <hash> (<N> units), <UTC date>` under `## Decisions`, clear `awaiting approval`, set `phase_complete: true`, and go to Step 3.
+- **Approve** → compare the current plan and DAG hashes with the reviewed hashes used to build this gate. On a mismatch, record the blocker and return to lint and review without carrying forward the approval. On a match, record the approved pair in state as `plan_sha256` and `dag_sha256`, and under `## Decisions` record both paths and hashes, the unit count and approval date. Clear `awaiting approval`, set `Phase: handoff`, `phase_complete: false`, and record the pending handoff in `what_remains` before going to Step 3.
 - **Reject** → set `Status: aborted_by_user` and stop. PLAN_DOC and `dag.json` stay for the user.
 - **Any other answer** is feedback. Resume the planner with the feedback verbatim (or dispatch it again with the Step 4 prompt of `research_plan.md` plus `Revision: apply this feedback from the user: <feedback>`), lint, run the review loop from round 1, rebuild `gate.md`, and return to Surface 1 with the whole message. When the feedback corrects a mistake rather than a preference, add a `(correction)` line under `## Lessons`. Loop until Approve.
 - **No answer** → set `Status: blocked` with `awaiting approval: plan gate`, and stop. A missing answer is never approval.
 
-**Unattended** (`unattended: true`): emit Surface 1, skip Surface 2, record the hash as for Approve, and log the auto-approval as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
+**Unattended** (`unattended: true`): emit Surface 1, skip Surface 2, verify and record both hashes as for Approve, and log the auto-approval as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
 
 **Journal.** After the gate resolves, append the entry that `<PLUGIN_ROOT>/shared/approval-gate.md`, "Journal entry", describes to `<PROJECT_ROOT>/.mz/journal.md`, with `<PLUGIN_ROOT>/shared/journal-artifact.sh <TASK_DIR>/gate.md <PROJECT_ROOT>/.mz/journal.md` for the artifact.
 
 ## Step 3: Hand off to /orchestrate
 
-1. Set `Phase: done`, `Status: complete`, `what_remains: []` in state, so this task is finished before the run begins.
+1. Re-read state and compare both artifact hashes with `plan_sha256` and `dag_sha256`. If either is missing or has changed, preserve both artifacts, invalidate the recorded approval, and return to lint and review, then build and present a fresh gate. If lint or review cannot run, set `Status: blocked` and record the blocker in `what_remains`. Resume uses the same check. Continue to the next step only when both hashes match the recorded approval.
+1. Set `Phase: done`, `Status: complete`, `phase_complete: true` and `what_remains: []` in state, so this planning task is finished before the run begins.
 1. Say in one line that the plan is at PLAN_DOC and that `/orchestrate` takes over.
-1. Invoke `mz-orchestrate:orchestrate` with the Skill tool and the argument `task:<task_name>`. It checks that `dag.json` still has the approved hash, lints it against the peers attached now, and starts running units.
+1. Invoke `mz-orchestrate:orchestrate` with the Skill tool and the argument `task:<task_name>`. It checks both approval hashes, lints the DAG against the peers attached now, and starts running units.
 
-When the Skill call isn't possible, print `/orchestrate task:<task_name>` for the user instead. Don't change `dag.json` after the gate: `/orchestrate` would see a different hash and show its own DAG gate.
+When the Skill call isn't possible, print `/orchestrate task:<task_name>` for the user instead. Keep both approved artifacts intact.

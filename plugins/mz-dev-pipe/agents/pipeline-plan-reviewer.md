@@ -66,6 +66,7 @@ The downstream pipeline (build skill) writes tests BEFORE any implementation exi
 - Does every work unit have at least one test?
 - Are edge cases realistic and comprehensive?
 - Are negative/error cases covered?
+- For a reproducible fix, does the plan name the same scenario for base and candidate and distinguish the reported failure from setup errors? For shared boundaries, is there a contract-derived neighboring case?
 - Does the plan exercise realistic user scenarios across relevant entry points and distinguish actual user-flow checks from the automated suite?
 - Does each Definition of Done criterion have a concrete check and expected result? Where performance matters, is there a repeatable benchmark on a representative workload and a comparable baseline when feasible?
 - Would these tests actually catch regressions?

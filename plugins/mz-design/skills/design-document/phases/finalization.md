@@ -54,10 +54,12 @@ Design document finalized (<N>/5 iterations · Aggregate: <verdict> · WCAG: <PA
 
 ## Step 4.2 — Response handling
 
-- **Approve** → add `- design approved: .mz/design/<task_name>/design.md, wireframes.md, wcag-report.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, and go to Step 4.3. `Status` stays `running` until Step 4.4.
+- **Approve** → reread all three artifacts and confirm they match the contents just presented. If any changed meanwhile, apply the revision check below and present the current set before asking for approval again. Otherwise add `- design approved: .mz/design/<task_name>/design.md, wireframes.md, wcag-report.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, and go to Step 4.3. `Status` stays `running` until Step 4.4.
 - **Reject** → update state to `aborted_by_user` and stop. Do not write `final-summary.md`.
-- **Any other reply (feedback)** → dispatch `design-revision-writer` to apply the feedback, overwrite the affected artifact(s), return to Step 4.1, re-read the updated artifact(s), and re-emit the entire plan message from scratch with the full new contents under each section — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. This is a loop — repeat until the user explicitly approves. Never proceed to Step 4.3 without explicit approval. Typed text, a "Chat about this" reply, and an Approve whose note asks for a change all count as feedback.
+- **Any other reply (feedback)** → dispatch `design-revision-writer` to apply the feedback, then apply the revision check below. Typed text, a "Chat about this" reply, and an Approve whose note asks for a change all count as feedback.
 - **No answer** (AskUserQuestion denied or unavailable, or the result carries the away signal) → set `Status: blocked`, keep `awaiting approval: design gate` in `what_remains`, and stop. A missing answer is never approval.
+
+**Revision check.** Reread the revised artifacts. If a change can affect a specialist's findings, including flows, component behavior, acceptance checks, states, visuals or accessibility, start a fresh bounded Phase 3 review of the revised set before returning to Step 4.1. For wording edits, record why previous checks still apply and return to Step 4.1 directly. Present all three current artifacts and require explicit approval.
 
 After the gate resolves, append a gate entry to `<PROJECT_ROOT>/.mz/journal.md` with the artifact recipe in `<PLUGIN_ROOT>/shared/approval-gate.md`, "Journal entry".
 
@@ -104,6 +106,9 @@ AGGREGATE:                <status>
 
 ## Open Questions
 <contents of design.md §14 Open Questions>
+
+## Implementation Acceptance
+<for designs that will be built, reference the user flows and observable checks in design.md §2 for the running implementation>
 
 ## Timeline
 - Started:   <timestamp>
@@ -158,6 +163,5 @@ Do not print the full design document in the chat — it is on disk, and the use
 ## Notes
 
 - The approval gate here is the user's last line of defense. Never skip it, even if Phase 3 exited cleanly with AGGREGATE PASS. Critic consensus is not user approval.
-- The feedback sub-loop is intentional. Users often want a polish pass after seeing the final doc. Support it gracefully — no critique re-run, just a revision.
 - `final-summary.md` is the index the user reads first next session. Keep it complete and self-contained — it is the provenance record.
 - If the user aborts, leave all files on disk. Do not delete work. The user can resume or discard manually.

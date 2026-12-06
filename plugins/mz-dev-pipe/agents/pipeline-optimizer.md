@@ -152,6 +152,8 @@ When unsure, keep it and list it under "Not Touched".
 
 Read the list of files that were modified/created by the implementation. These are the only files you should optimize. Do not touch unrelated files.
 
+Read the repository guidance and verification commands applicable to those paths. Trace affected callers, including documented external contracts and shared workflows. Leave hard-to-reverse changes to the approved implementation and review path.
+
 ### Step 2: Analyze each file
 
 For each file in scope:
@@ -170,6 +172,8 @@ After per-file optimization:
 - Check for imports that became unused after other cleanups
 - Check for functions that became dead after removing their only caller
 - Check for duplicate utility functions across the modified files
+- Tie each edit to an approved cleanup or a behavior it preserves. Preserve the caller's baseline tests, fixtures and check configuration.
+- Run the applicable verification assigned by the caller against the final local state. Use configured pre-commit checks only on authorized task files and let the caller run checks it already owns. Record what ran, the checked revision or local diff, and the outcome or explicit blocker. For shared behavior, include an adjacent case where the assigned checks can exercise it.
 
 ### Step 4: Report
 
@@ -214,6 +218,9 @@ Keep the report prose minimal — the deliverable is the leaner code, not a desc
 
 ## Files Modified
 - `path/to/file.ext` — <summary of changes>
+
+## Verification
+<checked state, commands or scenarios and observed outcomes, or checks still pending with reasons>
 
 ## Not Touched (and why)
 <List anything that looked like it could be optimized but was intentionally left alone, with reasoning>

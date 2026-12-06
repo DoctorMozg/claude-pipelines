@@ -24,6 +24,8 @@ Detailed implementation for install, update, and uninstall flows. Entered from S
 
 Record the answer in `state.md` → `AgentsMd` as `import`, `rules`, or `claudemd-only`. For `rules`, set `Target: rules` and resolve the target again from the table above.
 
+Keep root guidance focused on durable conventions, exceptions and commands. Prefer rules mode when only certain paths or languages need the guidance. Point to the project's authoritative build, test or CI task for procedures that already exist. Use one canonical location for shared guidance and flag duplicate active instructions in the plan. Preserve unrelated project guidance unless its removal is in the approved plan.
+
 ## Step 2: Detect project context
 
 Scan working directory for language/tooling signals:
@@ -162,7 +164,7 @@ Stale content:
 <per hand-written section: <CLAUDE.md path>:<first>-<last> "<heading>" — remove (now in <rule id> | retired), followed by the section text verbatim in a quote block>
 
 Settings: <settings file path> (<create-new | modify-existing> | skipped: <reason>)
-<one line per entry: <entry> — add | already present>
+<one line per entry: <entry> — add | already present | remove exact legacy Stop hook>
 <the limits from phases/enforce.md>
 
 Git exclude: <exclude path> (<.mz/ — add | .mz/ already ignored | n/a: global scope or outside git>)
@@ -243,7 +245,7 @@ For each rule in the approved plan:
 
 ### 7d. Settings
 
-Unless the settings section was skipped or has nothing to add or remove, run `phases/enforce.md` Step 2 (install) or Step 3 (uninstall) with the approved entries.
+Unless the settings section was skipped or has no approved changes, run `phases/enforce.md` Step 2 for install, re-run, or uninstall.
 
 ### 7e. Hand-written copies
 
@@ -307,6 +309,7 @@ Removed: N
 Settings: <settings file> (created|modified|unchanged|skipped: <reason>)
   + permissions.ask Bash(git push *)
   = attribution (already present)
+  - legacy whole-tree pre-commit Stop hook
 ```
 
 **Git exclude (install):**
@@ -376,7 +379,7 @@ Marker regex: `^<!-- mz-rule:<id> v=(\S+) -->$`. A file at the target without it
 - (rules mode) You wrote a rule file without its marker line.
 - (stale) You removed a hand-written section that was not shown verbatim at the gate, or touched text inside a sentinel block during the hand-written scan.
 - (stale) You proposed removing a section whose Now in rule is not selected in this run.
-- (settings) You changed or removed a settings entry that is not in the `phases/enforce.md` fragment.
+- (settings) You changed a settings entry outside the approved plan or removed a customized Stop hook.
 - (uninstall) You deleted rule files or CLAUDE.md blocks you did not author.
 
 ## Verification
@@ -385,6 +388,7 @@ Print the mode-appropriate Step 8 summary.
 
 - **Rules-file mode**: confirm each recorded filename exists at `<target>/<filename>` with a marker line carrying the current version (or is absent after uninstall or retirement).
 - **CLAUDE.md mode**: after writes, grep CLAUDE.md for each injected `<id>` start sentinel — expect exactly one match per installed rule, carrying the current version. For uninstall and retirement, expect zero matches for removed IDs.
+- **Host loading**: when the target host's diagnostics are available, confirm that the intended root guidance loads once and that path-scoped rules load when a matching file is read. In Claude Code, check Memory files in `/context all` and use configured `InstructionsLoaded` diagnostics for on-demand rules where available. If the install session cannot inspect a fresh session, report the install checks and say that live rule loading remains unverified.
 - **Hand-written copies**: none of the `HandRemoved` headings remain outside sentinel blocks, and the line count dropped by the size of the approved ranges, give or take collapsed blank lines.
 - **Settings**: run the checks in `phases/enforce.md` Verification.
 - **Git exclude**: `git check-ignore -q` succeeds for each path in `Excluded`.

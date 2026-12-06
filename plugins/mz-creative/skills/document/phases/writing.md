@@ -40,6 +40,7 @@ After the agent returns:
 1. Verify the output file exists and is non-empty.
 1. Verify the agent emitted `STATUS: DONE` or `STATUS: DONE_WITH_CONCERNS`. On `BLOCKED` or `NEEDS_CONTEXT`, re-dispatch once with clarification; if it fails again, escalate to the user via AskUserQuestion.
 1. Read the output file. Spot-check: does it have headers, code examples, and the requested Diátaxis structure?
+1. For tutorials and how-tos, trace a representative workflow from its prerequisites to the stated result. Check against the source and any supplied runtime evidence for the documented revision. State which examples have been exercised and which have only static evidence. Carry that distinction into the final report.
 
 If the file is malformed (no headers, no code blocks, wrong language), escalate to the user. Do not auto-retry more than once.
 
@@ -94,6 +95,7 @@ After the agent returns:
 1. Run `<TEXT_CHECKS> facts <task_dir>/pre_naturalize.md <output_path>` as a command of its own. Exit 1 prints one `dropped <kind>: <text> (line <n>)` or `added <kind>: <text> (line <n>)` line per changed unit.
 1. Run `<TEXT_CHECKS> scan <output_path> --out <task_dir>/findings_after.json --baseline <task_dir>/findings.json` as a command of its own. Exit 1 prints `introduced` and `rhythm` lines.
 1. A `dropped` or `added` line of kind `code`, `url` or `version` means a revert, even when the report lists that unit under `**Units changed on purpose**`: Write `<task_dir>/pre_naturalize.md` back over `output_path` and record `Naturalize: reverted (<units>)`, because technical precision outranks style.
+1. Compare edited prerequisites, actions and expected results with the checked draft. If their meaning changed, restore the pre-naturalization draft and record the affected steps in the revert reason.
 1. Every other failing line is a concern, forwarded under the final block. There is no fix re-dispatch here. A check that exits 2 is a concern too, with its stderr.
 
 Update `state.md`: set `Phase: complete`, `Status: complete`, `phase_complete: true` and `what_remains: []`, and record the `Naturalize:` line.
@@ -114,7 +116,7 @@ Files:
   - <output>.md (post-naturalize)
 ```
 
-`applied` takes `Units preserved` from the facts diff and `Pattern density` and `Introduced` from the baseline scan. List the concerns from 3.3 below the block, one per line.
+`applied` takes `Units preserved` from the facts diff and `Pattern density` and `Introduced` from the baseline scan. List the concerns from 3.3 below the block, one per line, along with the example verification status from 2.3.
 
 ## Error Handling within these phases
 

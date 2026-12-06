@@ -83,7 +83,7 @@ After setup, read `phases/research.md` and proceed to Phase 1.
 
 ## Verification
 
-Before completing, output a visible block showing: the resolved question type, researchers dispatched per phase, source count, and the absolute path of the written report. Confirm the report file exists on disk.
+Before completing, output a visible block showing the resolved question type, researchers dispatched per phase, source count, and the absolute path of the written report. Confirm the report exists and that each material claim matches its source. For codebase claims, report the inspected revision or local diff and distinguish what the source shows from behavior actually observed. Note unavailable evidence that affects the answer.
 
 ## Error Handling
 
@@ -96,6 +96,6 @@ Before completing, output a visible block showing: the resolved question type, r
 
 ## State Management
 
-After each phase, update `<PROJECT_ROOT>/.mz/task/<task_name>/state.md` with the current phase, `Question type`, researchers dispatched/completed, source count, and any issues encountered.
+After each phase, update `<PROJECT_ROOT>/.mz/task/<task_name>/state.md` with the current phase, `Question type`, researchers dispatched/completed, source count, and any issues encountered. For an interrupted run, record the last verified evidence and next unresolved question. On resume, recheck citations affected by changes to the inspected state.
 
 The state contract (key block, status values, `## Decisions`) is in `<PLUGIN_ROOT>/shared/state-schema.md`; follow it. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed or a step fails, in the form `- (review|failure) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.

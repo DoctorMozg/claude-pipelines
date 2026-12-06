@@ -4,7 +4,7 @@
 
 Phase 1 is a **hard gate**. A failed or blocked required correctness check, a `measure_command` that emits no parseable number, or a benchmark noisier than the contract's `noise_ceiling_cv` stops the run here. The pipeline never optimizes against a baseline it cannot trust.
 
-**No code or artifact changes happen in this phase.**
+Keep target and evaluation inputs fixed throughout this phase. Only verification records and measurement artifacts may change.
 
 ## 1.1 Establish correctness ground truth
 
@@ -15,7 +15,8 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/contract.md` and branch on `correctnes
 ```
 Run the correctness suite for this optimization task's baseline.
 
-Command: <correctness_command from contract.md>
+test_command: <correctness_command from contract.md>
+output_path: <PROJECT_ROOT>/.mz/task/<task_name>/baseline_test_results.md
 
 Run it and report pass / fail per test plus the overall result. This establishes the
 correctness ground truth — the baseline must be green before any optimization begins.
@@ -29,6 +30,8 @@ The suite must be green. A red baseline is a hard block: with pre-existing failu
 **Manual** (`correctness_command: manual`) — there is no automated suite. Record a manual baseline-behavior reference: capture the observable behavior the optimization must preserve (exact outputs, healthcheck result, response shape, side effects). Present it to the user via AskUserQuestion to confirm it is correct and complete, then write it to `state.md` under `## Manual baseline behavior`. The Phase 4.7 checkpoint compares every winning candidate against this reference.
 
 For either mode, verify the behavior criteria from the contract's `## Definition of Done`. Start the actual system where applicable and run the relevant scenarios through its normal UI, CLI, or API. Record steps and observed results against expectations in `state.md` under `## Definition of Done` with the tree checked. Reuse evidence from a correctness run if it exercised the same real system and recorded the expected outcomes. If a check is unavailable, record the blocker and closest executed check. A failed or blocked required behavior criterion stops the run with that criterion in `what_remains`. Run the leftover sweep before setting the terminal status.
+
+Record the clean revision or dirty working state and the relevant configuration, toolchain and fixed evaluation inputs covered by the baseline. Before measuring or reusing a result, confirm that those inputs and the workload still match; rerun affected checks on the same state used for measurement. Record environment differences and avoid putting secrets in the log or handoff.
 
 ## 1.2 Validate the measurement command
 
@@ -46,6 +49,8 @@ Dispatch `pipeline-measure-runner` — the only source of measurement numbers in
 Run the baseline measurement for this optimization task.
 
 Measurement command:  <measure_command from contract.md>
+Run inside worktree:  <PROJECT_ROOT>
+Checked state and inputs: <recorded baseline state and workload, fixture and environment identities>
 Repetitions:          <measure_reps>
 Warmup repetitions:   <measure_warmup>
 Noise ceiling (CV):   <noise_ceiling_cv>
@@ -67,7 +72,7 @@ The orchestrator never computes or narrates a baseline number itself — read it
 
 Read `<PROJECT_ROOT>/.mz/task/<task_name>/measurements/baseline.md` and apply, in order:
 
-1. **Noise check.** If the measured CV exceeds `noise_ceiling_cv` → emit `BENCHMARK UNRELIABLE` and hard-block. A benchmark noisier than the ceiling cannot separate a real speedup from host jitter — every later before / after comparison would be a coin flip. Stop and tell the user to quiesce the measurement host (close background load, pin CPU frequency, disable turbo and power-saving) and re-run, or — only if the noise is genuinely irreducible for this metric — raise `noise_ceiling_cv` in the contract, which returns through the Phase 0.5 gate.
+1. **Reliability check.** Require a `RELIABLE` artifact, all approved measured repetitions successful, a finite median and finite CV within `noise_ceiling_cv`, and the expected input identity. Missing or failed repetitions, an undefined comparison, stale inputs, or an unreliable artifact hard-block the run. Report the specific reason and keep the raw evidence. If CV is the blocker, quiesce the host and re-run. Raising `noise_ceiling_cv` returns through the Phase 0.5 gate and requires a fresh baseline.
 1. **Already-met check.** If the baseline already satisfies `target_value` in the `metric_direction` sense (≤ target for `minimize`, ≥ target for `maximize`) → emit `ALREADY WITHIN BUDGET` and stop **successfully**. Report the baseline value against the target and the Definition of Done evidence from §1.1, including any checks left unverified and why.
 1. Otherwise → the baseline is trustworthy and there is real work to do. Continue.
 

@@ -8,7 +8,7 @@ allowed-tools: Agent(design-researcher), Agent(design-document-writer), Agent(ui
 
 ## Overview
 
-Takes a UI/UX design brief and produces a comprehensive design document with ASCII wireframes, Mermaid diagrams, and a WCAG 2.2 AA contrast report. Refines the draft through four specialist critics in parallel (ui-designer, ux-designer, art-designer, accessibility-specialist) with a WCAG hard gate, for up to 5 iterations, until all critics approve and zero contrast violations remain. If the cap is reached with findings still open, the user can accept them as unresolved and move on to the approval gate.
+Takes a UI/UX design brief and produces a comprehensive design document with ASCII wireframes, Mermaid diagrams, and a WCAG 2.2 AA contrast report. Refines the draft through four specialist critics in parallel (ui-designer, ux-designer, art-designer, accessibility-specialist) with a WCAG hard gate, for up to 5 iterations per review cycle. If the cap is reached with findings still open, the user can accept them as unresolved and move on to the approval gate. Substantive changes requested at a gate start a fresh review cycle.
 
 ## When to Use
 

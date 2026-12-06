@@ -8,7 +8,7 @@ The compiler can't see this conversation, so the plan it compiles is always a fi
 
 - **Conversation.** Write `<TASK_DIR>/source_plan.md` with the Write tool: the plan as the user settled it, quoted verbatim where the thread holds its text, followed by a `## Decisions from the conversation` section listing every choice the user made about it. Don't add work, and don't smooth over a question that was left open: list it under `## Open questions`. Tell the user the path in one line, so they can correct it at the gate.
 - **File.** Read it and write the same contents to `<TASK_DIR>/source_plan.md`. Record its original path and `sha256sum <path>` in state.
-- **An `/orchestrate-plan` task.** Read its `state.md` and run `sha256sum` on its `dag.json`. Write its plan document (the `plan` key) to `<TASK_DIR>/source_plan.md` and its `dag.json`, read and written back unchanged, to `<TASK_DIR>/dag.json`. Record `source` as the plan document, `source_kind: orchestrate-plan`, and `plan_approved: yes` when the hash equals its `dag_sha256`, `no` otherwise. Take `repos` from its state.
+- **An `/orchestrate-plan` task.** Read its `state.md`. Copy the plan document (the `plan` key) to `<TASK_DIR>/source_plan.md` and its DAG to `<TASK_DIR>/dag.json`, preserving both files' bytes. Run `sha256sum` on both copied artifacts. Record `source` as the plan document and `source_kind: orchestrate-plan`. Set `plan_approved: yes` only when the hashes match the approved `plan_sha256` and `dag_sha256` in the source state. A missing or mismatched hash sets `plan_approved: no` and requires compile review and the DAG gate. Take `repos` from the source state.
 
 Then find the repositories. The project root is one. For every other repository the plan names, resolve the path against PROJECT_ROOT and run `git -C <path> rev-parse --show-toplevel`. Record the absolute top levels in state as `repos`.
 
@@ -26,7 +26,7 @@ Set `Phase: compile` in state.
 
 ## Step 3: Compile
 
-For an `/orchestrate-plan` task, the DAG is already built: run `<PLUGIN_ROOT>/scripts/dag.sh <TASK_DIR>/dag.json lint` (add the REGISTRY path when it exists) and quote its last line. With `plan_approved: yes` and `lint: ok`, the user approved this DAG at the plan gate: add `- DAG approved at the plan gate of <plan task>: <TASK_DIR>/dag.json (<N> units), <UTC date>` under `## Decisions`, say so in one line, and go on to Phase 2 as SKILL.md says, with no review and no DAG gate. Otherwise say what changed (the hash, or the lint errors, which may come from peers attached since), dispatch the compiler with the prompt below plus `Revision: dag.json came from /orchestrate-plan and <changed since its plan gate | fails lint: <errors>>. Edit it rather than recompiling.`, and carry on from there as for any compile, review and DAG gate included.
+For an `/orchestrate-plan` task, lint the existing DAG with `<PLUGIN_ROOT>/scripts/dag.sh <TASK_DIR>/dag.json lint` (include REGISTRY when it exists). With `plan_approved: yes` and `lint: ok`, record the prior approval under `## Decisions` and proceed to Phase 2. Otherwise report which approval hash was missing or mismatched, or which lint errors occurred. Send the existing DAG to the compiler with the reason and ask it to reconcile the DAG against the current source plan while preserving valid units. Run the normal review and DAG gate.
 
 Otherwise, dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with this prompt:
 
@@ -75,7 +75,7 @@ Set `Phase: review` and `review_round: 1`.
 
 1. `VERDICT: FAIL` and `review_round` is below MAX_REVIEW_ROUNDS: resume the compiler with SendMessage, or dispatch it again with the Step 3 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Run lint again as in Step 3, add 1 to `review_round`, and repeat from 1.
 
-1. `VERDICT: FAIL` at MAX_REVIEW_ROUNDS: go to Step 5 and show the remaining `Critical:` findings at the gate.
+1. `VERDICT: FAIL` at MAX_REVIEW_ROUNDS: set `Status: blocked`, record the remaining Critical findings in `what_remains`, and show the review and exact blocker. Do not dispatch work on a failed DAG.
 
 When a finding is accepted and fixed, add a `- (review) WHEN … → … — WHY …` line under `## Lessons` in state for findings a later compile should avoid, such as a shared file left out of `owns`.
 

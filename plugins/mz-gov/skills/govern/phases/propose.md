@@ -69,6 +69,7 @@ Read the template the router selected, in full, with the Read tool:
 The orchestrator writes the intake draft itself: a small markdown fill, revised in-loop during Phase 3. Populate the template from the decision, the brief and the research:
 
 - The options are the brief's `Options` answer, each described from `research.md`. Ground context, consequences and trade-offs in the research and cite the path or source it gives; weigh them against the brief's `Priorities`.
+- For a software decision, capture affected callers and contracts, material compatibility, migration or rollback constraints, and checks that can confirm the outcome through a normal entry point and a relevant neighboring behavior. For a performance claim, give the representative workload, baseline and success measure. State which observations were gathered and which checks remain for implementation.
 - A related record the user marked **Supersedes** goes in the template's supersedes or links field.
 - A design doc the user marked **Part of** goes in the ADR's `## Links` section as a `- Part of:` line linking `Design <NNNN>` to `../design/<file>`, so the doc's next sync picks the decision up.
 - Where a section's content is genuinely not yet known (an RFD's `Determinations`, a trade-off the research left open, a `## Gaps` line), write `<to be resolved in discussion>`; do not invent facts to fill a heading. Each `## Assumptions` line from the brief appears in the draft as a stated assumption, so the critics and the gate see it.

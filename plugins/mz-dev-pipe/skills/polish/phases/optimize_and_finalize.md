@@ -128,7 +128,7 @@ Write findings to: <PROJECT_ROOT>/.mz/task/<task_name>/over_engineering_findings
 Return STATUS and the one-line output path.
 ```
 
-The lens emits `Optional:`/`FYI:` suggestions only — treat them like the reviewer's "minor issues": record every finding in the Phase 6 summary under **Simplifications suggested**, and apply only the unambiguous, behavior-preserving ones through a scoped `pipeline-coder` dispatch that names the decisions file (then re-verify via §5.2). Lines under its `## Low confidence` section are recorded too but never applied. Over-engineering findings never block finalization; anything in the original criteria is exempt by the lens's own guardrails.
+The lens emits `Optional:`/`FYI:` suggestions only. Record every finding in the Phase 6 summary under **Simplifications suggested**. Apply only unambiguous, behavior-preserving changes through a scoped `pipeline-coder` dispatch that names the decisions file. Re-verify and refresh affected independent review after an edit. Keep `## Low confidence` lines as findings only. Existing criteria remain in scope.
 
 Update state phase to `optimized`.
 
@@ -140,15 +140,15 @@ ______________________________________________________________________
 
 ### 6.1 Run all criteria checks
 
-Execute every criterion verification one final time.
+Execute each criterion check on the delivery state or reuse evidence covering unchanged inputs. If Phase 6.2 changes test inputs, repeat the affected checks before 6.3.
 
 ### 6.2 Run linters/formatters
 
-Run the project's full lint and format suite to catch anything the optimization might have introduced.
+Run configured lint, format and type checks. With pre-commit, pass the actual task paths in one `pre-commit run --files <explicit task paths>` to cover its configured checks. Use `pipeline-lint-runner` with `changed_files` and a separate `type_check_command` when the configured type check is still needed. Use check-only commands or an isolated checkout if a fixer could modify user edits. Report unconfigured or unavailable tooling. If a write changes reviewed inputs, refresh the affected independent review.
 
 ### 6.3 Confirm completion
 
-Run the affected system through its normal entry point and carry out the user workflows specified in the Definition of Done in `assessment.md` whenever feasible. Record the steps or commands and observed result for each criterion in `state.md`. A green suite alone leaves these workflows unchecked.
+Run the affected system through its normal entry point and carry out the user workflows and applicable adjacent contract cases from `assessment.md` whenever feasible. Record the tested revision or working state, command and observed outcome for each criterion. Check the final diff against acceptance, required compatibility and verification, and preserve unrelated user edits. Rerun evidence invalidated by a relevant edit, fixture, dependency, configuration or base change. When delivery depends on CI, confirm the required jobs ran against the revision being accepted.
 
 Run any planned benchmark with a representative workload in conditions comparable to the baseline. Record benchmark results and any limits on the comparison. Give the reason if a runtime check or benchmark is inapplicable or cannot run.
 

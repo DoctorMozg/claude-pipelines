@@ -27,9 +27,11 @@ The dispatch prompt provides:
 
 - `test_command`: the base command (from tooling.md)
 - `specific_files` (optional): list of test file paths or markers to scope the run
+- `worktree` (optional): exact checkout under test. Default to the caller's checkout.
+- `expected_outcome` (optional): baseline failure symptom or the expected candidate behavior
 - `output_path`: where to write test_results.md
 
-If `specific_files` is provided: append them to the command using the framework's path syntax. For pytest: `pytest path/to/test.py path/to/other_test.py`. For jest: `jest path/to/test.js`. For go test: `go test ./path/...`.
+Append `specific_files` only if the caller provided a command that accepts those paths and instructed you to use its path syntax. If the supplied command is global or support is unclear, return `NEEDS_CONTEXT` with the incompatible request and wait for an exact command.
 
 If not provided: run the full test command as-is.
 
@@ -40,8 +42,9 @@ Execute the command. Capture:
 - Exit code
 - Full stdout + stderr (last 300 lines if output is longer)
 - Duration
+- Checkout, tested revision or local working state, and relevant fixture or runtime changes known to the dispatch.
 
-If the command is not found (exit 127 or "command not found"): emit `STATUS: BLOCKED` immediately.
+If the command cannot run, preserve its actual exit and diagnostic in the artifact before returning `STATUS: BLOCKED`. Separate infrastructure, setup, and collection failures from behavior failures. For a baseline run, identify whether the observed failure demonstrates the caller's expected symptom. Do not repair tests, change their selection, or rerun repeatedly to obtain a pass.
 
 ### Step 3 — Parse results
 
@@ -80,6 +83,8 @@ Write to `output_path`:
 - Total: N | Passed: N | Failed: N | Errors: N | Skipped: N
 - Exit code: <N>
 - Duration: <Xs>
+- Tested state: <checkout, revision or local state, relevant fixture or runtime>
+- Expected vs observed: <criterion and actual result, when supplied>
 
 ## Failed Tests
 | Test | File:Line | First Error Line |

@@ -14,7 +14,7 @@ Install curated development rules based on detected project context. Two deliver
 - `--target=rules` (default) — write rule files into `.claude/rules/` (project) or `<CONFIG_DIR>/rules/` (global). Files with `paths:` frontmatter stay path-scoped.
 - `--target=claudemd` — inject rule content directly into `./CLAUDE.md` (project) or `<CONFIG_DIR>/CLAUDE.md` (global), wrapped in sentinel blocks for idempotent re-runs and clean uninstall.
 
-Personal preference groups install only when the user picks them, and so does the Delegation group, which routes web research, wide searches and docs writing to specialised agents. Every install also proposes a few settings entries that Claude Code enforces on its own (ask before `git push`, deny `.env` reads, a pre-commit Stop hook, attribution off). Re-runs also clean up stale content: rules this skill has retired, installs from older versions, and hand-written CLAUDE.md copies of retired or rewritten sections. One approval gate covers all of it together with the settings.
+Personal preference groups and the Delegation group install only when the user selects them. The installer also proposes settings for push approval, restricted `.env` reads, and disabling commit and PR attribution. Re-runs can retire the exact whole-tree pre-commit Stop hook from earlier installs, upgrade old rules, and remove approved stale copies of the rules. One approval gate covers these changes.
 
 ## When to Use
 
@@ -84,8 +84,8 @@ Read `phases/run.md` and proceed to Phase 1.
 - **Project loads AGENTS.md and claudemd mode would create CLAUDE.md** → Phase 1 Step 1 asks first, because the new file would stop AGENTS.md from loading.
 - **Duplicate sentinel IDs found in CLAUDE.md** (manual edit or prior bug) → stop, report the conflicting lines, ask the user to resolve before re-running.
 - **Plugin version unreadable** → use literal `unknown` for the version tag and note it in the report.
-- **Settings file is not valid JSON** → AskUserQuestion with the path and jq's message; never overwrite it.
-- **`jq` not installed** → skip the settings step, say so in the plan, and print the settings fragment in the report for manual use.
+- **Settings file is not a single JSON object** → AskUserQuestion with the path and jq's message. Preserve the file.
+- **`jq` not installed** → skip the settings step, say so in the plan, and print the managed settings fragment in the report for manual use.
 - Never guess — any ambiguity escalates via AskUserQuestion rather than silent overwrite or skip.
 
 ## State Management

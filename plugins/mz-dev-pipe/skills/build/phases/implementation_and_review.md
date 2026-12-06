@@ -1,6 +1,6 @@
 # Phases 6-8: Implementation (GREEN), Code Review, and Verify GREEN
 
-Full detail for the implementation phases of the build skill. Coders are dispatched **after tests have been written, reviewed, and verified RED**. Their goal is to make the failing tests pass without modifying any test file. The phase ends when linters are clean and the full test suite is green.
+Coders work against reviewed tests and their verified baseline outcomes. Finish this phase with configured lint, format and type checks and the full test suite on the same working state.
 
 ## Contents
 
@@ -81,7 +81,7 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/red_run.md for the current failure outp
 ## Instructions
 1. Read all files you need to modify BEFORE making changes.
 2. Implement exactly what the plan specifies for this work unit.
-3. Follow existing code conventions in the project.
+3. Follow applicable project instructions and language conventions. Keep source files focused and aim for under 300 lines where responsibilities split cleanly. Keep changes within owned paths. If an unapproved dependency upgrade or external compatibility change is needed, report it before editing.
 4. Add appropriate logging at decision points.
 5. Do not write new tests — that phase is complete.
 6. Do not run linters — that's a separate phase.
@@ -114,7 +114,7 @@ After all waves complete, collect the list of all files modified/created across 
 Save implementation summary to `<PROJECT_ROOT>/.mz/task/<task_name>/implementation.md`.
 Update state file phase to `implementation_complete`.
 
-**Test-tampering audit**: before proceeding to Phase 7, diff the test files against the Phase 3 / Phase 5 snapshot. If any test file in `<PROJECT_ROOT>/.mz/task/<task_name>/tests.md` was modified during Phase 6, escalate via AskUserQuestion. The TDD contract is that coders implement against tests, never alter them. If the audit reveals an unavoidable test edit (e.g. a fixture parameter the plan missed), the user must explicitly approve before continuing.
+**Verification integrity**: compare test and fixture bytes and runner configuration with the Phase 5 snapshot. Check the task diff for unauthorized changes to assertions, test selection, skips, lint suppressions, and CI conditions. An unavoidable change requires explicit approval, an independent behavior check, and redoing affected test review and baseline checks before proceeding. Compare against the starting tree so unrelated user edits stay out of the task diff.
 
 ______________________________________________________________________
 
@@ -218,7 +218,7 @@ ______________________________________________________________________
 
 ## Phase 8: Lint, Format, and Verify GREEN
 
-**Goal**: Ensure everything compiles, passes linting, and the **full test suite** is green — both the new tests and any pre-existing ones.
+**Goal**: Run the project's configured checks and verify the new and pre-existing behavior on the candidate.
 
 ### 8.1 Detect project tooling
 
@@ -234,41 +234,49 @@ If the fallback dispatch still fails (e.g., `pipeline-tooling-detector` returns 
 
 ### 8.2 Run linters and formatters
 
+When the project uses pre-commit, run its configured hooks once through `pre-commit run --files <explicit task paths>` and omit direct formatter/linter commands. For all tooling, mutating commands may only touch task-owned changes. Use the project's check-only command or an isolated checkout if a fixer could touch user edits. Run a separate configured type check after fixers unless the planned hook run already covers it.
+
 Dispatch a `pipeline-lint-runner` agent (model: **haiku**):
 
 ```
 Run linters and formatters for the project.
-lint_command: <lint_command from tooling.md, or "none detected">
-format_command: <format_command from tooling.md, or "none detected">
+lint_command: <configured lint or combined pre-commit command>
+format_command: <configured scoped format command, or omit if covered by pre-commit>
+type_check_command: <configured type check, or omit when covered by the combined command>
+changed_files: <actual task paths>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/lint_results.md
 ```
 
 Read `<PROJECT_ROOT>/.mz/task/<task_name>/lint_results.md`.
 
-If `STATUS: DONE_WITH_CONCERNS`: dispatch a `pipeline-coder` (model: **opus**) with the lint issues from `lint_results.md` and the decisions file path to fix them directly. Re-dispatch `pipeline-lint-runner` to confirm clean.
+For task-introduced failures, route a scoped fix through the existing retry policy and rerun affected checks. Distinguish an absent checker, an already-covered check, a pre-existing issue verified on the baseline, and an unavailable required check. Report pre-existing issues rather than masking them. A required check with no valid result blocks advancement.
 
 ### 8.3 Run the full test suite
 
-Dispatch a `pipeline-test-runner` agent (model: **haiku**):
+Dispatch `pipeline-test-runner` (model: **haiku**) once per distinct required invocation:
 
 ```
-Run the project's full test suite to verify GREEN.
-test_command: <test_command from tooling.md>
-output_path: <PROJECT_ROOT>/.mz/task/<task_name>/test_results.md
+Repeat the same focused RED invocation and inputs against the candidate and confirm that the reviewed outcomes pass. Run the full suite for regressions, reusing that execution when it proves the same cases and setup. Record commands, observed outcomes and the candidate state.
+test_command: <exact resolved RED command or full test command from tooling.md>
+worktree: <PROJECT_ROOT>
+expected_outcome: <candidate outcomes for the focused cases, if applicable>
+output_path: <PROJECT_ROOT>/.mz/task/<task_name>/<green_run.md or test_results.md>
 ```
 
-Read `<PROJECT_ROOT>/.mz/task/<task_name>/test_results.md`.
+Read the corresponding fresh run artifacts before accepting GREEN.
 
-**If STATUS: DONE**: green bar restored. Proceed to Phase 9.
+**If all required test outcomes pass**: apply 8.4 before advancing to Phase 9.
 
-**If STATUS: DONE_WITH_CONCERNS** (failures exist):
+**If a run is unavailable**: preserve its diagnostic and block advancement. Use the existing error path for a missing runner.
 
-Set `green_iteration = 0`. Max iterations: `MAX_GREEN_ITERATIONS`.
+**If a run reports failures**: count fix attempts in `state.md` up to `MAX_GREEN_ITERATIONS`.
 
-- Extract the failed test list from `test_results.md`. Classify each:
+- Extract the failed tests from the corresponding artifact. Classify each:
   - **TDD test (from `<PROJECT_ROOT>/.mz/task/<task_name>/tests.md`) failing** — implementation does not yet satisfy that test. Coder must finish the work; do not delete or weaken the test.
-  - **Pre-existing test failing** — the implementation regressed something. Coder must adjust the implementation to stop breaking existing behavior. Pre-existing tests may not be modified to "make them pass" without explicit user approval.
+  - **Existing test failing** — compare with the unfixed base when needed. Fix a regression in the implementation and disclose verified pre-existing failures. Never weaken checks to obtain a pass.
+- If only verified pre-existing issues remain, surface them for the project or user to resolve or accept. Keep required unresolved checks explicit.
 - Increment `green_iteration`.
+- After two unsuccessful fixes, re-read the affected paths and explain the failed assumption before another approach.
 - Dispatch a `pipeline-coder` agent (model: **opus**) with the classified failure list and the decisions file path. Reinforce: **no test modifications**.
 - **Check coder STATUS.** If `BLOCKED`: break the loop, escalate via AskUserQuestion with the blocker details and the failing test list. Do not continue iterating.
 - Re-dispatch `pipeline-test-runner` to re-run.
@@ -277,16 +285,7 @@ Set `green_iteration = 0`. Max iterations: `MAX_GREEN_ITERATIONS`.
 
 ### 8.4 Re-run linters after fixes
 
-If any code was changed during test fixes, re-dispatch `pipeline-lint-runner` to ensure nothing regressed:
-
-```
-Verify lint is still clean after test fixes.
-lint_command: <lint_command from tooling.md, or "none detected">
-format_command: <format_command from tooling.md, or "none detected">
-output_path: <PROJECT_ROOT>/.mz/task/<task_name>/lint_results_final.md
-```
-
-Update state file phase to `tests_passing`.
+Rerun the checks from 8.2 whose inputs changed during test fixes. If a fixer then changes inputs to a test or review, rerun the affected check or review. Recheck verification integrity after any fix. Record each check's revision or working state and result in its report. Set `tests_passing` only when required evidence covers the candidate going into Phase 9.
 
 ______________________________________________________________________
 

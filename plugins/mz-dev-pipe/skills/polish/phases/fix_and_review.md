@@ -44,17 +44,18 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/research.md if it exists.
 - Why it will fail against current code
 ```
 
-2. Dispatch a `pipeline-test-runner` agent to verify the new test FAILS:
+2. Dispatch `pipeline-test-runner` with the exact scoped test command when supported. If the documented command cannot be scoped, inspect the named outcome in its results.
 
 ```
 Run the new regression test to verify it fails against the current code.
-test_command: <test_command>
-specific_files: <test file from step 1>
+test_command: <exact resolved regression command>
+worktree: <PROJECT_ROOT>
+expected_outcome: <failure demonstrating the unmet criterion>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/red_run_<criterion_slug>.md
 ```
 
 3. If the test unexpectedly passes against current code: re-dispatch the test writer with the unexpected-pass note (max 2 retries), then escalate via AskUserQuestion if it still passes — the criterion may already be met or the test isn't capturing it. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
-1. Once each newly-written test is RED, mark its criterion as `covered` in state.md and proceed. The fix dispatched in 4.2 must turn it green without modifying it.
+1. Count RED only when the observed failure demonstrates the criterion. Record setup errors, intermittent runs and unavailable baselines separately. Capture the exact command, fixtures and checked state before marking it `covered`. The fix must turn the same check green without modifying it.
 
 If no `uncovered` criteria remain (all already had tests, or this loop has run before), skip 4.1.5.
 
@@ -123,7 +124,7 @@ An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and count
 
 ### 4.3 Verify
 
-Re-run all criterion checks (not just the ones you tried to fix — fixes can cause regressions).
+Repeat the reviewed baseline command and inputs on the candidate and run the other criteria checks. Verify changed files against task scope and preserve the user's edits. If a change to assertions, fixtures, selection, skips, lint suppressions or CI conditions was approved, verify its intended behavior independently. Return unauthorized verification edits for a scoped fix.
 
 Update criteria checklist in state.md.
 

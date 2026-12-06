@@ -4,6 +4,8 @@ Subject the draft to adversarial review, scaled to the decision's weight. A `hea
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before critic dispatch. Qualify each critic's execution path and provide its explicit discussion inputs below to a new instance; no fork or resume. A critic with `isolation: unavailable` cannot supply a passing verdict. Finish all independent critics, preserve their findings, then report unavailable reviews together. Do not synthesize a complete panel or advance to Phase 4 until every required critic is qualified and complete.
 
+For software decisions, pass the applicable drafting criteria in `propose.md` Step 2.4 to the quick critic or the relevant heavy lenses. The blast-radius lens checks material callers and contracts, the reversibility lens checks migration and rollback constraints, and the assumptions lens checks whether the proposed acceptance or benchmark could establish the claimed result.
+
 ## Inputs (from Phase 2)
 
 - `<PROJECT_ROOT>/.mz/task/<task_name>/draft.md` — the populated artifact, the single thing critics judge.

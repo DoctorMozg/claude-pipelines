@@ -11,7 +11,7 @@ allowed-tools: Agent, Skill, SendMessage, AskUserQuestion, Read, Write, Edit, Gl
 
 Turns a goal into a plan that `/orchestrate` can run without compiling it again. A short interview settles scope and acceptance, researchers read each repository in scope, and `orchestrate-planner` writes two files: a plan document with the goal, decisions, risks and open questions, and a `dag.json` whose units each carry a self-contained spec, owned paths, dependencies, a skill and a verify command. `dag.sh` lints the DAG, `orchestrate-dag-reviewer` reviews it, and the user approves plan and DAG together at one gate. That approval stands in for `/orchestrate`'s own DAG gate, so the run starts at once.
 
-Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
+Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`. Carry forward the open criteria, repository revisions or local changes, last verified result and next check. Recheck evidence whose inputs changed.
 
 ## When to Use
 
@@ -59,7 +59,7 @@ Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/stat
 ### Phase 0: Setup
 
 1. Resolve PROJECT_ROOT and keep the printed path.
-1. Parse the input as above. For `resume`, read that task's `state.md`, set `Status: running`, and go to the phase file its `Phase` names. Skip the rest of setup.
+1. Parse the input as above. For `resume`, read the task state, compare the saved repository and artifact evidence with the current state, and retain outstanding criteria. If `Phase: done`, report the existing handoff and finish. Otherwise set `Status: running` and continue from the recorded phase after rechecking affected evidence. For `Phase: handoff`, continue at Step 3 of `phases/gate_handoff.md` without editing or re-approving the artifacts. Skip the rest of setup.
 1. Name the task `<YYYY_MM_DD>_orchestrate-plan_<slug>`, where the slug is a snake_case summary of the goal, at most 20 characters. Follow `<PLUGIN_ROOT>/shared/resume-protocol.md` for an existing task of that name.
 1. Run `printenv MZ_DEV_PIPE_AUTO_APPROVE` and record `unattended: true` only for the value `1`.
 1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: interview`, `Status: running`, `goal`, `unattended`, `plan: <PLAN_DOC>`, `dag: <TASK_DIR>/dag.json`.
@@ -79,13 +79,13 @@ Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/stat
 
 - Writing `dag.json` or the plan document yourself instead of through `orchestrate-planner`.
 - A gate message without the rendered table and every unit's spec.
-- Recording `dag_sha256` before the DAG's last lint, or changing `dag.json` after the gate.
+- Recording approval hashes for files that differ from the reviewed and presented plan and DAG.
 - Asking interview questions the goal or the code already answers.
-- Starting `/orchestrate` on a DAG the user didn't approve.
+- Starting `/orchestrate` without matching plan and DAG approval hashes or after an unresolved Critical review.
 
 ## Verification
 
-Planning is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok`, PLAN_DOC exists, the plan gate was answered Approve with `dag_sha256` recorded under `## Decisions`, and `/orchestrate task:<task_name>` was invoked, or the user was given that command.
+Planning is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok`, the qualified review passed on that plan and DAG, the recorded approval hashes still match both files, and `/orchestrate task:<task_name>` was invoked or the user received that command. Runtime claims belong to the execution phase and refer to its delivered revision and observed checks.
 
 ## References
 
@@ -107,4 +107,4 @@ Planning is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok`, PLAN_
 
 > State persists to `.mz/task/<task_name>/state.md` under the project root, `${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}`, resolved once at the start of the run. Schema is **v2**: line 1 is `schema_version: 2`; line 2 is `Status:` with one of `pending`, `running`, `blocked`, `complete`, `aborted_by_user` or `failed`, lowercase and unquoted; then `Phase`, `Started`, `phase_complete` (boolean) and `what_remains` (YAML list of strings), with skill-specific keys below them. Milestones go in `Phase`; the reason for `blocked` or `failed` goes in `what_remains`. Set `phase_complete: false` on phase entry and `true` once the phase's artifacts are written and its gates pass. Refresh `what_remains` on every phase transition; it is `[]` when `Status` is `complete`. Write the file after every phase and before every gate, and re-read it after compaction. Record decisions worth recalling under a heading that reads exactly `## Decisions`, placed before `## Notes`; mz-memory harvests them only once `Status` is `complete`. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`. Treat a legacy `completed` as `complete`. On reading a `schema_version: 1` or unversioned file, put `schema_version: 2` on line 1 and `Status` on line 2, add the missing keys, and log the upgrade. Leave a file with a higher `schema_version` untouched: ask whether to Restart (archive it), start New (`_v2`) or Abort, and stop if nobody can answer.
 
-Skill keys: `goal`, `unattended`, `repos` (absolute paths), `plan`, `dag`, `review_round`, and `dag_sha256` once the gate approves. `Phase` moves through `interview`, `research`, `plan`, `review`, `gate`, `handoff` and `done`.
+Skill keys: `goal`, `unattended`, `repos` (absolute paths), `plan`, `dag`, `review_round`, the `reviewed_plan_sha256` and `reviewed_dag_sha256` when review passes, and `plan_sha256` and `dag_sha256` when the gate approves. Store the evidence and next check needed to resume in the current phase ledger. `Phase` moves through `interview`, `research`, `plan`, `review`, `gate`, `handoff` and `done`.

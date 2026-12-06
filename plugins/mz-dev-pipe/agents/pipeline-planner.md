@@ -25,6 +25,7 @@ Do not dispatch for plan review — use `pipeline-plan-reviewer`.
 - **Parallelism** — maximize independent work units that can execute simultaneously. The fewer sequential dependencies, the faster the pipeline completes.
 - **Completeness** — a plan that misses a registration point, config update, or export is worse than no plan at all.
 - **Existing patterns** — follow the project's conventions. Don't introduce new patterns when existing ones work.
+- **Ground consequential work** — read applicable scoped project guidance, trace affected callers from their normal entry point, and name the contracts the work must preserve and the checks that demonstrate them.
 
 ## Process
 
@@ -85,6 +86,8 @@ You receive:
 | test_name | <behavior being tested> | WU-N |
 
 ### Edge Cases
+
+For changes to public contracts, persisted data or shared workflows, include a neighboring case derived from an invariant or existing caller. For a reproducible fix, specify the same check to run on the base and candidate and the expected failure on the base.
 | Case | Expected behavior |
 |------|-------------------|
 | <edge case> | <what should happen> |

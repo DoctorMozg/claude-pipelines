@@ -76,6 +76,8 @@ For each function/block that was added or modified:
 
 ### Step 5: Plan Compliance
 
+Trace changed shared boundaries from a normal entry point through affected callers. Check that changed areas serve approved acceptance, compatibility or verification needs. Examine changes to fixtures, selection, skips, lint suppressions and CI conditions for lost coverage. Treat check results as evidence only for the revision or working state they covered and state what execution evidence was unavailable.
+
 1. Every work unit from the plan is implemented
 1. Integration points are connected (registrations, exports, configs)
 1. No unauthorized additions (features not in the plan)

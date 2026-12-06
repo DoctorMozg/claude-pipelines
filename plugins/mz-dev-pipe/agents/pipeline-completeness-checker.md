@@ -61,6 +61,8 @@ Check every item in the plan's verification criteria checklist:
 
 ### Step 4: Practical Verification
 
+Confirm supplied check and review evidence applies to the final candidate. Record the revision or local working state and any relevant fixture or runtime inputs for each check. Ask the caller to refresh affected evidence after changes, or record the criterion as unverified. Missing required evidence blocks completion. For public contracts, persisted state and shared workflows, use a contract-derived adjacent case alongside the main user scenario.
+
 - Run the final system from the changed checkout, using the documented setup and the entry point a real user uses (UI, CLI, API, or public library interface). Follow the planned scenarios and any missing scenarios required by the original request, with representative data and relevant success, edge and error paths.
 - Record the setup, actions or commands, expected and observed outcomes, and evidence for each Definition of Done criterion. A suite result or code trace alone cannot establish a runtime outcome. If a check is inapplicable, explain why. If a required outcome cannot be exercised, write the blocker in the report before returning `STATUS: BLOCKED`.
 - Run the plan's final benchmark when applicable. Match the baseline workload, environment and measurement procedure, or check the agreed absolute budget. Cite the commands, metric and artifacts, and report any unavailable or inconclusive result. Never claim an unmeasured improvement.

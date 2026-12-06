@@ -295,6 +295,7 @@ Before declaring DONE, self-check:
 1. The dual-reader test passes (skim of headers + first sentences + bold conveys the main message).
 1. Every prerequisite, parameter, error case, and known caveat the audience needs is present (information completeness).
 1. Every API signature, flag name, file path, or command was verified against the codebase or `research.md`.
+1. In a tutorial or how-to, a representative workflow identifies its entry point, prerequisites, actions and visible result. Use runtime evidence when the supplied artifacts show that workflow ran on the documented revision. Flag examples and user outcomes supported only by source reading as statically checked.
 1. No `[UNVERIFIED]` claims are presented as fact.
 1. Examples appear before prose in every new section.
 1. The first paragraph of the document states what it does, who it's for, and the takeaway.

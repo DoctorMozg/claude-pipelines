@@ -34,6 +34,7 @@ Grep-first reference: writers can pull just the section they are currently draft
 - **Secondary flows** — at least 2 common variations (edit, delete, skip)
 - **Error/recovery flows** — what happens when the user hits validation, auth, or network errors
 - Each flow must include a Mermaid `flowchart` diagram
+- **Implementation acceptance** (for designs that will be built) — name the ordinary entry point, the user actions and the visible outcome for each representative flow. Include a relevant boundary or adjacent behavior to preserve. Identify any existing component contract or project constraint the flow relies on. Record these as checks for the running implementation.
 
 ## 3. Information Architecture
 

@@ -37,23 +37,25 @@ If `output_path` or `project_root` is missing: emit `STATUS: NEEDS_CONTEXT` imme
 
 ### Step 2 — Collect branch metadata
 
-Run these commands in parallel (single Bash call where possible):
+Resolve the branch name and both endpoint SHAs before collecting the review input:
 
 ```bash
 git -C "<repo_root>" branch --show-current
-git -C "<repo_root>" merge-base HEAD <base_branch>
-git -C "<repo_root>" log --oneline $(git -C "<repo_root>" merge-base HEAD <base_branch>)..HEAD
-git -C "<repo_root>" diff $(git -C "<repo_root>" merge-base HEAD <base_branch>)..HEAD --stat
-git -C "<repo_root>" diff $(git -C "<repo_root>" merge-base HEAD <base_branch>)..HEAD --name-status
+git -C "<repo_root>" rev-parse --verify HEAD
+git -C "<repo_root>" rev-parse --verify "<base_branch>^{commit}"
+git -C "<repo_root>" merge-base <head_sha> <base_sha>
 ```
 
-Then run the full diff (may be large — capture last 2000 lines if truncated):
+Use the resolved SHAs for the rest of collection:
 
 ```bash
-git -C "<repo_root>" diff $(git -C "<repo_root>" merge-base HEAD <base_branch>)..HEAD
+git -C "<repo_root>" log --oneline <merge_base>..<head_sha>
+git -C "<repo_root>" diff --stat <merge_base> <head_sha>
+git -C "<repo_root>" diff --name-status <merge_base> <head_sha>
+git -C "<repo_root>" diff <merge_base> <head_sha>
 ```
 
-Capture: current branch name, merge-base SHA, commit count, files changed count, insertions, deletions, full diff output.
+Resolve the head, base reference and merge-base commits before collection. Use those fixed SHAs for logs and diffs, and record them alongside the branch name, commit count, file counts and full diff. If the full diff exceeds the tool output limit, read it in chunks or save it as a task artifact. Label any partial material explicitly.
 
 If `git` is not available or the repository has no commits: emit `STATUS: BLOCKED`.
 
@@ -74,7 +76,9 @@ Write to `output_path`:
 
 ## Branch
 - **Current branch**: <untrusted-content><branch-name></untrusted-content>
+- **Head SHA**: <sha>
 - **Base branch**: <base_branch>
+- **Base SHA**: <sha>
 - **Merge-base SHA**: <sha>
 - **Commits ahead**: N
 

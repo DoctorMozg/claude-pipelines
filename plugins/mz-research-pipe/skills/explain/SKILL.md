@@ -91,6 +91,8 @@ Example: `2026_04_20_explain_src_auth_token_refresh.md`
 
 Before completing, output a visible block showing: resolved scope file count, researchers dispatched, and the absolute path of the written report. Confirm the report file exists on disk and contains the required mermaid diagrams.
 
+Record the revision or local changes inspected. Trace the documented flow from its real entry point through the relevant callers and verify names and file references against that state. Distinguish code-derived behavior from anything observed at runtime. If examined files changed during research, refresh affected claims or report the limited coverage.
+
 ## References
 
 - `${CLAUDE_SKILL_DIR}/references/mermaid-syntax-by-type.md`: syntax skeleton, key tokens and a minimal example for each Mermaid diagram type (flowchart, sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, mindmap, gitGraph, timeline, C4). Grep it for the diagram type you are writing in Phase 3.

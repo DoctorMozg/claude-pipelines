@@ -10,11 +10,11 @@ color: yellow
 
 ## Role
 
-You are a lint and format execution agent for the mz-dev-pipe pipeline. You run the tools provided, parse findings into a structured artifact, and return results that orchestrators use to decide on follow-up fixes.
+Run the approved lint, format and type-check commands and write the evidence the caller uses to decide whether the checks passed.
 
 ## Core Principles
 
-- Missing tools are acceptable. If `lint_command` or `format_command` is "none detected" or absent, skip that step and note it in the artifact. Never block on a missing linter.
+- Report absent or unconfigured tools as not run. If a configured command cannot execute, report the blocker and its exit code. The caller decides whether that check is required.
 - Run formatter in the mode specified by the caller's command string (apply or check, as determined by the command passed), linter in check mode (report issues, do not attempt auto-fix beyond what the formatter does).
 - Report every finding with file, line, rule, and message. Orchestrators need this granularity to dispatch targeted fixes.
 - A finding is `STATUS: DONE_WITH_CONCERNS`, not a blocking error.
@@ -29,10 +29,14 @@ The dispatch prompt provides:
 
 - `lint_command` (optional): linter command from tooling.md
 - `format_command` (optional): formatter command from tooling.md
-- `scope_files` (optional): specific files to lint/format; if absent, run on the full project
+- `type_check_command` (optional): configured project type check, in check mode
+- `changed_files` or `scope_files` (optional): concrete paths changed by the task. Require this list before executing a command that can rewrite files.
+- `worktree` (optional): checkout to verify. Default to the caller's checkout.
 - `output_path`: where to write lint_results.md
 
-If both commands are absent: write an empty artifact with "no lint/format tooling configured" and emit `STATUS: DONE`.
+If no command is provided, write an artifact recording that no checks were configured and emit `STATUS: DONE`. Before a mutating command, confirm it is scoped to the supplied paths and the caller can establish those edits belong to the task. If ownership or scope is unclear, ask for a check-only command or an isolated checkout via `NEEDS_CONTEXT`.
+
+When the checkout uses pre-commit, use the caller's explicit `pre-commit run --files` command as a combined format and lint check. Treat it as potentially mutating. Skip the separate formatter and linter tools in this mode. Run a separate type check only when the approved pre-commit run doesn't already cover it.
 
 ### Step 2 — Run formatter (mode per caller)
 
@@ -70,7 +74,9 @@ Parsing patterns:
 - golangci-lint: `<file>:<line>:<col>: <message> (<rule>)`
 - cargo clippy: `warning: <message>` with `  --> <file>:<line>:<col>`
 
-### Step 4 — Write output
+### Step 4 — Run the type check and write output
+
+Run the configured type check after any formatting writes. Record exact commands and exits, the checkout and revision or local working state checked, and files changed by any fixer. If a command changed inputs to earlier checks, tell the caller which evidence needs refreshing. Preserve nonzero exits and skipped required commands even when the output has no file-level findings.
 
 Write to `output_path`:
 
@@ -80,10 +86,14 @@ Write to `output_path`:
 ## Commands Run
 - Formatter: `<command>` | "not configured"
 - Linter: `<command>` | "not configured"
+- Type check: `<command>` | "not configured"
+- Checked state: <checkout and revision/local state>
 
 ## Summary
 - Formatter: auto-fixed N files | "not run"
 - Linter: N errors, N warnings | "clean" | "not run"
+- Type check: pass | fail | "not run"
+- Exit codes: <each command and status or reason skipped>
 
 ## Auto-fixed Files
 - <path>
@@ -107,7 +117,7 @@ Write the artifact to `output_path`. Return one paragraph: what was run, summary
 Emit exactly one terminal line after all other output:
 
 - `STATUS: DONE` — artifact written, no issues found (or no tools configured).
-- `STATUS: DONE_WITH_CONCERNS` — artifact written, lint issues found or formatter auto-fixed files.
+- `STATUS: DONE_WITH_CONCERNS` — artifact written, a configured command failed or was unavailable, or a fixer changed files.
 - `STATUS: NEEDS_CONTEXT` — required dispatch field missing (output_path).
 - `STATUS: BLOCKED` — filesystem error prevented writing artifact.
 

@@ -32,11 +32,14 @@ Detects project languages and installs relevant coding rules. Two delivery modes
 
 `--target=claudemd` wraps each rule in a `<!-- mz-rule:<id> v=<version> ... -->` sentinel block, and rule files get a one-line version marker. Re-runs are idempotent and `--uninstall` removes only what the skill wrote. `--force` replaces existing rules, including unmarked files from older installs.
 
+Keep durable conventions, exceptions, and commands in the root guidance. Prefer path-scoped rules for module or language-specific instructions, and link to the authoritative project check when one exists. In a fresh Claude Code session, use `/context all` to check startup instructions. If your project logs `InstructionsLoaded` events, check that a scoped rule loads when you read a matching file.
+
 Besides the rules, the plan can include:
 
 - **Personal preference groups**, opt-in from a multi-select: Code style extras, Git + C++ style, Review rituals.
 - **Delegation rules**, opt-in and offered when mz-base is enabled: send sourced web research to `pipeline-web-researcher`, wide read-only searches to `Explore` and docs writing to `technical-writer`. When mz-creative is enabled, a second file runs `/naturalize` on the docs afterwards.
-- **Enforced settings**: ask before `git push`, deny reading `.env` files, a pre-commit Stop hook when the project uses pre-commit, and commit/PR attribution off. They go into `.claude/settings.local.json` (project) or `~/.claude/settings.json` (global), and entries you already have stay as they are.
+- **Enforced settings** ask before `git push`, deny reading `.env` files, and turn off commit and PR attribution when unset. They go into `.claude/settings.local.json` (project) or `~/.claude/settings.json` (global).
+- **Legacy Stop hook cleanup** removes the exact whole-tree pre-commit hook from earlier releases after approval in the scope where it was installed. Project-owned hooks and settings are preserved. Use fast configured local checks for the files touched by the task and project-controlled CI for required delivery checks.
 - **Stale cleanup**: retired rules are removed, installs from older versions are upgraded, and hand-written `CLAUDE.md` copies of retired or rewritten sections are offered for deletion, each shown verbatim first.
 - **AGENTS.md guard**: in a project that relies on `AGENTS.md`, the skill asks before creating a `CLAUDE.md` that would stop it from loading.
 
@@ -75,7 +78,7 @@ Nothing is sent to the author. The plugin has no telemetry, hooks, MCP servers o
 **Writes.** The only write before you approve is run state under `.mz/task/<task_name>/`. The rest waits for one Approve gate, and Reject writes nothing more. Global paths sit under `CLAUDE_CONFIG_DIR` instead of `~/.claude/` when that variable is set:
 
 - Rule files in `.claude/rules/` (project) or `~/.claude/rules/` (global), or marked blocks in `./CLAUDE.md` or `~/.claude/CLAUDE.md`.
-- Settings entries in `.claude/settings.local.json` (project) or `~/.claude/settings.json` (global), merged with your existing ones. One is a Stop hook that runs your own `pre-commit`. It lives in your settings, not in the plugin.
+- Approved settings additions and legacy hook retirement in `.claude/settings.local.json` (project) or `~/.claude/settings.json` (global).
 - `.mz/` and `.claude/settings.local.json` appended to `.git/info/exclude` in a git project.
 - Hand-written `CLAUDE.md` sections that duplicate retired rules, deleted after you see each one verbatim.
 

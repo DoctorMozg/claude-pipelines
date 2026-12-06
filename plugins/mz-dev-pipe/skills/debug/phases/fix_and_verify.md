@@ -41,22 +41,23 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/reproduction.md for how the bug manifes
 
 ### 3.2 Verify test fails
 
-Dispatch a `pipeline-test-runner` agent (model: **haiku**):
+Choose the documented regression command, expanding the scoped template with the test's selection when supported. Otherwise use the documented command and inspect the named outcome. Dispatch a `pipeline-test-runner` agent (model: **haiku**):
 
 ```
 Run the new regression test to verify it fails against the current (buggy) code.
-test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
-specific_files: <regression test file from 3.1>
+test_command: <exact resolved regression command>
+worktree: <PROJECT_ROOT>
+expected_outcome: <observed failure matching the reported symptom from reproduction.md>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/regression_run_initial.md
 ```
 
 Read `<PROJECT_ROOT>/.mz/task/<task_name>/regression_run_initial.md` and check each test result:
 
-| Result                        | Action                                                                                                    |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **Fails (expected)**          | The test correctly captures the bug. Save to `regression_test.md`, proceed to Phase 4.                    |
-| **Passes (unexpected)**       | Bug may already be fixed, or test doesn't exercise the right path. Re-dispatch test writer with feedback. |
-| **Error (import/syntax/etc)** | Test is broken. Re-dispatch test writer with the error output from the artifact.                          |
+| Result                             | Action                                                                                                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fails for the reported symptom** | Save the actual failure in `regression_test.md`, then proceed to Phase 4.                                                                                                        |
+| **Passes (unexpected)**            | Bug may already be fixed, or test doesn't exercise the right path. Re-dispatch test writer with feedback.                                                                        |
+| **Error or inconclusive**          | Report setup, collection, unavailable baseline or intermittent behavior separately. Repair a broken test within scope or resolve the blocker before accepting baseline evidence. |
 
 **Retry limit**: 2 re-dispatches. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. If the test still doesn't fail correctly after 2 retries, escalate via AskUserQuestion:
 
@@ -90,6 +91,7 @@ Write `<PROJECT_ROOT>/.mz/task/<task_name>/regression_test.md`:
 ## Current Result
 - **Status**: FAILS (as expected)
 - **Output**: <failure output summary>
+- **Baseline**: <starting revision or local state, exact command, fixture and runtime inputs>
 
 ## Notes
 <any test fixtures or helpers created>
@@ -124,11 +126,11 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/regression_test.md for the test that mu
 <scope file list if set, otherwise "all project files eligible">
 
 ## Instructions
-1. Read the diagnosed root cause file(s) before making changes.
+1. Read the applicable repository rules and diagnosed files. For cross-boundary changes, trace the normal entry point through affected callers and check the behavior they rely on.
 2. Apply the MINIMAL fix — fewest lines changed to resolve the root cause.
 3. Avoid refactoring surrounding code, adding features, or fixing other bugs. Aim for source files under 300 lines and use natural responsibility boundaries when the fix needs a split.
-4. Do not modify the regression test.
-5. Do not add new dependencies unless the diagnosis explicitly requires it.
+4. Preserve the regression test, fixtures and check configuration. Report any necessary verification change for approval and prove the intended behavior independently.
+5. Surface any new dependency, upgrade or external compatibility decision before editing unless expressly approved in the diagnosis.
 6. The regression test must PASS after your fix.
 7. Record your non-obvious choices in <PROJECT_ROOT>/.mz/task/<task_name>/decisions.md, as your Record Decisions step describes.
 
@@ -143,9 +145,10 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/regression_test.md for the test that mu
 Dispatch a `pipeline-test-runner` agent (model: **haiku**) to run the regression test:
 
 ```
-Run the regression test to verify the fix.
-test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
-specific_files: <regression test file from regression_test.md>
+Repeat the recorded baseline command and fixture/runtime inputs on the candidate. Confirm the regression test itself is unchanged.
+test_command: <exact resolved command from regression_run_initial.md>
+worktree: <PROJECT_ROOT>
+expected_outcome: <passing observed behavior from regression_test.md>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/regression_run_after_fix.md
 ```
 
@@ -165,11 +168,13 @@ output_path: <PROJECT_ROOT>/.mz/task/<task_name>/full_suite_after_fix.md
 Read `full_suite_after_fix.md`:
 
 - **STATUS: DONE**: no regressions. Set the phase in state to `fixed`, read `phases/final_verification.md`, and proceed to Phase 5.
-- **STATUS: DONE_WITH_CONCERNS**: fix introduced new failures. Iterate (4.4).
+- **STATUS: DONE_WITH_CONCERNS**: compare with baseline evidence. Iterate (4.4) for introduced failures. Preserve and report failures verified to predate the task.
 
 ### 4.4 Fix iteration loop
 
 Read `fix_iteration` from `Fix iterations` in `state.md` before starting or resuming the loop. Max iterations: `MAX_FIX_ITERATIONS = 3`.
+
+After two unsuccessful fixes, re-read the affected path and baseline evidence and explain the incorrect assumption before another in-scope approach.
 
 On each iteration:
 

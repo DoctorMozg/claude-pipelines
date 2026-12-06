@@ -7,7 +7,7 @@ usage() {
 usage: integrate.sh init <repo> <task> <worktree>
        integrate.sh merge <worktree> <unit-branch> <message>
        integrate.sh conclude <worktree>
-       integrate.sh land <checkout> <start-branch> <integration-branch>
+       integrate.sh land <checkout> <start-branch> <integration-ref-or-approved-sha>
        integrate.sh abort <worktree>
        integrate.sh scope <repo> <base> <unit-branch> <glob> [<glob> ...]
        integrate.sh cleanup <repo> <unit-worktree|none> <unit-branch> <integration-branch>

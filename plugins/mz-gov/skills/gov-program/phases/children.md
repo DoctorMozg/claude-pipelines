@@ -56,6 +56,7 @@ Record `artifact` and `weight` in each row and set it to `routed`. The router's 
 Draft the children in dependency order, so each one can rest on drafts it depends on. For each, read the template the router picked in full, and write `<TASK_DIR>/children/<key>/draft.md`:
 
 - Fill every section from the ledger's decision, the brief, the program research and the child's topic files. The options are the ones the ledger and the research name.
+- Apply the software decision drafting criteria in `<PLUGIN_ROOT>/skills/govern/phases/propose.md` Step 2.4 so the child preserves affected contracts, acceptance checks, and any material benchmark or migration constraints.
 - State every claim the ledger says this decision backs. The design doc will cite this ADR for them, and coverage fails on any it can't find here.
 - Cite research as `(research: <file>, "<section>")` where a fact comes from it.
 - Cite a sibling or an existing record only by token: `{{gov:D2}}`, `{{gov:E1}}`.

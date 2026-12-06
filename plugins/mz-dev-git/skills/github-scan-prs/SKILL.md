@@ -64,6 +64,8 @@ If no argument is provided, detect the current repository from `gh repo view --j
 
 Output the triage report path (`.mz/reviews/<YYYY_MM_DD>_github_scan_prs_<repo_names><_vN>.md`), confirm the file exists, and confirm Tier 1 items (if any) appear above Tier 2 and Tier 3 in the report. The report should end with a `How to Deep-Review` footer pointing users to `/github-review-pr <url>` for any single PR that warrants a thorough read.
 
+Report missing or stale PR metadata as a coverage gap. Triage evidence supports prioritization only. A review decision or CI conclusion needs its own current revision evidence.
+
 ## Error Handling
 
 - **Empty args** with no detectable current repo → before escalating, try the fallback for `gh repo view`: `mcp__*github*` MCP tools if exposed. Only escalate via AskUserQuestion after both `gh` and MCP fail; never guess.

@@ -38,7 +38,7 @@ Focus on:
 5. Build system, lint commands, test commands
 6. Reusable components and utilities
 7. Architectural constraints that could limit implementation options
-8. Integration points — where new code must connect to existing systems
+8. Applicable repository rules, the normal entry point and affected callers, compatibility constraints, and the existing check that verifies the behavior to preserve. Use symbol references when available and search separately for strings, dynamic uses, re-exports, and tests before renaming or removing a symbol.
 
 Report structured findings per the agent's output format.
 Save nothing — just report findings.
@@ -176,10 +176,13 @@ Create a detailed implementation plan with:
    - Boundary / edge-case tests with concrete input values
    - Error-path tests with the exact error class or sentinel expected
    - Integration tests for cross-unit interactions
+   - One adjacent case for changes to a public contract, persisted data or shared workflow, derived from a requirement, invariant, trusted fixture or documented caller
    Each test must be specified in enough detail that the test writer can author it from the plan alone, with no access to a reference implementation. Avoid "TBD — see implementation".
 5. **Risk Assessment** — What could go wrong, what to watch out for. Address risks identified in the feasibility analysis.
 6. **Verification Criteria** — Define Done in terms of observable outcomes, the normal entry point (UI, CLI, API, or other public interface), setup, and the user scenarios to run against the finished system. List a concrete check and expected result for each criterion. Include relevant roles, inputs, and failure paths.
 7. **Performance Checks** — For changes with a meaningful performance risk or opportunity, name a representative workload, metric, and repeatable benchmark. Reuse the project harness or plan a minimal benchmark when feasible. Plan the baseline on the existing behavior and the final run under comparable conditions. For a new path with no comparable baseline, record the absolute result and any agreed budget.
+
+Keep work units focused and aim for source files under 300 lines where responsibilities split cleanly. Identify any new dependency, upgrade or external compatibility decision in the plan so it can be explicitly settled before implementing the affected unit. If the plan intentionally changes check selection, assertions, fixtures or CI conditions, explain why and name an independent behavior check.
 
 Mark each work unit as either PARALLEL (can run simultaneously with others) or SEQUENTIAL (depends on prior units).
 Be specific about file paths and function signatures. Vague plans waste time — and in TDD they break Phase 3 entirely.
@@ -218,6 +221,7 @@ Evaluate:
 7. **Test coverage** — Does every work unit have happy-path, edge-case, and error-path tests? Is integration coverage adequate?
 8. **Risk** — Are risks properly identified? Does it address risks from the feasibility analysis?
 9. **Definition of Done** — Does the plan say how to run the finished system through its normal entry point with realistic user scenarios and observable outcomes? Are any meaningful performance risks backed by a feasible benchmark plan?
+10. **Contracts and check integrity** — Are affected callers, required compatibility behavior, and applicable adjacent checks grounded in project evidence? Do proposed changes to verification have an independent check?
 
 A plan that fails any "Test-first authorability" check is FAIL — it cannot drive TDD.
 

@@ -24,7 +24,7 @@ You are a project tooling detector for the mz-dev-pipe pipeline. You read manife
 
 ### Step 1 — Project instructions
 
-The CLAUDE.md files in scope are already in your context. Use any test, lint, format or type-check command they name, and record `Source: project instructions`. If they name all four, skip Step 2 and go to Step 3. Otherwise fill the remaining fields from the steps below.
+Read the applicable repository instructions and check configuration in the checkout named by the caller, including path-scoped guidance when task files are known. Use documented commands before manifest defaults. Record the paths that establish the commands so a caller can detect configuration drift. When pre-commit is the project convention, identify the combined `pre-commit run --files` route and any type-check hook it already runs. Tell the caller to fill in concrete task paths and avoid duplicate formatter or lint commands. Report a genuine conflict instead of guessing.
 
 ### Step 2 — Scan manifests
 
@@ -88,6 +88,8 @@ Write the tooling artifact to the `output_path` provided in the dispatch prompt:
 - **Format command**: `<command>` | "none detected"
 - **Type check command**: `<command>` | "none detected"
 - **Source**: project instructions | manifest-only | instructions+manifest
+- **Source paths**: <repository-relative guidance and configuration files consulted>
+- **Pre-commit covers**: <configured lint, format or type-check hooks, with applicable stage> | "not configured" | "unknown"
 ```
 
 Return: the absolute output path + STATUS: line.

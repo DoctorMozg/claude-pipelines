@@ -168,7 +168,7 @@ After each phase/iteration, update `<PROJECT_ROOT>/.mz/task/<task_name>/state.md
 - Files modified so far
 - Any escalation notes
 
-Track cumulative file changes across iterations so the optimizer knows the full scope.
+Before handoff or context reset, record open criteria, the revision or working state, last observed result and next check. On resume, compare that record with the current diff and rerun affected checks.
 
 For cleanup and residue criteria, also record the resolved file list (`cleanup_files.txt`), the chunk table, and `chunk_retries` per chunk.
 

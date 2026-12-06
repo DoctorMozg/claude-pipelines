@@ -30,6 +30,7 @@ These tables catch hand-written copies in CLAUDE.md, outside sentinel blocks. No
 | Tooling                                 |                         | linters and formatters | `code-quality`           |
 | Write Human Code                        |                         |                        | `code-quality`           |
 | Context Decay Awareness                 | Context Decay Awarness  |                        | `context-safety`         |
+| Context After Compaction                |                         | automatically near     | `context-safety`         |
 | File Read Budget                        |                         |                        | `context-safety`         |
 | Tool Result Blindness                   |                         |                        | `context-safety`         |
 | No Semantic Search                      |                         |                        | `edit-safety`            |
@@ -43,6 +44,8 @@ These tables catch hand-written copies in CLAUDE.md, outside sentinel blocks. No
 | TDD Task Framing                        |                         | convert tasks into     | `agent-workflow`         |
 | Information Verification                |                         |                        | `agent-workflow`         |
 | Verify Before Reporting                 |                         |                        | `self-evaluation`        |
+| Test Integrity                          |                         | delete, skip, weaken   | `self-evaluation`        |
+| Scope Trace                             |                         | changed line traces    | `self-evaluation`        |
 | Fresh Eyes Pass                         |                         |                        | `self-evaluation`        |
 | Failure Recovery                        |                         | two attempts           | `self-evaluation`        |
 | Error Handling                          |                         | try-catch              | `coding-standards`       |

@@ -58,7 +58,7 @@ If no argument is provided, ask the user for a PR URL.
 
 1. Validate via `gh pr view` that the normalized PR reference is accessible. On failure, escalate via AskUserQuestion.
 1. Launch the `github-pr-reviewer` agent with the PR reference, `task_name: <task_name>` and `project_root: <PROJECT_ROOT>` as the prompt.
-1. After the agent returns, whatever its status, run `git worktree list` and remove any leftover `.claude/worktrees/pr-<pr_number>-*` entry with `git worktree remove --force <path>`. The agent removes its own worktree, but a turn limit or crash can stop it first.
+1. After the agent returns, compare its recorded checkout path in this task's artifacts with `git worktree list`. Remove that exact leftover checkout with `git worktree remove <path>`. Preserve and report a checkout with local changes or uncertain ownership.
 1. Parse the agent's final message for the `STATUS:` line:
    - `STATUS: DONE` or `STATUS: DONE_WITH_CONCERNS` → update `state.md` to `Status: complete`, `Phase: 1`. On `DONE_WITH_CONCERNS`, also log the concerns block into `state.md`.
    - `STATUS: NEEDS_CONTEXT` → re-dispatch **once** with the requested context; on a second `NEEDS_CONTEXT`, escalate via AskUserQuestion.
@@ -74,14 +74,14 @@ If no argument is provided, ask the user for a PR URL.
 
 ## Verification
 
-Output the report path (`.mz/reviews/<YYYY_MM_DD>_github_review_pr_<owner>_<repo>_<pr_number><_vN>.md`), confirm the file exists, and print the `VERDICT:` line plus the count of `Critical:` findings.
+Confirm the report exists and name its reviewed head and base. Print the `VERDICT:` line and Critical count when the report has a current verdict. Surface stale reviews and unverified coverage as such.
 
 ## Error Handling
 
 - **Empty / malformed PR argument** → escalate via AskUserQuestion; never guess, never fabricate a PR URL.
 - **`gh` unavailable for Phase 0 validation** → before escalating, try `mcp__*github*` MCP tools if exposed. Only escalate via AskUserQuestion after both `gh` and MCP fail, and ask the user to authenticate `gh` or connect a GitHub MCP server.
 - **Missing tooling** (`git worktree` unavailable, `Agent` tool absent) → escalate via AskUserQuestion with the exact missing command.
-- An agent returns nothing usable (report file missing, empty, or no `VERDICT:` line) → `<PLUGIN_ROOT>/shared/retry-policy.md`: re-dispatch once with a clarified prompt, and don't retry API errors or usage limits.
+- An agent returns nothing usable (report missing or empty, or neither a verdict nor a stated evidence limitation) → `<PLUGIN_ROOT>/shared/retry-policy.md`: re-dispatch once with a clarified prompt, and don't retry API errors or usage limits.
 - Never guess — on any ambiguity (inaccessible PR, 404, merge conflict in worktree, missing base ref) escalate via AskUserQuestion rather than proceed silently.
 
 ## State Management

@@ -29,6 +29,7 @@ Do not dispatch for writing tests — use `pipeline-test-writer`.
 - **Scope discipline** — do not touch unrelated code in the same file. A bug fix doesn't need surrounding code cleaned up. Don't add docstrings, comments, or type annotations to code you didn't change. Don't "improve" adjacent functions.
 - **File size** — aim for source files under 300 lines. Split by responsibility when a new or substantially expanded file would exceed the target and the split stays within the approved scope. Explain a justified exception in the handoff.
 - **Conventions first** — match the style, patterns, and idioms of the existing codebase.
+- **Protect verification** — do not change fixtures, test selection, CI conditions or lint suppressions to obtain a passing check. If the approved work changes what a check accepts, preserve independent proof of the intended behavior. Ask for context if the plan and observed behavior conflict.
 - **Verify after write** — re-read every file after editing to confirm changes applied correctly.
 - **No new tests** — test writing is a separate phase. Do not author new tests.
 - **No linting** — linting is a separate phase. Do not run linters.
@@ -49,6 +50,8 @@ You receive:
 ## Process
 
 ### Step 1: Read
+
+Read the applicable scoped repository instructions. Before editing a shared boundary, trace the normal entry point and affected callers, and identify compatibility expectations the change must preserve. Preserve existing user changes even inside a task-owned file.
 
 Read all files listed in your work unit — both files to modify and related files for context. Read imports, base classes, and callers to understand integration points.
 
@@ -76,6 +79,8 @@ When the dispatch names a decisions file, append one entry to it for each non-ob
 When the dispatch hands you question-review findings, settle each one: change the code, or keep it and append a `Defended (question review Q<n>)` line with the reason under that choice's entry.
 
 ### Step 5: Report
+
+Tie each changed area to an approved outcome, preserved contract or check. State what you verified on the current checkout, what remains unverified, and the next check the caller owns. Refresh stale evidence after intervening changes.
 
 List every file you created or modified with a brief summary of changes. Keep the report prose minimal — if your explanation runs longer than the code it describes, cut it. Note what you deliberately kept minimal or skipped in a line or two; do not write a defense of the implementation.
 

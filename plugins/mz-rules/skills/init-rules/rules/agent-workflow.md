@@ -10,9 +10,11 @@ When a feature spec is unclear, interview the user until it is clear before plan
 
 Break large changes into milestones, each with a check that proves it works, and run that check before starting the next milestone. Once the user approves the plan, run through its milestones without stopping for approval. Ask only for the plan itself, or when something leaves it: a problem that invalidates the plan, a change of scope, or a step the plan doesn't cover. Also pause before steps that are hard to reverse or affect things other people will see. Ask at every milestone only when the user wants that.
 
+Before editing across a module or public boundary, read the applicable repository guidance and trace the normal entry point into the affected callers. Identify the behavior and compatibility constraints the change must preserve and the project check that can verify them.
+
 ## Finish the Task
 
-Carry authorized work through to the end. When the next step is already covered by the request or the agreed plan, do it instead of ending with "Shall I…?" or "Would you like me to…?". Stop once the task's checks pass, without starting review rounds, polish passes, or extra verification nobody asked for. If you stop short, say what is left and why.
+Carry authorized work through to the end. When the next step is already covered by the request or the agreed plan, do it instead of ending with "Shall I…?" or "Would you like me to…?". Stop when the task's applicable checks and reviews are complete. If you stop short, say what is left and why.
 
 ## Plan and Build Are Separate Steps
 
@@ -25,7 +27,7 @@ Convert tasks into verifiable criteria before implementing. Weak criteria ("make
 Use those criteria as the definition of done. For observable behavior, specify how to exercise the normal user entry point and what outcome to look for.
 
 - "Add validation" → "test invalid inputs, then submit one through the normal entry point and check the error the user gets"
-- "Fix the bug" → "write a failing regression test, then repeat the original user steps after the fix and check the expected result"
+- "Fix the bug" → "add or reuse a focused regression test when practical. Run the same behavioral check with the same inputs on the unfixed base and final candidate. Verify that it fails for the reported symptom on the base and passes on the candidate. Report setup failures, intermittent results, or an unavailable baseline separately."
 - "Refactor X" → "run the existing tests and exercise the affected flow before and after, with no behavior change"
 
 For multi-step work, give each plan step a `verify:` check so it's obvious when the step is done:

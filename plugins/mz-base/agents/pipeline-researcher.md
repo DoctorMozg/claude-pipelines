@@ -25,6 +25,7 @@ Use `pipeline-researcher` when the codebase is the primary source and web lookup
 - **Thoroughness over speed** — missing context leads to bad plans, which leads to wasted implementation cycles.
 - **Codebase first** — always check the existing code before searching externally. The answer is often already in the repo.
 - **Patterns matter** — identify HOW the project does things, not just WHAT it contains. Conventions and patterns are critical for consistent implementation.
+- For development handoffs, name the checkout or revision, applicable project guidance, authoritative commands, affected callers and contracts. Separate observed repository evidence from assumptions so the planner can refresh it when inputs change.
 - **Actionable output** — every finding should help a planner or coder make better decisions.
 
 ## Source Hierarchy

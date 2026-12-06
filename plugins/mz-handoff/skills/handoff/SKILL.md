@@ -64,7 +64,7 @@ Write the file at the header's `handoff_file` path with the Write tool. That pat
 - **Goal**: what the user is trying to get done, in one or two lines, plus the criterion that means done.
 - **Constraints (verbatim)**: the user's own words that limit how the work is done, quoted from the user-message facts with their time. Don't paraphrase them; summaries lose constraints first.
 - **Decisions**: choices made and why. Point at the task's `state.md` or `.mz/journal.md` rather than copying them.
-- **Done (verified)**: only items with evidence: a commit from the facts, a path that exists, or a command and the result it gave in this session.
+- **Done (verified)**: name the outcome and what proves it. A commit or file path can prove a delivery step. A behavior claim needs the normal user action or exact command, the observed result, and the checkout or working state that produced it.
 - **Assumed, not verified**: everything you believe is done but can't point to evidence for.
 - **Tried and failed**: approaches that didn't work and why, so the next session doesn't repeat them.
 - **Next**: one to three concrete steps, the first one doable straight away.
@@ -127,7 +127,7 @@ Use the path from `$ARGUMENTS`, or else the one the session-start context names.
 1. Read the whole handoff.
 1. Run `git log --oneline <head>..HEAD` and `git status --short` to see what changed after it was written.
 1. If its `transcript` still exists, run `FACTS_SCRIPT --since <written_at> <transcript>`. User messages listed there came after the handoff and override it.
-1. Run each "Verify on resume" command. A "Done" item that the results contradict counts as not done.
+1. Run each "Verify on resume" command. Treat evidence for changed inputs, relevant files, or configuration as stale until the affected check runs on the current state. Report failed or unavailable checks and leave their criteria open.
 1. If `task` names a task dir, read its `state.md`. Resuming that pipeline belongs to its own skill, so name the skill and the task dir to the user.
 
 ### Phase R3: Claim It and Report

@@ -36,6 +36,26 @@ The `held-out` tag, which marks routing queries a skill description is not tuned
 to behavior cases. They run in the final comparison but are never used to tune agent or skill text,
 so they show whether a change generalizes.
 
+## Evaluating an installed coding rule
+
+Compare two versions of the installed `mz-rules` bundle. Keep the baseline unchanged and edit one
+rule in the candidate. `EVAL_ABLATION=with-without` removes the entire plugin, so it cannot isolate a
+rule. Use the same behavior cases and grader versions in both arms. Keep installer routing and
+approval cases separate from tasks that measure the quality of code produced under the installed rules.
+
+Run each task from the same starting revision in a fresh workspace and session. Pin the model,
+effort, harness, available tools, dependencies, fixtures, and time and spending caps. Interleave
+the two arms and repeat trials if the budget permits. Reserve held-out cases from tuning. Include
+cases that exercise the exact failure the rule aims to prevent.
+
+Grade the delivered diff using separately owned behavior and regression checks. Keep their
+implementation outside the coding session and make the expected behavior clear in the task.
+Calibrate with a known correct change, an incomplete or faulty change, and an equivalent correct
+implementation when available. For each arm, record accepted patches, false completion claims,
+reviewer rework, time, and cost. Report paired outcomes, infrastructure failures, and uncertainty.
+Decide what counts as a useful gain and acceptable overhead before seeing the results. Confirm the
+gain on held-out tasks before promoting the rule.
+
 ## Mutants and prechecks
 
 `make test` checks the suites for free: every mutant in `mutant_catalog.py` still finds its anchor,

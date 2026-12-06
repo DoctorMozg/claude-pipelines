@@ -67,13 +67,15 @@ See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the canonical scope modes (`br
 
 Resolve `PROJECT_ROOT` with the command in Constants, before any `cd` or worktree switch, and use it for every `.mz/` path below.
 
+Identify applicable repository guidance and any existing working-tree changes before writing. Include path-scoped guidance in each unit's reading list. Record assumptions that affect implementation and clarify materially different interpretations before the plan gate. Preserve the user's changes and use a task-owned checkout or a check-only command if a fixer could rewrite them.
+
 Derive task name as `<YYYY_MM_DD>_build_<slug>` where `<YYYY_MM_DD>` is today's date (underscores) and slug is a snake_case summary (max 20 chars) of the description; on same-day collision append `_v2`, `_v3`.
 
 **Resume check** (before creating the task directory): follow `<PLUGIN_ROOT>/shared/resume-protocol.md`, "On entry". A `complete`, `completed` or `aborted_by_user` file starts a `_vN`. A `pending`, `running`, `blocked` or `failed` file gets the resume gate. When the run is unattended or nobody can answer, report the path, `Status` and `what_remains`, and stop.
 
 **Fresh-task setup**: run `mkdir -p "<PROJECT_ROOT>/.mz/task/<task_name>"`. Write `state.md` per the v2 schema in `<PLUGIN_ROOT>/shared/state-schema.md` — first line must be `schema_version: 2`, followed by `Status`, `Phase`, `PhaseName`, `Started`, `Iteration`, `FilesWritten`, and the progress-ledger keys `phase_complete: false` and `what_remains: []` (`last_verified` is omitted until the first gate passes). Also record `Branch:` (`git branch --show-current`, or `detached` when it prints nothing) and `StartCommit:` (`git rev-parse HEAD`) below the schema keys, so a later `/review-branch` can find this task's `decisions.md`. Use TaskCreate for per-phase tracking. Run `printenv MZ_DEV_PIPE_AUTO_APPROVE` once and record `unattended: true` or `unattended: false` in `state.md`. In worker mode, follow `worker-mode.md`, "Setup", instead of the resume gate and the `printenv` check.
 
-Then dispatch `pipeline-tooling-detector` to detect the project's test command, lint command, and formatter. Pass `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`. If it returns `DONE_WITH_CONCERNS` with the test or lint command set to "none detected", note `tooling: not_detected` in `state.md` and proceed. If it returns `BLOCKED` (it couldn't write `tooling.md`), record the reason in `state.md` and proceed the same way. Tooling gaps are non-fatal at setup time.
+Then dispatch `pipeline-tooling-detector` to detect the project's test, lint, format and type-check commands. Pass `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`. If it returns `DONE_WITH_CONCERNS` with the test or lint command set to "none detected", note `tooling: not_detected` in `state.md` and proceed. If it returns `BLOCKED` (it couldn't write `tooling.md`), record the reason in `state.md` and proceed the same way. Tooling gaps are non-fatal at setup time.
 
 ### Phase 1: Research
 
@@ -122,7 +124,7 @@ Approve cost (estimated): <N> agents × ~20k tokens ≈ ~$<Y.YY> on mixed Sonnet
 
 - **Approve** → add `- plan approved: .mz/task/<task_name>/plan.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, set `Phase: plan_approved`, and proceed to Phase 3.
 - **Reject** → update state to `aborted_by_user` and stop. Do not proceed.
-- **Any other reply (feedback)** → spawn `pipeline-planner` with feedback, overwrite `plan.md`. Do not re-run plan review — user's word is final. Return to Surface 1, re-read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md`, and re-emit the entire plan message from scratch — never diff-only, never summary-only. This is a loop — repeat until the user explicitly approves. Never proceed to Phase 3 without explicit approval.
+- **Any other reply (feedback)** → spawn `pipeline-planner` with feedback and overwrite `plan.md`. If acceptance, scope, or verification changed, run Phase 2.2 on the new plan before returning to Surface 1. Re-read and emit the full current plan. Continue only after approval of that plan.
 - **Unattended** (`unattended: true` in `state.md`) → `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode": emit Surface 1, skip Surface 2, continue as on Approve, and log the gate in chat, under `## Auto-approvals`, in the journal and in the final report.
 - **Worker** (`unattended: worker` in `state.md`) → `<PLUGIN_ROOT>/shared/worker-mode.md`, "Gates": emit Surface 1, skip Surface 2, continue as on Approve, and log the gate as `auto-approved (worker)`.
 - **No answer** → set `Status: blocked`, keep `awaiting approval: plan gate`, stop. A missing answer is never approval.
@@ -139,7 +141,7 @@ Spawn TWO review agents in parallel (model: sonnet, since this pass reads only t
 
 ### Phase 5: Verify RED
 
-Run the new tests and confirm they FAIL (or error with `not implemented` / missing-symbol errors). A test that passes against zero implementation is broken — it would not catch a regression. Re-dispatch `pipeline-test-writer` with the unexpectedly-passing test names if any pass. See `phases/testing.md` → Phase 5. Set `Phase: red_verified`.
+Run the new tests on the unfixed baseline and confirm they fail for the expected behavior or an explicitly planned missing production symbol. Review repaired tests again before rerunning RED. See `phases/testing.md` → Phase 5. Set `Phase: red_verified`.
 
 ### Phase 6: Implementation (GREEN)
 
@@ -151,7 +153,7 @@ Review with `pipeline-code-reviewer` (model: opus), with question review on the 
 
 ### Phase 8: Lint, Format, and Verify GREEN
 
-Detect tooling, run linters/formatters, then run the **full test suite** including the Phase 3 tests. All target tests must now pass; no pre-existing tests may regress. See `phases/implementation_and_review.md` → Phase 8. Set `Phase: tests_passing`.
+Run configured lint, format and type checks, then verify GREEN against the same behavioral tests and the full suite. Use the state that will go to final review. See `phases/implementation_and_review.md` → Phase 8. Set `Phase: tests_passing`.
 
 ### Phase 9: Final Code Review
 
@@ -195,6 +197,6 @@ An agent returns nothing usable → `<PLUGIN_ROOT>/shared/retry-policy.md`: re-d
 
 ## State Management
 
-After each phase, update `state.md` with current phase, iteration counts, files modified, and escalation notes. Allows resumption if interrupted.
+After each phase and before a handoff or context reset, update `state.md` with current phase, iteration counts, changed paths or revision, outstanding acceptance criteria, last observed check result and next check. On resume, inspect the current diff and rerun checks or reviews invalidated by changes to their inputs.
 
 Maintain the progress ledger on every phase transition: set `phase_complete: false` on entering a phase and `true` only once its artifacts are written and its gates pass; refresh `what_remains` (outstanding work as plain strings) — it must be `[]` when `Status: complete`. Stamp `last_verified` whenever a lint/test/review gate passes clean. Reading a `schema_version: 1` or unversioned `state.md` upgrades it in place: add the ledger keys, set `schema_version: 2`, and log the upgrade. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.

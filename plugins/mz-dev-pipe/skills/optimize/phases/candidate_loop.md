@@ -25,6 +25,8 @@ Take the top unattempted hypothesis from `backlog.md`. **First read the `## Hist
 
 It builds the commit in a private index, so it records modified, deleted and untracked files, and tracked files that match an ignore rule. The ref keeps the commit safe from `git gc` until §4.10 deletes it. Record the printed `BASE_SHA` as `base_sha: <BASE_SHA>` in `state.md`.
 
+Before snapshotting, check which working files would be included. Stop if the snapshot would capture a secret-bearing file or unexpected user work the candidate should not receive. Preserve user edits. Bind the snapshot tree to the current running-best result and its declared evaluation inputs. If they differ, do not compare this round with stale evidence.
+
 Dispatch `CANDIDATE_COUNT` `pipeline-perf-candidate` agents in **one** message (parallel), each in its own worktree (`isolation: worktree`).
 
 **Diversification rule.** The candidates must not be four variants of one change. Assign each a *distinct* transformation class — or a distinct mechanism within the hypothesis — drawn from the toolkit's Transformation catalog. Diversity is what makes the round informative: if all four converge on the same edit, the round taught nothing. On a re-entry after a `DEAD END`, the next round diversifies *away* from the failed class entirely.
@@ -49,6 +51,7 @@ Base commit:       <BASE_SHA>
 Contract:          <PROJECT_ROOT>/.mz/task/<task_name>/contract.md
 History buffer:    <the ## History block from state.md — transforms already tried>
 Allowed scope:     <change_space classes + scope paths from the contract>
+Evaluation inputs: <fixed harness, correctness fixtures and check configuration>
 
 First pin your worktree to the base commit and verify HEAD equals it; return
 STATUS: BLOCKED if it does not. Then implement exactly one change of the assigned
@@ -64,6 +67,11 @@ Report: the candidate commit SHA, the diff against the base commit, the correctn
 result (pass / fail per test + overall), the transformation class, and which mechanism
 from the hypothesis you targeted.
 
+Read the repository guidance that applies to the touched paths. Tie every change to
+the measured hypothesis, a contract to preserve, or its verification. Keep the fixed
+evaluation inputs unchanged. If the orchestrator explicitly defers a stack check,
+record it as pending with the candidate SHA and command.
+
 If your candidate would require a change OUTSIDE the allowed scope — a cross-module
 or architectural change, a file outside the scope paths, or a transformation class
 not in change_space — do not apply it. Stop, return STATUS: NEEDS_CONTEXT, and put
@@ -77,7 +85,7 @@ boundary it crosses, and why the candidate needs it.
 
 Each `pipeline-perf-candidate` agent returns one terminal `STATUS`. As each result arrives, append a `<branch> <path>` entry for its worktree, whatever the status, to `candidate_worktrees:` in `state.md`: the exit sweep in `phases/terminate.md` §6.5 relies on that list after an interruption. Route on the status:
 
-- `STATUS: DONE` — the candidate is implemented and committed on `BASE_SHA`, and `correctness_command` ran green (or, for a `manual` contract, correctness is deferred to the Phase 4.7 checkpoint). The worktree advances to Stage B. A `DONE` without a candidate commit SHA counts as malformed output.
+- `STATUS: DONE` — the candidate is implemented and committed on `BASE_SHA`. Require the candidate SHA and passing correctness evidence from the approved command on that candidate, except for an explicit manual checkpoint or a deferred stack check. For a deferred stack check, the orchestrator runs the exact command serially and records its result before Stage B.
 - `STATUS: DONE_WITH_CONCERNS` — the candidate is implemented but `correctness_command` failed. Discard it immediately — a faster wrong answer is not a candidate — and record the correctness failure in the history buffer.
 - `STATUS: NEEDS_CONTEXT` with a `## Boundary approval needed` section — the candidate needs a change outside the allowed scope. It does not advance yet; it parks the Phase 4.5 boundary pause (§4.6).
 - `STATUS: NEEDS_CONTEXT` for a missing dispatch field — re-dispatch the agent with the field supplied, up to `MAX_CANDIDATE_REVIEW_RETRIES` times, then drop the candidate.
@@ -93,7 +101,7 @@ Wave complete (candidate implementation) — <returned>/<dispatched> agents retu
 
 A candidate that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
 
-Only worktrees that returned `STATUS: DONE` advance to Stage B.
+Before Stage B, verify the candidate commit and inspect its actual diff against `BASE_SHA` for scope and protected evaluation inputs. Confirm the runner will see the candidate state. If a check changed relevant source, fixtures, or build state, restore or recreate the approved run inputs and repeat the affected correctness check. Discard candidates that modify protected inputs or leave a failed or unverified required Stage A check.
 
 ## 4.4 Stage B — serial measurement
 
@@ -104,6 +112,7 @@ Run the candidate measurement for one optimization candidate.
 
 Measurement command:  <measure_command from contract.md>
 Run inside worktree:  <candidate worktree path>
+Checked state and inputs: <candidate SHA and declared workload, fixture and environment identities>
 Repetitions:          <measure_reps>
 Warmup repetitions:   <measure_warmup>
 Noise ceiling (CV):   <noise_ceiling_cv>
@@ -122,15 +131,15 @@ the measured CV and whether it exceeds the ceiling.
 
 For each measured candidate, read its measurement artifact and apply, in order:
 
-1. **Noise gate.** Measured `CV > noise_ceiling_cv` → discard; the number is untrustworthy. The artifact is already tagged `BENCHMARK UNRELIABLE`.
-1. **Significance gate.** Measured improvement (in the `metric_direction` sense) below `SIGNIFICANCE_THRESHOLD` → discard. A sub-threshold delta is indistinguishable from noise; banking it banks noise as a "win".
+1. **Reliability gate.** Require the Phase 1 reliability checks on this candidate's artifact, including comparison with the running best under the same approved workload and conditions. Discard an unreliable or mismatched measurement and record why.
+1. **Significance gate.** A measured improvement (in the `metric_direction` sense) below `SIGNIFICANCE_THRESHOLD` is a discard. This threshold is the minimum gain the pipeline will bank.
 1. **Survivor.** Correctness-green, CV within the ceiling, improvement at or above the threshold → a valid survivor.
 
 Append **every** candidate — survivor and discard alike — to the `## History` buffer in `state.md`: hypothesis, transformation class, measured value, CV, and outcome. The history buffer is what stops a future iteration from re-trying a failed transform.
 
 ## 4.6 Boundary pause — when a candidate needs it
 
-If any candidate returned `STATUS: NEEDS_CONTEXT` with a `## Boundary approval needed` section, run the **Phase 4.5 Mid-loop Boundary Pause** in `<SKILL_DIR>/phases/loop_checkpoints.md` for that change. On approval, re-dispatch that candidate agent with the boundary change authorized, then measure it (§4.4) and gate it (§4.5). On rejection, the candidate is discarded as a `DEAD END` and the round continues with the rest.
+If any candidate returned `STATUS: NEEDS_CONTEXT` with a `## Boundary approval needed` section, run the **Phase 4.5 Mid-loop Boundary Pause** in `<SKILL_DIR>/phases/loop_checkpoints.md` for that change. On approval, re-dispatch that candidate agent with the boundary change authorized and repeat the Stage A checks before measuring (§4.4) and gating (§4.5). On rejection, discard it as a `DEAD END` and continue the round. If the proposed strategy changes fixed evaluation inputs, close out the round and return to contract approval and baseline before running a new comparison.
 
 ## 4.7 HYPOTHESIS UNVERIFIED check
 

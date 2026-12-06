@@ -253,6 +253,20 @@ class TestLand:
         assert fields(run("land", repo, "main", "orchestrate/t").stdout) == {"tip": tip}
         assert (repo / "a.txt").read_text() == "a\n"
 
+    def test_lands_only_the_approved_commit_if_the_integration_ref_moves(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        unit_branch(repo, tmp_path, "A", {"a.txt": "approved\n"})
+        run("merge", integration, "orch/t/A", "orch merge A")
+        approved_tip = fields(run("conclude", integration).stdout)["tip"]
+        (integration / "a.txt").write_text("later\n")
+        git(integration, "add", "a.txt")
+        git(integration, "commit", "-q", "-m", "later unreviewed change")
+
+        assert fields(run("land", repo, "main", approved_tip).stdout) == {"tip": approved_tip}
+        assert (repo / "a.txt").read_text() == "approved\n"
+        assert (integration / "a.txt").read_text() == "later\n"
+
     def test_refuses_until_the_start_branch_is_merged_in(
         self, repo: Path, integration: Path, run: Run
     ) -> None:

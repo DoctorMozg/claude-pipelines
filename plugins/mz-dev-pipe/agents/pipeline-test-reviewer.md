@@ -60,6 +60,8 @@ Read all test files. For each test function:
 
 ### Step 3: Coverage analysis (gap finding)
 
+For public contracts, persisted state and shared workflows, check for a neighboring case with an expectation derived independently of the implementation. If selection, fixtures, assertions or skips changed, check that the change serves an approved requirement and that independent evidence still covers the affected behavior. Distinguish planned RED from observed RED when the runner has not executed the test yet.
+
 Compare the implementation inventory against the test map:
 
 - Public functions with no tests

@@ -4,7 +4,7 @@
 
 **Draft the contract.** Determine `target_type` (from `type:` or inferred from the target), then assemble `<PROJECT_ROOT>/.mz/task/<task_name>/contract.md`:
 
-- `target_type: code` → dispatch `pipeline-tooling-detector` with `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`, then read that file to auto-fill `measure_command`, `correctness_command`, and `change_space`.
+- For targets in a code repository, dispatch `pipeline-tooling-detector` with `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`. Use its project commands to draft the applicable correctness, lint, format and type checks. For a code target, also use it to inform `measure_command` and `change_space`.
 - `target_type: container | llm_hyperparams | build_pipeline | system | generic` → propose defaults from domain knowledge. For any domain outside confident coverage, dispatch `pipeline-researcher` (with `WebFetch` / `WebSearch`) for current best practice before drafting. Mark any field you genuinely cannot propose `<NEEDS USER INPUT: ...>`.
 - `target_type: system` → keep one end-to-end metric and make `change_space` a list of objects, each tagging `{class, domain, paths}`, so the run can attribute the metric across components and follow the bottleneck as it moves between domains.
 
@@ -30,7 +30,13 @@ iteration_cap:       6
 
 Specify the representative workload in `contract.md`: normal input sizes and mix, relevant stress cases, environment, and fixture or dataset version. Reuse a benchmark that represents the target. If one is missing and feasible to write, propose a small repeatable harness within the approved scope or task directory. Prepare it after contract approval and before the baseline, and make it available to every candidate. Use the same harness, workload, and environment for the baseline, candidate, and validation measurements.
 
+Identify the benchmark and correctness inputs that must stay fixed, including the harness, fixtures, thresholds and check configuration that select or grade results. Treat these as evaluation inputs. When a legitimate task change also affects a check, explain it at the existing approval gate, verify the affected behavior with an independent check, and establish a new comparable baseline before using its measurements. If the target is itself a check or build pipeline, record an independent acceptance command that confirms which outcomes and coverage it must preserve.
+
 Add a `## Definition of Done` section to `contract.md`. Record the behavior to preserve, with the applicable business logic, edge cases, and distinct user scenarios the correctness command must cover. Derive expected outputs and effects from the behavior contract. Name the normal entry point, setup, workflow steps, and expected outcomes for a real-system check in a safe environment. Mark required checks and record any known blockers and what partial evidence is possible. Refer to the metric and target fields for the performance goal.
+
+For a public contract, persisted-data path or shared workflow, include one adjacent case derived from a documented caller, invariant or trusted fixture. For changes crossing a module or public boundary, identify the normal entry point, affected callers, preserved compatibility and relevant project guidance before approving a candidate. Identify any independent review required for hard-to-reverse effects, including configuration-only changes. Explicitly obtain approval for new or upgraded dependencies or a compatibility break affecting external consumers.
+
+List the project's applicable lint, format, type and test commands under the same section, marking which are covered by `correctness_command` or the approved worker verification command. When the project configures pre-commit, use `pre-commit run --files <candidate paths>` for configured lint and format checks. If the command can rewrite user-owned edits, use an isolated copy of the exact candidate state and apply no fixes from that check automatically.
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 

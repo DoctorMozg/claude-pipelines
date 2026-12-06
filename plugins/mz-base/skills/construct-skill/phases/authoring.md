@@ -14,7 +14,7 @@ Before writing any SKILL.md text, collect what goes wrong when the task runs wit
 
 Use these sources, strongest first:
 
-- **A run of the task without the skill.** The new skill doesn't exist yet, so any fresh subagent given the task as a user would phrase it is a run without it. Use worktree isolation when the task edits files. Record what it returned, and its transcript path when the session shows one.
+- **A run of the task without the skill.** Give a fresh subagent the normal user request and realistic inputs. Use worktree isolation when the task edits files. Record the request, expected outcome, observed behavior, environment and transcript path when available. Record setup or provider failure separately from the behavior the skill should change.
 - **Reports or transcripts of earlier runs** under `<PROJECT_ROOT>/.mz/`.
 - **The seed library.** Search `<SKILL_DIR>/references/anti-rationalization-library.md` for the area heading that matches the rule the new skill guards (its Contents list names the areas), or for a keyword from that rule, rather than reading all of it. A seed row is a lead: keep it only once a run shows the agent making that excuse.
 
@@ -98,9 +98,11 @@ Run each check and keep its output for the checklist:
 
 - Every path in SKILL.md and the phase files resolves inside the plugin, including through its `shared` link.
 
+For the invocation and eval checks below, exercise the draft through its normal invocation on the same representative task and inputs used in RED, when available. Include one adjacent scenario that should keep behaving as expected. Record the draft revision or working state and the observed outcomes. After substantive feedback, rerun the affected checks against the updated draft. Record any unavailable live check as open.
+
 ### 3.5 Run the pre-publish checklist
 
-Print every item as a visible list marked PASS, FAIL or n/a (with the reason), with the command output behind each mechanical item. Mark an item the run can't check itself as open, with what the user has to do: for the invocation test, invoke the skill both ways; for the eval suite, write the cases and run `claude plugin eval`. A FAIL sends the draft back to GREEN or RED. When the same item fails after `MAX_REFACTOR_ATTEMPTS` passes, follow Error Handling in SKILL.md.
+Print every item as a visible list marked PASS, FAIL or n/a (with the reason), with the command output behind each mechanical item. Use available session tools to invoke the skill both ways and to run the eval suite. When the session lacks the draft skill, runner or permission needed for a check, mark the specific check open and name the blocker. A FAIL sends the draft back to GREEN or RED. When the same item fails after `MAX_REFACTOR_ATTEMPTS` passes, follow Error Handling in SKILL.md.
 
 **Mechanical checks**
 

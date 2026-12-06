@@ -17,10 +17,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/shared/question_review.md` as well. Its dispatch inv
 ### 3.6.2 Capture the raw diff
 
 ```bash
-git -C "$CODE_ROOT" diff <base_branch>...HEAD
+git -C "$CODE_ROOT" diff <pinned_base_sha>...<pinned_head_sha>
 ```
 
-The three-dot form diffs from the merge base, so commits that landed on the base after the branch forked stay out.
+Use the exact commits recorded by branch-info-collector. The three-dot form uses their merge base, so later changes to either branch reference cannot change the diff fed to an isolated reviewer.
 
 In a validated final review resume, select scope independently for `blind_lenses` and `design_review`. A `full` assignment uses the command above with the original start commit. A `delta` assignment uses the same command with the returned `delta_base`. For `reuse`, restore the dimension's exact-head evidence for consolidation and skip its fresh dispatch. Scope labels, prior receipts and affected callers stay out of diff-only prompts.
 

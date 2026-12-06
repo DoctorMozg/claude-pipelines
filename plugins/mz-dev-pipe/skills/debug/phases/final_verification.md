@@ -6,16 +6,18 @@
 
 ### 5.1 Full verification
 
-Emit the pre-dispatch manifest before launching, and pass each role label as the agent's `description`:
+Use task-owned paths for mutating checks. With pre-commit configured, use `pre-commit run --files <explicit task paths>` once for its configured lint and format checks. If a fixer could touch user work, use the project's check-only command or an isolated checkout. Keep type checking separate when the combined command does not include it. Finish any write-producing checks before running tests. Reuse Phase 4 test evidence only when its inputs are unchanged.
+
+When both checks need dispatch and neither can change the inputs of the other, run them in parallel and emit the pre-dispatch manifest:
 
 ```
 Dispatching final verification — 2 agents in parallel
 Purpose: confirm tests and lint pass after the fix
 - pipeline-test-runner — full test suite
-- pipeline-lint-runner — lint and format checks
+- pipeline-lint-runner — lint, format and type checks
 ```
 
-Dispatch `pipeline-test-runner` and `pipeline-lint-runner` in parallel (single message, two agent calls):
+For checks still needed, dispatch with:
 
 ```
 Run the full test suite for final verification.
@@ -24,13 +26,15 @@ output_path: <PROJECT_ROOT>/.mz/task/<task_name>/final_test_results.md
 ```
 
 ```
-Run linters for final verification.
-lint_command: <lint_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md, or "none detected">
-format_command: <format_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md, or "none detected">
+Run configured checks for final verification.
+lint_command: <project lint or combined pre-commit command>
+format_command: <project format command unless covered by pre-commit>
+type_check_command: <configured type check unless covered>
+changed_files: <actual task paths>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/final_lint_results.md
 ```
 
-When both agents have reported, emit the post-wave rollup:
+After a parallel dispatch, emit the post-wave rollup:
 
 ```
 Wave complete (final verification) — <returned>/<dispatched> agents returned
@@ -40,7 +44,7 @@ Wave complete (final verification) — <returned>/<dispatched> agents returned
 
 An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
 
-Read both artifacts. All must pass (or match pre-existing failure state). If anything new fails, read `phases/fix_and_verify.md` and return to 4.4 with the failure evidence.
+Read the artifacts, including actual commands, observed results and checked state. Preserve verified pre-existing failures and report absent tooling separately. If a fixer changed test inputs, repeat the affected checks, including the focused comparison. A task-introduced failure returns to 4.4 with evidence. An unavailable required check leaves verification blocked.
 
 ### 5.2 Code review
 
@@ -115,7 +119,7 @@ Apply the PASS row only after every mandatory isolated review completed with ver
 
 ### 5.4 Exercise the Definition of Done
 
-Run the fixed system through its normal entry point and carry out the user scenarios in `diagnosis.md` end to end when feasible. Reproduce the original steps with the fix in place and compare the observed results with the expected outcomes. Record the steps or commands and evidence for each criterion in `state.md`. A regression test alone leaves the user workflow unchecked.
+Run the fixed system through its normal entry point and carry out the user scenarios in `diagnosis.md` end to end when feasible. Reproduce the original steps with the fix in place and compare the observed results. For a public contract, persisted data or shared workflow, exercise an adjacent case using an independent expectation. Tie steps, outcomes and review evidence to the current revision or working state and rerun any affected checks if a relevant input changes. Confirm required CI ran on the revision being accepted when delivery depends on CI.
 
 Run any planned benchmark on the final revision using conditions comparable to the baseline. Record the results and any limits on the comparison.
 

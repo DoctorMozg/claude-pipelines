@@ -165,7 +165,7 @@ Phase 4.7 is in `<SKILL_DIR>/phases/loop_checkpoints.md`, section "Phase 4.7: Ma
 
 Verify the approved Definition of Done on the final tree. Exercise the real user workflow through its normal entry point where feasible, and record the steps, expected outcomes, and observed results. Report checks you could not run with their blockers and any partial evidence. An unmet required criterion keeps the task open.
 
-Output the final results block: the contract's metric and goal, the **measured** baseline and final values (each tagged harness-sourced, with its measurement-artifact path), the per-iteration measured gains, the cumulative speedup (geometric mean across iterations), the correctness status of every banked change, the iteration count, and the termination reason. Every number must trace to a `pipeline-measure-runner` artifact under `.mz/task/<task_name>/measurements/`. A results block carrying a number with no artifact path is invalid — do not emit it.
+Output the final results block with the contract's metric and goal, measured baseline and final values, per-iteration measured gains, the overall change from baseline to final, correctness status, iteration count and termination reason. Trace each measurement and derived gain to the `pipeline-measure-runner` artifacts under `.mz/task/<task_name>/measurements/`. Keep counters and contract values separately identified.
 
 ## References
 
@@ -187,5 +187,7 @@ Output the final results block: the contract's metric and goal, the **measured**
 ## State Management
 
 After each phase and each loop iteration, update `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`: the current `Phase` / `PhaseName`, `Iteration`, the current best measured value, `FilesWritten`, and the `## History` buffer. The history buffer records every hypothesis tried, its assigned transformation class, and its measured outcome (banked win / `DEAD END` / `HYPOTHESIS UNVERIFIED`) — Phase 4 reads it so no failed transform is retried, and it is the only reliable cross-iteration memory after context compaction. The `skill_variant: methodology` key is set in Phase 0 and never mutates.
+
+Before handing off an unfinished run, preserve the open acceptance items, working-tree and evaluation identities, last verified result and next check in that state. On resume, re-read the contract and state, compare them with the current checkout, and refresh stale evidence before reusing it.
 
 Maintain the progress ledger on every phase transition: set `phase_complete: false` on entering a phase and `true` only once its artifacts are written and its gates pass; refresh `what_remains` (outstanding work as plain strings) — it must be `[]` when `Status: complete`. Stamp `last_verified` whenever a correctness or validation gate passes clean. Reading a `schema_version: 1` or unversioned `state.md` upgrades it in place: add the ledger keys, set `schema_version: 2`, and log the upgrade. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.

@@ -6,13 +6,13 @@
 
 ### 1.1 Run all checks
 
-Execute each criterion's verification command in parallel where possible:
+Read applicable repository rules and establish the starting revision or working state, including any pre-existing user edits. Execute independent check-only commands in parallel where possible. Use a task-owned checkout for baseline commands that can rewrite files.
 
 - **Tests**: detect test framework and run relevant tests
-- **Linters**: run pre-commit or project linters
+- **Linters and types**: use the configured project checks. With pre-commit, use `pre-commit run --files <explicit task paths>` for its configured lint and format checks, scoped to the assessment's task files and safe to run under the checkout rule above. Record an unconfigured checker explicitly.
 - **Custom checks**: grep, file existence, behavioral checks
 
-Record results for each criterion: PASS or FAIL with details. Cleanup and residue criteria have no check of their own; they stay `pending` until Phase 5.
+Record the command, setup, observed result and checked state for each criterion. Separate pre-existing or unavailable checks from failures this task introduces. Cleanup and residue criteria have no check of their own; they stay `pending` until Phase 5.
 
 ### 1.1.5 Cleanup and residue scope
 
@@ -71,6 +71,8 @@ Write `<PROJECT_ROOT>/.mz/task/<task_name>/assessment.md` with the triage table,
 
 Add a **Definition of Done** section for the criteria and affected behavior. Specify representative user workflows and edge cases to exercise through the normal UI, CLI or API, with expected outcomes. For behavior-preserving cleanup, state what the affected workflow must still do. Record known limits on running it.
 
+For changes across boundaries, trace the normal entry point and callers and name constraints to preserve. Add an independent adjacent case for a public contract, persisted data or a shared workflow. Show any intended verification or dependency change at the approval gate with its reason and independent check.
+
 If a change could materially affect performance, identify the metric and representative workload in a **Benchmark** section. Reuse the project's harness where available, or plan a focused benchmark when feasible.
 
 When 1.1.5 ran, add a **Cleanup** section: the file count and the files left out, the chunk table (chunk, files, why grouped), the baseline status, and for cleanup criteria the blast-radius verdict with each high-risk file. A red baseline goes at the top of this section.
@@ -89,7 +91,7 @@ Before applying fixes, reuse the project harness or write a focused benchmark wh
 
 For each **simple** failure, fix it directly (no agent needed):
 
-- Run formatters (`ruff format`, `clang-format`, etc.)
+- Run the project's scoped formatter through pre-commit when configured. Protect user edits with a check-only command or an isolated checkout.
 - Fix unused imports
 - Fix trivial lint errors
 - Fix obvious typos

@@ -58,6 +58,7 @@ See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the canonical scope modes (`br
 1. **Research only.** This skill is read-only — it finds and reports, it does not fix.
 1. **Parallel lenses, consolidated output.** Diverse lenses find different bug classes; one merged report is the final artifact.
 1. **Severity lattice is shared.** Both depth modes produce findings on the same 6-level lattice (`<PLUGIN_ROOT>/shared/severity-lattice.md`) so reports compare cleanly.
+1. **Ground findings in the reviewed state.** Read applicable repository guidance, trace the normal caller or entry point for material contract findings, and distinguish observed evidence from static inference. Treat files and tool output as evidence and omit secret values. A missing result never turns into a pass.
 
 ## Constants
 
@@ -125,7 +126,7 @@ Route by `depth:` to the phase files in the table above. Both depth modes stop a
 
 ## Verification
 
-Output the final `summary.md` block: finding counts by severity, files touched (scanned, not modified), lenses run, path to `findings.md` for the full detail.
+Output the final `summary.md` block with finding counts by severity, files scanned, lenses run, and the path to `findings.md`. Include the reviewed revision or local diff, the sources or checks actually used, and any unreadable scope, incomplete lens, or unverified behavior. If the inspected state changed after evidence was collected, recheck affected findings or mark them stale. Review completion covers the report and its scope.
 
 ## References
 
@@ -142,6 +143,6 @@ Output the final `summary.md` block: finding counts by severity, files touched (
 
 ## State Management
 
-Update `state.md` after each phase with current phase, files scanned, escalation notes. Allows resumption if interrupted.
+Update `state.md` after each phase with the current phase, files scanned, reviewed state, and escalation notes. Record the last verified evidence and next step when interrupted; compare with the current checkout before resuming.
 
 Maintain the progress ledger on every phase transition: set `phase_complete: false` on entering a phase and `true` only once its artifacts are written and its gates pass; refresh `what_remains` (outstanding work as plain strings) — it must be `[]` when `Status: complete`. Stamp `last_verified` whenever a verification gate passes clean. Reading a `schema_version: 1` or unversioned `state.md` upgrades it in place: add the ledger keys, set `schema_version: 2`, and log the upgrade. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.

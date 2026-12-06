@@ -17,7 +17,7 @@ ______________________________________________________________________
 
 ## Phase 3: Test Writing (RED)
 
-**Goal**: Create comprehensive, behavior-driven tests for every work unit in the plan. The tests describe the contract the implementation must satisfy. They are written **before any production code is touched** and will fail until Phase 6 makes them pass.
+**Goal**: Create behavior-driven tests for every work unit before production edits. Tests for new or corrected behavior must distinguish the baseline from the implementation. Checks for a contract that must be preserved can pass on both.
 
 ### 3.1 Write tests
 
@@ -38,7 +38,7 @@ The production code described by the plan has not been written. You are in the R
 
 1. Write tests that describe the BEHAVIOR each work unit must deliver, drawn from the plan's work units, test strategy, edge cases, and verification criteria.
 2. Tests will reference functions, classes, or modules that do not exist yet. That is expected.
-3. Imports for not-yet-created modules are allowed — the test file may fail to import, fail to collect, or raise `NotImplementedError` / `AttributeError` / `ModuleNotFoundError` against missing symbols. Treat all of those as the RED bar.
+3. A missing production symbol is expected only when the plan explicitly introduces that symbol and the failure points to it. Keep checks for existing behavior runnable even when a planned symbol is still absent.
 4. Do not write any implementation code. Do not stub the production module just to make the import succeed. The coder phase will create the module.
 5. Do not use mocks to fake the missing implementation into existence. A test that passes only because the production code is mocked out tests nothing.
 6. Each test name must describe the behavior under test, not the function name being called.
@@ -50,13 +50,14 @@ The production code described by the plan has not been written. You are in the R
    - Boundary values and edge cases identified in the plan
    - Error handling paths
    - Integration with other work units (where applicable)
+   - For changes to public contracts, persisted data or shared workflows, one adjacent case based on an independent requirement, invariant, trusted fixture or documented caller
 3. Use the project's existing test infrastructure (fixtures, helpers, factories).
 4. Each test must be independent and not rely on test execution order.
 5. Group tests by feature / work unit in logical test classes or modules.
 6. Do not modify any production code. Do not modify pre-existing tests unless the plan explicitly calls for it.
 
 ## Report
-List every test file created or modified, the work unit it covers, and the specific behaviors asserted. Note any test that intentionally crosses work-unit boundaries (integration tests).
+Map each test to its acceptance criterion and expected baseline result: a specified failure for new or corrected behavior, or a pass for behavior the plan requires preserving. Include the reason for any approved changes to existing tests, fixtures or check configuration and name the independent check that verifies the intended behavior.
 ```
 
 Save test file list and behavior-coverage map to `<PROJECT_ROOT>/.mz/task/<task_name>/tests.md`.
@@ -67,7 +68,7 @@ ______________________________________________________________________
 
 **Goal**: Ensure tests are comprehensive, high-quality, and actually validate the behavior the plan promises — before the coder ever sees them.
 
-Set `test_review_iteration = 0`.
+Initialize `test_review_iteration` once and preserve it across Phase 5 rewrites.
 
 **Loop start:**
 
@@ -106,6 +107,7 @@ The production code does not exist yet. Evaluate coverage against the PLAN, not 
 4. Are error paths explicitly tested (not just happy path)?
 5. Is there an integration-level test for every cross-unit interaction the plan calls out?
 6. Are there public behaviors in the plan that no test exercises?
+7. Are expected baseline outcomes justified, including preserved behavior and applicable adjacent contracts? Is an independent check named for any proposed change to verification?
 
 ## Quality axis (Critical findings here block verdict):
 1. Are tests asserting behavior (not implementation details that don't exist yet)?
@@ -173,20 +175,21 @@ ______________________________________________________________________
 
 ## Phase 5: Verify RED
 
-**Goal**: Run the new tests against the empty implementation and confirm they fail. Tests that pass against zero production code are silently broken — they would not catch regressions later.
+**Goal**: Run the reviewed tests against the unfixed baseline. Confirm each new or corrected behavior fails for its expected reason and each preservation check matches its reviewed baseline expectation.
 
 ### 5.1 Detect tooling
 
-Read `<PROJECT_ROOT>/.mz/task/<task_name>/tooling.md` (written during Phase 0 setup). If absent, dispatch `pipeline-tooling-detector` (model: **haiku**) as a fallback, passing `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`, then read that file. Use `<test_command>` from it.
+Read `<PROJECT_ROOT>/.mz/task/<task_name>/tooling.md` (written during Phase 0 setup). If absent, dispatch `pipeline-tooling-detector` (model: **haiku**) with `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`. Resolve the scoped command with paths or selectors from `tests.md` when available. Otherwise use the documented command and extract results for the named cases.
 
 ### 5.2 Run the new tests
 
 Dispatch a `pipeline-test-runner` agent (model: **haiku**):
 
 ```
-Run the new tests written in Phase 3 to verify they FAIL against the current code (no implementation exists yet).
-test_command: <test_command from tooling.md>
-specific_files: <list of test files from <PROJECT_ROOT>/.mz/task/<task_name>/tests.md>
+Run the reviewed tests on the unfixed baseline. Record commands, fixtures or setup, observed results and the exact reason for each failure in the output. Identify the baseline revision or working-tree state, including the reviewed test bytes.
+test_command: <exact resolved baseline command from 5.1>
+worktree: <PROJECT_ROOT>
+expected_outcome: <planned baseline outcomes for named tests in tests.md>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/red_run.md
 ```
 
@@ -198,15 +201,16 @@ Set `red_iteration = 0` on first entry only. The jump back from 5.2 after a rewr
 
 Classify each test in the run output:
 
-| Result                             | Interpretation                                                                          | Action                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| **Fails (assertion or exception)** | Correctly RED. Implementation does not exist yet.                                       | Good. Counts toward RED bar.                    |
-| **Errors (import / collection)**   | Production module not present. Acceptable RED form.                                     | Good. Counts toward RED bar.                    |
-| **Passes**                         | Test asserts something already true (e.g. `assert True`, mock-only, no real assertion). | **Broken test.** Add to "unexpected pass" list. |
+| Result                                    | Interpretation                                                                       | Action                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| **Expected behavioral failure**           | The assertion failed for the missing behavior or reported symptom.                   | Counts toward RED.                                                          |
+| **Planned symbol missing**                | The failure identifies the exact new production symbol in the plan.                  | Counts toward RED where it prevents that specific check from running.       |
+| **Unexpected failure or unavailable run** | Setup, tooling, permissions, fixture, flaky result or an unrelated failure.          | Diagnose it and report any unresolved blocker. It provides no RED evidence. |
+| **Pass**                                  | A required preservation check passes or a test for new behavior passed unexpectedly. | Record the expected pass or return the unexpected pass to the test writer.  |
 
 **If the entire run failed to execute** (e.g. `STATUS: BLOCKED`, exit 127, missing test runner): escalate via AskUserQuestion. Do not retry a permanently unavailable test command.
 
-**If every test failed or errored as expected**: save snapshot (5.4) and proceed to Phase 6.
+**If the reviewed expected outcomes are observed**: save snapshot (5.4) and proceed to Phase 6. A missing symbol that masks other tests is evidence only for the affected cases. Exercise independent cases separately wherever collection permits.
 
 **If any tests unexpectedly passed AND `red_iteration < MAX_RED_ITERATIONS`**:
 
@@ -221,7 +225,7 @@ The following tests passed against zero implementation, which means they assert 
 Rewrite each of these tests so they assert the actual behavior the plan promises. Do not stub the production code. Do not weaken assertions. Re-run will verify they now FAIL.
 ```
 
-- After the rewrite returns, jump back to 5.2.
+- After any rewrite, repeat the affected Phase 4 coverage and craftsmanship reviews with fresh qualified reviewers and rerun 5.2. Carry forward the RED and review retry counters.
 
 **If `red_iteration >= MAX_RED_ITERATIONS` and tests still unexpectedly pass**: escalate via AskUserQuestion with the unexpected-pass list and plan excerpts. Do not proceed to Phase 6 — silently broken tests defeat the entire pipeline.
 
@@ -233,14 +237,16 @@ Append to `<PROJECT_ROOT>/.mz/task/<task_name>/tests.md`:
 ## RED Snapshot
 
 - **Run**: red_run.md
+- **Baseline**: <starting revision or local state, command, test/fixture bytes and configuration covered>
 - **Tests**: <count>
 - **Failed (expected)**: <count>
 - **Errored (expected — module/import missing)**: <count>
 - **Passed (unexpected — must be zero to proceed)**: 0
+- **Passed (preservation checks)**: <count>
 - **Iteration**: <red_iteration>
 ```
 
-Update state file phase to `red_verified`.
+Capture file identities or copies for reviewed tests, including task-owned fixtures and runner settings, so Phase 6.3 can check the actual bytes. Keep `red_run.md` with the expected failure for each test and the command and setup to repeat on GREEN. Update state file phase to `red_verified`.
 
 ______________________________________________________________________
 

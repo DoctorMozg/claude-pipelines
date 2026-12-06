@@ -65,6 +65,8 @@ Report the absolute path, the number, and the initialized status, then STATUS:.
 
 The writer must **create** a new file, never clobber an existing numbered artifact. If it reports an overwrite risk it could not resolve, treat that as `BLOCKED`.
 
+Read the written artifact before advancing. Confirm it preserves the signed draft's decisions, constraints and planned checks after numbering, status initialization and provenance stamping. If the content differs materially, report the discrepancy and keep recording incomplete until it is resolved.
+
 ## Step 5.4 — Update state, promote to recall, advance
 
 Record in `state.md`: the durable artifact path, its number, and its initialized status. Set `Phase: 6`, `phase_complete: true` for Phase 5, refresh `what_remains` (e.g. "link commit/PR", "recommend next skill").

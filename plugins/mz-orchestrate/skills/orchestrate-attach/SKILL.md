@@ -81,6 +81,10 @@ Show a summary table: session, purpose as typed, the role it became, and status 
 - **hello**: find the peer whose name matches the envelope's `peer` field and whose status is `pending` or `attached`. An envelope from a name that isn't in the registry gets a one-line note in chat and is otherwise ignored. Otherwise run `peers.sh REGISTRY hello <name> <from address> '<hello json>'`; the hello JSON holds every field of the envelope. A `repos: ["own"]` role becomes the peer's `toplevel` with `peers.sh REGISTRY role`. Report in one line: the peer, its repo and branch, its role, and whether it has the worker skill and the worker-mode skills. A peer without `orchestrate-worker` can't run units: say so and suggest installing mz-orchestrate there.
 - **bye**: `peers.sh REGISTRY status <name> detached`, and report it in one line.
 
+## Verification
+
+Read back the registry after a successful update. Report the observed role and status. An outbound message alone leaves attachment pending; an acknowledged peer still needs the advertised worker skill for dispatch.
+
 ## Error Handling
 
 - SendMessage fails for a session: mark it with `peers.sh REGISTRY status <name> refused`, report the error, and go on with the others.

@@ -14,7 +14,7 @@ Iterate the draft until all four critics return `VERDICT: PASS` and the accessib
 
 ## Initial state
 
-Set `iteration = 1`.
+Set `iteration = 1`. On a fresh review after user feedback or guidance, record the previous verdict and remaining findings under `## Notes` in `state.md`, clear active `LastVerdict` and `unresolved`, and regenerate iteration artifacts for the new cycle. Use only results from the new cycle in the next gate.
 
 ## Loop structure
 
@@ -88,7 +88,7 @@ You are critiquing a design draft from a UX flow and heuristics lens.
 Search <SKILL_DIR>/references/nielsen-heuristics.md for any heuristic you apply. Do not load the whole file.
 
 ## Your Lens
-Task flows, IA, interaction patterns, microcopy, state coverage, cognitive load, Nielsen's 10 heuristics. See your agent spec for detailed criteria.
+Task flows, IA, interaction patterns, microcopy, state coverage, cognitive load, Nielsen's 10 heuristics. For a design that will be built, check that the planned acceptance covers a normal user path with an observable outcome and a relevant adjacent or boundary case. See your agent spec for detailed criteria.
 
 ## Output
 Write to <PROJECT_ROOT>/.mz/design/<task_name>/iter_<N>_ux-designer.md using the format from your agent spec. End with `VERDICT: PASS` or `VERDICT: FAIL`.
@@ -278,7 +278,7 @@ Unresolved findings (critique_5.md):
 <verbatim critique_5.md contents>
 
 ---
-**Accept** → finalize with unresolved findings noted  ·  **Abort** → stop  ·  reply with guidance to direct one more round
+**Accept** → finalize with unresolved findings noted  ·  **Abort** → stop  ·  reply with guidance to request a revision and fresh review
 ```
 
 **Surface 2 — call AskUserQuestion.** A short selector — do not re-embed the critique in the question body:
@@ -293,10 +293,10 @@ Unresolved findings (critique_5.md):
 
 - **Accept** → add `- critique accepted: .mz/design/<task_name>/critique_5.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, log unresolved findings into `final-summary.md`, keep `Status: running`, set `Phase: critique_accepted` and `unresolved: <count>`, then go to Phase 4 with the caveat noted. The task isn't complete until the user approves there.
 - **Abort** → mark state `aborted_by_user`, stop.
-- **Any other reply (guidance)** → treat the reply as the action list, dispatch the revision writer with the user's text, then go to Phase 4 directly (no further critique round — the user's word is final).
+- **Any other reply (guidance)** → dispatch the revision writer with the user's action list. Reread the results. For changes that affect specialist findings, begin a fresh bounded review at `iteration = 1`. For wording edits, record why the existing findings still apply and return to the cap gate.
 - **No answer** → set `Status: blocked`, keep `awaiting approval: cap gate`, stop. A missing answer is never approval.
 
-Never silently loop past iteration 5.
+Never run more than five iterations in a review cycle. Only explicit user guidance at the cap or a substantive change at finalization starts a new cycle.
 
 ## Sub-agent status handling
 

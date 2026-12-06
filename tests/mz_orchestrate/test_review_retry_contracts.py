@@ -15,7 +15,10 @@ def test_approved_unit_does_not_promote_a_repair_to_review_pass() -> None:
     assert "reopen both full reviews" in review
     assert "both roles have current qualified coverage" in review
     assert "Save `test_review` receipt only after both pass" in review
-    assert "Every new behavioral test must fail for its expected reason" in build
+    red = build.split("## red\n", 1)[1].split("## implementation\n", 1)[0]
+    assert "Every test of new or corrected behavior must fail for its expected reason" in red
+    assert "Report expected preservation passes separately" in red
+    assert "zero unexpected outcomes and no infrastructure failures" in red
 
 
 def test_scoped_followup_is_explicit_and_keeps_both_reviewer_lenses() -> None:

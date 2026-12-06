@@ -255,7 +255,7 @@ When nothing is ready or running, each repository's integration branch is checke
 1. Critical and major findings, failing tests, lint and type errors in the run's files, and lost speedups are the open items. With none, the run goes to the final gate. Otherwise the findings gate asks. **Fix** adds at most one fix unit per repository (`mz-dev-pipe:debug` for failing tests and bugs, `mz-dev-pipe:polish` for the rest) plus an `optimize` unit for each lost speedup, runs them, and checks again.
 1. The final gate lists, per repository, the start branch, the commits to land, the diffstat, the suite, lint and type results, each optimize unit's banked and re-measured value, the checkpoints and the fix units they added, open items, and any units that ended `blocked`, `skipped` or `failed`.
 
-Landing is `integrate.sh land`, a fast-forward: no merge commit in your checkout, nothing over uncommitted edits, never a push. If you committed during the gate, the sync and suite run once more, and green lands without asking again. If a checkout is on another branch or has uncommitted edits in the way, that repository is recorded as `landed: no` with the command for you to run. Nothing is forced.
+Landing fast-forwards your checkout to the verified commit shown in the gate. If the start branch or integration tip moves during approval, the affected checks and independent review are refreshed before the new commit goes to the gate. If the active branch differs or local edits would be overwritten, the report records the landing blocker.
 
 The report at `.mz/reports/<task>.md` has the outcome per repository, the unit table, final checks per round, open items, concerns raised by workers, and the failed-attempt branches that were kept for inspection.
 

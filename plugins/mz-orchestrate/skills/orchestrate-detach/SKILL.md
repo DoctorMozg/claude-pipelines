@@ -2,7 +2,7 @@
 name: orchestrate-detach
 description: 'Detaches worker sessions from this orchestrator so they stop taking units. Use when the user says "detach an agent" or "release a session". Not for changing a purpose (use orchestrate-attach).'
 argument-hint: '[<session name> ...] [all]'
-allowed-tools: SendMessage, AskUserQuestion, Read, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(git rev-parse *)
+allowed-tools: ListAgents, SendMessage, AskUserQuestion, Read, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(git rev-parse *)
 ---
 
 # Orchestrate Detach
@@ -56,6 +56,10 @@ For each chosen peer whose `current_unit` is set, ask one variant question, head
 For each peer ready to go: SendMessage `ORCH-DETACH` to `<name> [<ref>]`, then `peers.sh REGISTRY status <name> detaching`. The peer's `ORCH-BYE` brings `/orchestrate-attach bye`, which marks it `detached`. A peer that is gone from ListAgents, or a send that fails, is removed with `peers.sh REGISTRY remove <name>` and reported.
 
 Show a summary table: session, what happened to its unit, and the new status.
+
+## Verification
+
+Read back the registry and distinguish `detaching` from `detached`. The latter needs the peer's acknowledgement. Report a removed registry entry for an unreachable session as unconfirmed. For a running unit, retain its ID and the recorded choice so the orchestrator can check the unit result or handle its reassignment.
 
 ## Error Handling
 

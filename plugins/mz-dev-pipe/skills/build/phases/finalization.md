@@ -41,12 +41,13 @@ Read the file lists at <PROJECT_ROOT>/.mz/task/<task_name>/implementation.md and
 
 Review all modified and created files (both implementation and tests).
 
-This is the last gate before the task is declared complete. Check:
+Review the exact candidate and name the revision or working state in the report. Check:
 1. Implementation matches the plan completely
 2. No dead code, unused imports, or debug artifacts
 3. Code and tests are consistent with each other
 4. No regressions to existing functionality
 5. All reviewer feedback from previous rounds has been addressed
+6. Every changed area supports acceptance, required compatibility or verification. Verify any planned change to checks independently and cite concrete findings with affected callers.
 
 Output:
 - **VERDICT**: PASS or FAIL
@@ -125,14 +126,14 @@ Save report to `<PROJECT_ROOT>/.mz/task/<task_name>/optimization.md`.
 
 ### 10.2 Verify after refactor
 
-Re-dispatch `pipeline-lint-runner` and `pipeline-test-runner` (the full suite) in parallel, as in Phase 8.2-8.4, to ensure the refactor didn't break anything.
+Reuse Phase 8 evidence when the refactor leaves all checked inputs unchanged. Otherwise apply Phase 8.2–8.4 to the relevant checks and the full suite. Finish any mutating formatter or pre-commit step first. Parallelize only checks that cannot change one another's inputs.
 
-Emit the pre-dispatch manifest before launching the pair, and pass each role label as the agent's `description`:
+For a parallel pair, emit the pre-dispatch manifest and pass each role label as the agent's `description`:
 
 ```
 Dispatching post-refactor checks — 2 agents in parallel
 Purpose: confirm lint and the full suite stay green after the refactor
-- pipeline-lint-runner — lint and format check
+- pipeline-lint-runner — lint, format and type checks
 - pipeline-test-runner — full test suite run
 ```
 
@@ -146,7 +147,7 @@ Wave complete (post-refactor checks) — <returned>/<dispatched> agents returned
 
 An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned.
 
-**If any test regressed**: identify which refactor change caused the regression from the report, revert that specific change, and re-run checks. The green bar wins; the refactor loses.
+If a refactor introduced a failure, identify and undo only that task-authored change while preserving user edits, then rerun affected checks. Use the scoped fix loop if a change cannot be cleanly undone.
 
 ### 10.3 Review refactor
 
@@ -164,12 +165,12 @@ Verify that:
 3. Removals are genuinely dead (grep-verified, not just seemingly unused)
 4. Simplifications are correct
 
-Read all modified files and spot-check removals.
+Read all modified files and spot-check removals. Identify the revision or working state you reviewed. Include any edits from intervening fixes and formatters.
 
 VERDICT: PASS | FAIL
 ```
 
-**If FAIL**: Spawn `pipeline-coder`, with the decisions file path, to fix issues, re-run checks. Max 2 retries before escalating.
+**If FAIL**: Spawn `pipeline-coder`, with the decisions file path, to fix issues, then repeat 10.2 and obtain a fresh 10.3 review of the fixed candidate. Max 2 retries before escalating. If the refactor and checks did not change the Phase 9 review inputs, reuse that qualified review instead.
 
 Update state file phase to `optimized`.
 
@@ -196,10 +197,7 @@ Read the following files for context:
 - <PROJECT_ROOT>/.mz/task/<task_name>/benchmarks.md (baseline evidence, if planned)
 
 ## Current State
-- Linters: PASSING
-- Tests: PASSING
-- Code review: PASSED
-- Test review: PASSED
+<revision or working state and actual results and paths for RED/GREEN, lint, format, type checks, test review and final review. Include any documented gaps and approved limitations.>
 
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/completeness_check.md
 
@@ -210,6 +208,7 @@ Evaluate:
 4. Would a user/stakeholder consider this task DONE?
 5. Run the final implementation through the plan's normal user entry points, following its setup and realistic scenarios. Compare the observed outcomes with the Definition of Done and record the evidence in the report. A green suite alone does not establish these outcomes.
 6. Run any planned final benchmark under comparable conditions and cite the baseline and final evidence. Record any unavailable check and why.
+7. Confirm that review and check evidence covers the delivery state and that any required CI actually ran on the accepted revision when CI is in scope.
 
 Output:
 - **VERDICT**: PASS (task complete) or FAIL (task incomplete)
@@ -229,6 +228,7 @@ Output:
 
 **If PASS**:
 
+- Confirm the verdict used current evidence for every required check and review. If a later fix, rebase, formatting, fixture, dependency or environment change affects an input, rerun the affected checks or leave completion blocked with the missing evidence. Reuse still-valid evidence.
 - Set `Status: complete`, `phase_complete: true`, `what_remains: []`
 - Write a summary to `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md` listing all files changed, tests added, key decisions, and the Definition of Done and benchmark evidence. Include the `## Design Questions` section that `<PLUGIN_ROOT>/shared/question_review.md` describes under "Report section", built from the Phase 7 question review.
 - Report the task as complete with the observed outcomes from `completeness_check.md`, benchmark results where applicable, and any explicitly inapplicable checks.

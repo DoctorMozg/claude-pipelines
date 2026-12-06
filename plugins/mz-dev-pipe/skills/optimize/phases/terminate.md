@@ -34,7 +34,7 @@ Proceed to Phase 2. Read `phases/profile_and_hypothesize.md`.
 
 ## 6.4 Stop — final report
 
-Check the approved Definition of Done against the final tree. Reuse the real-system evidence from §5.2 for the final banked tree or from §1.1 if nothing was banked, when it still applies. Rerun affected workflow checks on the final tree if it changed since the last relevant verification. Record and report failed or unverified checks and what prevented verification. If a required behavior criterion remains open, sweep as in §6.5, keep the criterion in `what_remains`, and set `Status: failed` or `Status: blocked` as appropriate. Report the measured results and incomplete verification, then stop.
+Check the approved Definition of Done against the final tree. Reuse the Phase 5 evidence for the final banked tree or the Phase 1 evidence if nothing was banked, when the relevant inputs still match. Rerun affected checks and measurement when code, fixtures, dependencies, base revision or runtime configuration affected their evidence. If a changed measurement setup invalidates the before-and-after comparison, establish a new comparable baseline or report the comparison unverified. Record and report failed or unverified checks and their blockers. If a required criterion remains open, sweep as in §6.5, keep it in `what_remains`, and set `Status: failed` or `Status: blocked` as appropriate. Report the measured results and incomplete verification, then stop.
 
 Run the leftover sweep (§6.5) first. Then set `state.md` `Status: complete`, `Phase: 6`, `PhaseName: terminate`; mark the Phase 6 task tracker done.
 
@@ -48,7 +48,7 @@ Metric:  <metric_name> (<metric_unit>), direction <metric_direction>
 Baseline: <baseline_value>            [measurements/baseline.md]
 Final:    <running-best value>        [measurements/iter<N>_validated.md]
 Target:   <target_value | best effort>   — <met | not met>
-Cumulative gain: <X>% <faster|smaller|cheaper>   (geometric mean across banked iterations)
+Overall gain: <measured difference and relative change when defined>
 
 Banked changes (<count>):
 - iter<N> — <H# title>: <before> → <after> <unit>   (<gain>%, CV <cv>)   [measurements/iter<N>_validated.md]
@@ -59,7 +59,7 @@ Correctness:    every banked change passed <correctness_command | the manual che
 Definition of Done: <real workflow steps, expected and observed behavior, unverified checks with reasons>.
 ```
 
-- **Cumulative gain** is the geometric mean of the per-iteration speedup ratios — never the arithmetic sum of the per-iteration percentages. With no banked change the cumulative gain is 0% and the report states that plainly.
+- **Overall gain** compares the original baseline with the final measurement. Use the metric direction and identify whether a percentage describes reduction or increase in the metric. A chain of iteration percentages is not evidence of total change. With no banked change, point both readings to the baseline.
 - A run that stopped at the cap or on diminishing returns with the target unmet reports a **partial** result honestly — a partial gain is never presented as success.
 - Listing each measurement-artifact path lets the user re-check every number independently.
 

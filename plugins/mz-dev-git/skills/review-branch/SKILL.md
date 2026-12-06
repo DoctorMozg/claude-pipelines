@@ -90,6 +90,7 @@ Update `state.md` to `Phase: 2` before dispatch. When the agent returns, check t
 Once the agent completes:
 
 - Show the path to the generated report file
+- State the reviewed head and base and any stale or unavailable verification evidence
 - Print a brief summary of the verdict and key findings (critical bugs, missing tests, etc.)
 - If the agent found critical issues, highlight them explicitly
 
