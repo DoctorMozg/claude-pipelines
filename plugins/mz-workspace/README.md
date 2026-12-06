@@ -29,7 +29,7 @@ Open your agent in the directory containing your checkouts. The workspace direct
 
 ## Example
 
-Suppose `web` depends on `billing-sdk` through its root `package.json`. The SDK in turn uses `billing-api` through a generated client. The scanner picks up the package edge by name. Add the API edge to `.mz/workspace.json` with the client configuration as evidence.
+Suppose `web` declares `billing-sdk` in its root `pyproject.toml`. The SDK uses `settings.BILLING_SERVICE_URL` in `src/billing_sdk/client.py`, and the `billing-api` checkout defines the `billing-api` service in `compose.yaml`. With all three checkouts in `.mz/workspace.json`, the scanner discovers both dependencies automatically.
 
 ```json
 {
@@ -39,28 +39,24 @@ Suppose `web` depends on `billing-sdk` through its root `package.json`. The SDK 
     "billing-sdk": "packages/billing-sdk",
     "billing-api": "services/billing-api"
   },
-  "relationships": [
-    {
-      "source": "billing-sdk",
-      "target": "billing-api",
-      "kind": "api",
-      "evidence": "config/openapi-client.json"
-    }
-  ]
+  "relationships": []
 }
 ```
 
-The inventory paths are relative to the workspace root. Evidence in a declared relationship is relative to the source checkout, so the example points to `packages/billing-sdk/config/openapi-client.json`.
-
-Rescan, then run `/mz-workspace:workspace-query path web billing-api --require-fresh`. The result follows `web → billing-sdk → billing-api` and reports which files support each hop.
+Scan, then run `/mz-workspace:workspace-query path web billing-api --require-fresh`. The result follows `web → billing-sdk → billing-api` and reports the manifests for the package edge and the SDK source and Compose file for the API edge.
 
 ## What the graph covers
 
 - **npm.** Root `package.json` names and regular, development, peer, and optional dependencies.
 - **Python.** Root `pyproject.toml` names and static PEP 621 dependencies, including optional dependencies. Legacy Poetry dependencies and groups are also supported.
-- **Declared edges.** Add `api`, `deployment`, or additional `package` relationships to the inventory. Supply an evidence path for each edge.
+- **Git submodules.** A URL in `.gitmodules` creates a package edge when its repository slug uniquely matches an inventoried repo ID or checkout directory name.
+- **HTTP.** Python references such as `settings.BILLING_SERVICE_URL` or `settings.BILLING_API_URL` can resolve to a unique repo or Compose service name. The scanner also matches internal URL literals, including Kubernetes service DNS names and Compose hostnames.
+- **gRPC.** Python calls that instantiate a generated stub can match server-side registration of the same service. The scanner reads callable usage in application source and can use `.proto` declarations to resolve service identity.
+- **Messaging and infrastructure.** Connection records capture supported publish and subscribe wiring, broker and cache connections, and logical database access. Each record names its protocol, resource, scope, and role. The snapshot keeps observations with one side and flows inside a single repo.
+- **API contracts.** Supported OpenAPI and AsyncAPI files identify contract providers. Explicit spec references and supported checked-in client generation inputs link users to the spec repo.
+- **Declared edges.** For dynamic or unsupported dependencies, add an `api`, `deployment`, or `package` relationship to the inventory. Give each declaration an evidence path relative to its source checkout.
 
-The inventory selects one checkout per repo. Every edge points from the consumer to the provider. Package edges reflect declared dependencies matched by name. Check the consumer's dependency resolution when the runtime version or source matters.
+Inventory paths are relative to the workspace root, with one checkout selected per repo. Edges point from the consumer to the provider. Check the consumer's dependency resolution when the runtime package version or source matters.
 
 ## CLI
 
@@ -72,13 +68,19 @@ python3 "<plugin>/scripts/workspace.py" scan
 python3 "<plugin>/scripts/workspace.py" query deps web
 python3 "<plugin>/scripts/workspace.py" query consumers billing-api --transitive --require-fresh
 python3 "<plugin>/scripts/workspace.py" query path web billing-api --json
+python3 "<plugin>/scripts/workspace.py" query connections billing-api --direction incoming
+python3 "<plugin>/scripts/workspace.py" query resource KAFKA_ACCOUNT_CREATED_TOPIC --protocol kafka
 ```
 
 `deps` follows outgoing edges and `consumers` follows incoming edges. Both accept `--transitive`. `path` returns a shortest path by edge count. `--kind package`, `--kind api`, and `--kind deployment` filter the graph before traversal.
 
+`connections REPO` lists detected roles for a repo, with evidence and matching peers. `resource NAME` lists all observations with that exact resource name. Use `--protocol`, `--scope`, or `--direction incoming|outgoing` to narrow either query. For messaging, publishes are outgoing and subscriptions are incoming. Repo dependency edges follow consumers to providers.
+
 ### Freshness and exit codes
 
-Default queries read the saved graph without calling Git. They report freshness as `unchecked` and can return partial results with `status: incomplete`. Add `--require-fresh` to compare the inventory, current checkout revisions, and file fingerprints against the snapshot. The file check catches uncommitted manifest edits on the same commit.
+Default queries read the saved graph without calling Git. They report freshness as `unchecked` and can return partial results with `status: incomplete`. Add `--require-fresh` to compare the inventory, current checkout revisions, and file fingerprints against the snapshot. The check catches additions, edits, and deletions of candidate files in the working tree. Strict queries return only diagnostics when the data is stale or incomplete.
+
+Freshness describes the scanned inputs. Review conditional observations, missing peers, and unsupported client or deployment patterns in source before treating the result as a complete inventory.
 
 | Code | Meaning                                                                                                                                                          |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -87,6 +89,7 @@ Default queries read the saved graph without calling Git. They report freshness 
 | `3`  | A strict query found stale or incomplete data. A scan also uses this code for a coverage gap, a concurrent scan, or an input change detected before publication. |
 
 A scan publishes the whole snapshot atomically. If it stops before publication, queries can still read the previous snapshot.
+Run `scan` once after upgrading from snapshot format 1. The repository inventory still uses format 1.
 
 ## Data and network
 

@@ -8,12 +8,14 @@ import logging
 import sys
 from collections import defaultdict, deque
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
+from workspace_connections import INCOMING, OUTGOING, connection_peers, resource_key
 from workspace_inventory import (
     EDGE_KINDS,
     GRAPH_FILE,
-    SCHEMA_VERSION,
+    GRAPH_VERSION,
+    Connection,
     Edge,
     GraphSnapshot,
     WorkspaceError,
@@ -22,13 +24,18 @@ from workspace_inventory import (
     load_config,
     parse_edge,
     read_json,
+    relative_path,
     snapshot_digest,
     workspace_file,
     workspace_root,
 )
-from workspace_scan import check_freshness, scan_workspace
 
 LOGGER = logging.getLogger(__name__)
+CONNECTION_QUERIES = {"connections", "resource"}
+
+
+class QueriedConnection(Connection):
+    peers: list[str]
 
 
 class QueryResult(TypedDict):
@@ -39,6 +46,25 @@ class QueryResult(TypedDict):
     matches: list[str]
     edges: list[Edge]
     issues: list[str]
+    connections: NotRequired[list[QueriedConnection]]
+
+
+def valid_connection(row: object, repositories: set[str]) -> bool:
+    if not isinstance(row, dict):
+        return False
+    for field in ("repo", "kind", "name", "protocol", "scope", "role"):
+        value = row.get(field)
+        if not isinstance(value, str) or not value or any(ord(char) < 32 for char in value):
+            return False
+    evidence = row.get("evidence")
+    return (
+        row["repo"] in repositories
+        and row["role"] in INCOMING | OUTGOING
+        and isinstance(row.get("conditional"), bool)
+        and isinstance(evidence, list)
+        and bool(evidence)
+        and all(relative_path(path) == path for path in evidence)
+    )
 
 
 def required_snapshot(root: Path) -> GraphSnapshot:
@@ -50,11 +76,12 @@ def required_snapshot(root: Path) -> GraphSnapshot:
 
     if (
         not isinstance(raw, dict)
-        or raw.get("version") != SCHEMA_VERSION
+        or raw.get("version") != GRAPH_VERSION
         or not isinstance(raw.get("snapshot_id"), str)
         or not isinstance(raw.get("config_digest"), str)
         or not isinstance(raw.get("repositories"), dict)
         or not isinstance(raw.get("edges"), list)
+        or not isinstance(raw.get("connections"), list)
         or not isinstance(raw.get("issues"), list)
         or not isinstance(raw.get("repository_ids"), list)
         or not all(isinstance(item, str) for item in raw["issues"] + raw["repository_ids"])
@@ -84,6 +111,9 @@ def required_snapshot(root: Path) -> GraphSnapshot:
     for edge in raw["edges"]:
         if edge["source"] not in raw["repositories"] or edge["target"] not in raw["repositories"]:
             raise WorkspaceError("Snapshot edge refers to an unscanned repo. Run workspace scan.")
+    scanned = set(graph["repositories"])
+    if not all(valid_connection(row, scanned) for row in graph["connections"]):
+        raise WorkspaceError("Invalid connection in snapshot. Run workspace scan.")
     return graph
 
 
@@ -145,7 +175,11 @@ def query_graph(root: Path, args: argparse.Namespace) -> QueryResult:
         edges=[],
         issues=graph["issues"].copy(),
     )
+    if args.operation in CONNECTION_QUERIES:
+        result["connections"] = []
     if args.require_fresh:
+        from workspace_scan import check_freshness
+
         changed = check_freshness(root, load_config(root), graph)
         if changed:
             result["status"] = result["freshness"] = "stale"
@@ -154,6 +188,27 @@ def query_graph(root: Path, args: argparse.Namespace) -> QueryResult:
         result["freshness"] = "verified"
         if result["status"] == "incomplete":
             return result
+
+    if args.operation in CONNECTION_QUERIES:
+        if args.operation == "connections" and args.repository not in graph["repository_ids"]:
+            raise WorkspaceError(f"Unknown repository ID in snapshot: {args.repository}")
+        roles = {"incoming": INCOMING, "outgoing": OUTGOING}.get(args.direction)
+        by_repo = args.operation == "connections"
+        rows = [
+            row
+            for row in graph["connections"]
+            if (row["repo"] if by_repo else row["name"]) == args.repository
+            and (args.protocol is None or row["protocol"] == args.protocol)
+            and (args.scope is None or row["scope"] == args.scope)
+            and (roles is None or row["role"] in roles)
+        ]
+        keys = {resource_key(row) for row in rows}
+        peers = connection_peers([row for row in graph["connections"] if resource_key(row) in keys])
+        result["connections"] = [
+            QueriedConnection(**row, peers=sorted(peers.get(id(row), ()))) for row in rows
+        ]
+        result["matches"] = sorted({row["name"] if by_repo else row["repo"] for row in rows})
+        return result
 
     names = [args.repository] if args.target is None else [args.repository, args.target]
     for name in names:
@@ -189,11 +244,16 @@ def create_parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="Discover repos and install workspace guidance.")
     commands.add_parser("scan", help="Refresh the dependency snapshot.")
     query = commands.add_parser("query", help="Query the saved snapshot.")
-    query.add_argument("operation", choices=("deps", "consumers", "path"))
+    query.add_argument(
+        "operation", choices=("deps", "consumers", "path", "connections", "resource")
+    )
     query.add_argument("repository")
     query.add_argument("target", nargs="?")
     query.add_argument("--transitive", action="store_true", help="Follow all reachable edges.")
     query.add_argument("--kind", choices=EDGE_KINDS, help="Include only edges of this kind.")
+    query.add_argument("--direction", choices=("incoming", "outgoing"), help="Filter by role.")
+    query.add_argument("--protocol", help="Filter connection records by transport or protocol.")
+    query.add_argument("--scope", help="Filter connection records by resource scope.")
     query.add_argument("--json", action="store_true", help="Emit structured output.")
     query.add_argument("--require-fresh", action="store_true", help="Verify local scan inputs.")
     return parser
@@ -215,11 +275,21 @@ def print_query(result: QueryResult, *, json_output: bool, operation: str) -> No
     for edge in result["edges"]:
         evidence = ", ".join(edge["evidence"])
         print(f"  {edge['source']} → {edge['target']} ({edge['kind']}) — {evidence}")
+    for row in result.get("connections", []):
+        evidence = ", ".join(row["evidence"])
+        qualifier = ", conditional" if row["conditional"] else ""
+        peers = f" [{', '.join(row['peers'])}]" if row["peers"] else ""
+        print(
+            f"  {row['repo']} {row['role']} {row['name']} "
+            f"({row['protocol']}, {row['scope']}{qualifier}){peers} — {evidence}"
+        )
     for issue in result["issues"]:
         print(f"  {issue}")
 
 
 def publish_scan(root: Path) -> int:
+    from workspace_scan import check_freshness, scan_workspace
+
     path = workspace_file(root, GRAPH_FILE)
     lock_path = workspace_file(root, GRAPH_FILE.with_suffix(".lock"))
     with lock_path.open("a") as lock:
@@ -238,7 +308,12 @@ def publish_scan(root: Path) -> int:
         atomic_write(path, (json.dumps(graph, sort_keys=True) + "\n").encode())
 
     count = len(graph["repositories"])
-    print(f"Scanned {count} of {len(graph['repository_ids'])} repositories.")
+    edge_count = len(graph["edges"])
+    connection_count = len(graph["connections"])
+    print(
+        f"Scanned {count} of {len(graph['repository_ids'])} repositories. "
+        f"Found {edge_count} edges and {connection_count} connections."
+    )
     for issue in graph["issues"]:
         LOGGER.warning("%s", issue)
     return 3 if graph["issues"] else 0
@@ -252,6 +327,11 @@ def main() -> int:
             parser.error("path requires a target repo ID. deps and consumers take one repo ID.")
         if args.operation == "path" and args.transitive:
             parser.error("path already follows transitive dependencies.")
+        if args.operation in CONNECTION_QUERIES:
+            if args.transitive or args.kind is not None:
+                parser.error("connection queries accept --direction, --protocol, and --scope.")
+        elif args.direction is not None or args.protocol is not None or args.scope is not None:
+            parser.error("--direction, --protocol, and --scope require a connection query.")
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING, format="%(message)s"
     )

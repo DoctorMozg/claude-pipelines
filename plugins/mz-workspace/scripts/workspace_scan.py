@@ -13,8 +13,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from workspace_connections import connection_edges, merge_connections
+from workspace_contracts import contract_connections
+from workspace_infrastructure import infrastructure_connections
 from workspace_inventory import (
-    SCHEMA_VERSION,
+    GRAPH_VERSION,
     Edge,
     GraphSnapshot,
     RepoState,
@@ -25,6 +28,9 @@ from workspace_inventory import (
     valid_checkout,
     workspace_git,
 )
+from workspace_kafka import kafka_connections
+from workspace_protocols import protocol_connections
+from workspace_services import discover_services, signal_path
 
 LOGGER = logging.getLogger(__name__)
 NPM_INPUT = "package.json"
@@ -78,9 +84,37 @@ def _read_input(checkout: Path, relative: str) -> bytes | None:
 
 
 def _read_inputs(checkout: Path, evidence: set[str], issues: list[str]) -> dict[str, bytes]:
+    required = evidence | {NPM_INPUT, PYTHON_INPUT}
+    try:
+        paths = workspace_git(
+            checkout,
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.py",
+            "*.proto",
+            "*.rs",
+            "*.sh",
+            "*.yml",
+            "*.yaml",
+            "*.toml",
+            "*.json",
+            "Makefile",
+            "*/Makefile",
+            ".gitmodules",
+        ).split("\0")
+    except WorkspaceError as exc:
+        issues.append(str(exc))
+        paths = []
+    automatic = {path for path in paths if signal_path(path)}
     inputs: dict[str, bytes] = {}
-    for filename in sorted(evidence | {NPM_INPUT, PYTHON_INPUT}):
+    for filename in sorted(required | automatic):
         try:
+            if filename not in required and (checkout / filename).is_symlink():
+                continue
             content = _read_input(checkout, filename)
         except WorkspaceError as exc:
             issues.append(str(exc))
@@ -212,6 +246,7 @@ def _edges(
     config: WorkspaceConfig,
     repositories: dict[str, RepoState],
     manifests: dict[str, list[Package]],
+    discoveries: list[Edge],
     issues: list[str],
 ) -> list[Edge]:
     providers: dict[tuple[str, str], list[str]] = defaultdict(list)
@@ -235,6 +270,9 @@ def _edges(
                         for repo in (source, target)
                     )
 
+    for edge in discoveries:
+        relationships[(edge["source"], edge["target"], edge["kind"])].update(edge["evidence"])
+
     for edge in config.relationships:
         source, target = edge["source"], edge["target"]
         unknown = sorted({source, target} - config.repositories.keys())
@@ -256,10 +294,11 @@ def _edges(
 
 
 def scan_workspace(root: Path, config: WorkspaceConfig) -> GraphSnapshot:
-    """Read selected working trees and build a deterministic graph of their manifest evidence."""
+    """Read selected working trees and build a deterministic graph of local evidence."""
     evidence = _repo_inputs(config)
     repositories: dict[str, RepoState] = {}
     manifests: dict[str, list[Package]] = {}
+    sources: dict[str, dict[str, bytes]] = {}
     issues: list[str] = []
     seen: dict[Path, str] = {}
     for repo, relative in sorted(config.repositories.items()):
@@ -281,16 +320,25 @@ def scan_workspace(root: Path, config: WorkspaceConfig) -> GraphSnapshot:
             path=relative, head=checkout.head, dirty=dirty, inputs=_fingerprints(inputs)
         )
         manifests[repo] = _collect_packages(inputs, repo_issues)
+        sources[repo] = {path: content for path, content in inputs.items() if signal_path(path)}
         issues.extend(f"{repo}: {issue}" for issue in repo_issues)
 
-    edges = _edges(config, repositories, manifests, issues)
+    discovered, connections = discover_services(sources, config.repositories)
+    connections.extend(protocol_connections(sources, config.repositories))
+    connections.extend(infrastructure_connections(sources, config.repositories))
+    connections.extend(contract_connections(sources, config.repositories, connections))
+    connections.extend(kafka_connections(sources, config.repositories))
+    connections = merge_connections(connections)
+    discovered.extend(connection_edges(connections))
+    edges = _edges(config, repositories, manifests, discovered, issues)
     graph = GraphSnapshot(
-        version=SCHEMA_VERSION,
+        version=GRAPH_VERSION,
         snapshot_id="",
         config_digest=config_digest(config),
         repository_ids=sorted(config.repositories),
         repositories=repositories,
         edges=edges,
+        connections=connections,
         issues=issues,
     )
     graph["snapshot_id"] = snapshot_digest(graph)
@@ -329,6 +377,10 @@ def check_freshness(root: Path, config: WorkspaceConfig, graph: GraphSnapshot) -
             path for path in before.keys() | inputs.keys() if before.get(path) != inputs.get(path)
         )
         if changed_paths:
-            changes.append(f"{repo}: graph inputs changed ({', '.join(changed_paths)})")
+            examples = ", ".join(changed_paths[:8])
+            remaining = len(changed_paths) - 8
+            if remaining > 0:
+                examples += f", and {remaining} more"
+            changes.append(f"{repo}: graph inputs changed ({examples})")
     LOGGER.debug("Found %d changes since the workspace scan", len(changes))
     return changes

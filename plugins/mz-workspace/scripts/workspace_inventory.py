@@ -15,6 +15,7 @@ from typing import TypedDict, cast
 CONFIG_FILE = Path(".mz/workspace.json")
 GRAPH_FILE = Path(".mz/workspace-graph.json")
 SCHEMA_VERSION = 1
+GRAPH_VERSION = 2
 EDGE_KINDS = ("package", "api", "deployment")
 IGNORED_DIRS = {"node_modules", "vendor", "venv", "__pycache__"}
 START = "<!-- mz-workspace:start -->"
@@ -40,6 +41,17 @@ class RepoState(TypedDict):
     inputs: dict[str, str]
 
 
+class Connection(TypedDict):
+    repo: str
+    kind: str
+    protocol: str
+    name: str
+    scope: str
+    role: str
+    evidence: list[str]
+    conditional: bool
+
+
 class GraphSnapshot(TypedDict):
     version: int
     snapshot_id: str
@@ -47,6 +59,7 @@ class GraphSnapshot(TypedDict):
     repository_ids: list[str]
     repositories: dict[str, RepoState]
     edges: list[Edge]
+    connections: list[Connection]
     issues: list[str]
 
 
@@ -82,6 +95,7 @@ def workspace_git(path: Path, *args: str) -> str:
             ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(path), *args],
             capture_output=True,
             text=True,
+            errors="surrogateescape",
             check=False,
             timeout=15,
         )
@@ -224,8 +238,11 @@ def managed_instructions(agents: str) -> str:
             START,
             "## Workspace dependencies",
             "",
+            "Run workspace-scan to discover dependencies from the configured checkouts.",
             "Use the workspace-query skill to find dependencies, consumers, or a path "
             "between two repositories before planning a cross-repo change.",
+            "Use its connections and resource queries to inspect directional connections "
+            "and their source evidence.",
             "Use `--require-fresh` when scoping implementation. Refresh stale results with "
             "workspace-scan, inspect the evidence files, and read each selected "
             "repository's own instructions.",
