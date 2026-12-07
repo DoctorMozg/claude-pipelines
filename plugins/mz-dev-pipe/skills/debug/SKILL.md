@@ -16,6 +16,12 @@ Orchestrates bug work in two modes selected by the `certainty:` parameter:
 
 The two modes share Phase 0 setup, then diverge into separate phase files. The user-approval gate runs in high mode only — low mode produces a read-only report.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
+Run Phase 0 before you read any project code: your first tool calls resolve `PROJECT_ROOT`, run `printenv MZ_DEV_PIPE_AUTO_APPROVE` and write `state.md`. Your next call reads the first phase file. Agents do the work: `pipeline-tooling-detector` and `pipeline-researcher` diagnose, `pipeline-test-writer` writes the regression test, `pipeline-coder` writes the fix, `pipeline-test-runner` and `pipeline-lint-runner` verify, and `pipeline-code-reviewer` plus question review check it. You never edit project source or test files yourself, even when the fix is one line: an inline fix skips the reviews the final report claims, and an unattended run has nobody to notice.
+
 ## When to Use
 
 A bug, error or failing test with an observable symptom and a reproducer (or one that can be written), fixed at the root cause (`certainty:high`, the default); or a suspected, unconfirmed issue with a testable claim, investigated and reported without a fix (`certainty:low`).

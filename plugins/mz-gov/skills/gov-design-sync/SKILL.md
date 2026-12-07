@@ -11,6 +11,10 @@ allowed-tools: Agent(gov-provenance-recorder), Agent(gov-design-composer), Agent
 
 A design doc built by `gov-program` is a view of its ADRs: every decision it states cites an ADR, and its `## Decision index` lists each one with a body hash. ADRs change after that. They get superseded, new ones join with `Part of:` the doc, and an accepted ADR is sometimes amended. This skill finds what moved with `gov-program.sh check`, has `gov-design-composer` rewrite only the sections those ADRs touch, runs the full coverage check on the result, and after a human signs off rewrites the doc in place with a revision line and fresh provenance. It never edits a decision: a gap that needs an ADR to say more stops the run and points at `/govern`.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 - An ADR in a design doc's index was superseded, rejected or deprecated.

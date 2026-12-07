@@ -11,6 +11,10 @@ allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, 
 
 Discipline skill that finds existing vault notes that should be linked to or from a given note. Dispatches `link-suggester` to search by keyword and title mentions, then uses typed relationship labels (`supports`, `contradicts`, `extends`, `example-of`, `prerequisite-for`, `see-also`) for each proposed link. All wikilinks require explicit user approval before being written. Writes wikilinks in-body where topically appropriate, or in a `## Related` section otherwise.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Finding existing vault notes that should link to or from a given note, with typed relationship labels and approval before any link is written.

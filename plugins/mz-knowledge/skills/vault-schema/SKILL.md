@@ -11,6 +11,10 @@ allowed-tools: Agent, Read, Write, Grep, Glob, Bash(git rev-parse *), Bash(mkdir
 
 Discipline skill that manages a flat YAML schema DSL at `.mz/vault-schema.yml` and governs vault frontmatter compliance. The `validate` mode dispatches `schema-validator` to produce severity-labeled findings against declared note_types. The `migrate` mode turns `Critical:` findings into an approval-gated migration plan, writes a rollback manifest before any write, and patches non-conforming frontmatter only after explicit user approval.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Declaring a vault schema, checking notes against it, or back-filling missing frontmatter after a schema change.

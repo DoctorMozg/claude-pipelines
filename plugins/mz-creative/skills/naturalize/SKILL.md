@@ -11,6 +11,10 @@ allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.s
 
 Rewrites machine-sounding text in one pass with no approval gates. A script scans the text, `expert-naturalizer` (sonnet) edits only what it flagged plus the shapes the structural reference describes and removes banned punctuation, and checks confirm every fact unit survived and no new tell appeared, with one fix-only re-dispatch. Word lists live only in the script's pattern table, which the agent never reads. It doesn't make text pass AI detectors, and `voice:` moves text toward a writer's measured habits without impersonating them. File input is overwritten in place, with the original kept in the task folder and a diff shown at the end.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Rewrites existing AI-generated prose so it reads as human-written, or audits it for AI tells.

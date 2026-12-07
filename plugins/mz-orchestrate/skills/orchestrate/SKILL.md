@@ -15,6 +15,10 @@ Each unit runs in its own git worktree through the mozg skill that fits it, on a
 
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Run every phase before the final message.
+
 ## When to Use
 
 - The user has a plan and wants it carried out by several workers in parallel.

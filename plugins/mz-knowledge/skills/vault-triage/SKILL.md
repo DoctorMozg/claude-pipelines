@@ -11,6 +11,10 @@ allowed-tools: Agent, Read, Write, Bash(git rev-parse *), Bash(mkdir *), Bash(da
 
 Discipline skill that runs a 30-second triage pump over a small batch of fleeting inbox notes. The `triage-scorer` agent scores each note with a deterministic heuristic ladder and proposes a default decision from a closed vocabulary (`promote | merge | discard | defer`). The user accepts the defaults wholesale or overrides individual decisions. Merge targets are never chosen by the agent — the user names them explicitly.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Clearing a backlog of fleeting inbox notes in small fast batches, such as after a bursty capture session.

@@ -11,6 +11,10 @@ allowed-tools: Agent(gov-audit-reviewer), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov
 
 Audits already-written governance artifacts — ADRs, RFDs, and design docs — against a seven-axis quality rubric and reports where they fall short. Globs the artifact directories (or a user-supplied path/glob), runs `scripts/gov-check.sh` for the mechanical facts (status validity, provenance and sign-off, missing sections, supersede links, numbering), fans `gov-audit-reviewer` out one-per-artifact with its record's facts, collects each `VERDICT:`, and writes a single ranked review report with a per-artifact table plus an aggregate roll-up. This skill reads and reports only — it never edits an artifact. Hand the report to `govern` (to re-decide a failing record) or fix the artifact by hand.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Checking the quality of existing decision records (ADRs, RFDs and design docs), whether one artifact or a whole directory.

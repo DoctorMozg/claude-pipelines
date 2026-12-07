@@ -10,6 +10,10 @@ allowed-tools: Agent(design-researcher), Agent(design-document-writer), Agent(ui
 
 Takes a UI/UX design brief and produces a comprehensive design document with ASCII wireframes, Mermaid diagrams, and a WCAG 2.2 AA contrast report. Refines the draft through four specialist critics in parallel (ui-designer, ux-designer, art-designer, accessibility-specialist) with a WCAG hard gate, for up to 5 iterations per review cycle. If the cap is reached with findings still open, the user can accept them as unresolved and move on to the approval gate. Substantive changes requested at a gate start a fresh review cycle.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 A UI/UX design document or interface spec for a page, screen or flow of a software product. It produces a spec document, not an implementation.

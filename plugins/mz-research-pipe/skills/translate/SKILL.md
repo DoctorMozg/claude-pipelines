@@ -9,9 +9,13 @@ allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git 
 
 ## Overview
 
-Orchestrates a plan-approve-translate-verify flow for translating documents, READMEs, and i18n resources. Discovery produces a reviewable plan; an approval gate blocks every dispatch until the user confirms; parallel `pipeline-translator` waves produce output with Tier-1 structural checks inside each agent; an LLM-as-Judge sweep runs Tier-2 semantic review across all chunks; uncertainty-driven Tier-3 probes (Wiktionary, MyMemory, dedicated blind back-translation) spend budget only on chunks the earlier tiers flagged. Verification is always on.
+Orchestrates a plan-approve-translate-verify flow for translating documents, READMEs, and i18n resources. Discovery produces a reviewable plan; an approval gate blocks every dispatch until the user confirms; parallel `pipeline-translator` waves produce output with Tier-1 structural checks inside each agent; an LLM-as-Judge sweep runs Tier-2 semantic review across all chunks; Tier-3 probes (Wiktionary, MyMemory, blind back-translation) run only on chunks the earlier tiers flagged.
 
 Before isolated semantic judging or back-translation, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify each role's allowed context. Ordinary translation retains its glossary and project memory. Finish independent work before reporting unavailable isolated checks; missing required verification blocks completion without a passing claim.
+
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
 
 ## When to Use
 
@@ -27,7 +31,7 @@ Translating or localizing documents, READMEs, docs directories and i18n resource
 
 ## Input
 
-`$ARGUMENTS` is a natural-language request. Accepted forms: `translate <path> to <lang>` and `translate <path> to <lang> mode:<sidecar|inplace|i18n>`. There is no verification opt-in flag in the grammar — tiered verification is always on and its fixed cost is shown to the user at the approval gate. Source language defaults to auto-detect; output mode defaults to `sidecar`. Empty or ambiguous arguments escalate via AskUserQuestion — never guess.
+`$ARGUMENTS` is a natural-language request. Accepted forms: `translate <path> to <lang>` and `translate <path> to <lang> mode:<sidecar|inplace|i18n>`. Tiered verification is always on; the approval gate shows its fixed cost. Source language defaults to auto-detect; output mode defaults to `sidecar`. Empty or ambiguous arguments escalate via AskUserQuestion — never guess.
 
 - `unit:<path>` — worker mode, see Worker Mode below.
 
@@ -42,8 +46,8 @@ With a `unit:<path>` token, `<PLUGIN_ROOT>/shared/worker-mode.md` overrides ever
 - **Source language.** Take the spec's if it names one; otherwise auto-detect as usual. When every detection tier fails, that is a blocker; never assume English.
 - **Output mode.** Use the spec's `mode:`; with none, the default `sidecar`. `inplace` only with a literal `mode:inplace` in the spec. Every output path must match an `owns` glob; a path outside `owns` is a blocker, not an edit. A `FILE_EXISTS` flag on a path inside `owns` is fine to overwrite, since the unit owns it. Name it under `## Concerns` when the file isn't a previous run's output.
 - **Glossary and register.** The spec's glossary and style decisions win over the seeded glossary, and are passed to every translator as hard constraints. For terms the spec doesn't settle, use the seeded glossary as the skill does and record the choices in `glossary.json`. The skill's default register for the target language stands; a term that has no safe rendering and can't stay verbatim is a blocker.
-- **Plan gate (Phase 1.5).** Auto-approve per worker-mode.md, "Gates": write state, emit the plan as the Surface 1 message, skip the AskUserQuestion selector and continue as on Approve. No feedback loop runs, so `approval_iterations` stays 0 and `MAX_APPROVAL_ITERATIONS` never applies. Log it as `outcome: auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`.
-- **Pipeline.** Run every phase and dispatch every agent: `pipeline-researcher` for discovery and glossary, `pipeline-translator` for each chunk, the Tier-2 judges and `pipeline-back-translator` for required blind back-translation alongside the other Tier-3 probes. Translating inline skips the structural and semantic checks the merge relies on. Pass the `owns` globs to every translator as a hard constraint.
+- **Plan gate (Phase 1.5).** Auto-approve per worker-mode.md, "Gates": write state, emit the plan as the Surface 1 message, skip the AskUserQuestion selector and continue as on Approve. Log it as `outcome: auto-approved (worker)` with `authority: mz-orchestrate DAG gate, unit <id>`.
+- **Pipeline.** Dispatch every agent: `pipeline-researcher` for discovery and glossary, `pipeline-translator` for each chunk, the Tier-2 judges and `pipeline-back-translator` for required blind back-translation alongside the other Tier-3 probes. Translating inline skips the structural and semantic checks the merge relies on. Pass the `owns` globs to every translator as a hard constraint.
 - **Blockers.** A translator `BLOCKED`, a second `NEEDS_CONTEXT` from the same chunk, and any other point where the skill would ask: finish the chunks that don't depend on the answer, record the question and its options in `state.md`, set `Status: blocked` and end `STATUS: BLOCKED`. A chunk with an unresolved `Critical:` after Phase 6 is `DONE_WITH_CONCERNS`, as the skill already reports it.
 - **Final message.** After the Verification block, add `## Files changed` (one translated output path per line), then `## Verify` (the brief's `verify` command and its result, or not run and why), `## Concerns` or `## Blocker` when they apply, and the status line last. Don't commit.
 
@@ -125,11 +129,11 @@ Read `phases/discovery_and_planning.md` at phase entry and run steps 1.1 through
 
 - **Reject** → state `aborted_by_user`, stop. Do not proceed.
 
-- **Any other reply (feedback)** → re-run affected Phase 1 sub-steps, overwrite the plan, return to this gate, re-read `<task_dir>/translation_plan.md`, re-emit the entire plan message from scratch with the full new contents, re-present the selector. Increment `approval_iterations`; bounded by `MAX_APPROVAL_ITERATIONS`. This is a loop — repeat until the user explicitly approves. Never proceed to Phase 2 without explicit approval.
+- **Any other reply (feedback)** → re-run affected Phase 1 sub-steps, overwrite the plan, re-read `<task_dir>/translation_plan.md`, re-emit the whole plan message from scratch and re-present the selector. Increment `approval_iterations`; bounded by `MAX_APPROVAL_ITERATIONS`. This is a loop — repeat until the user explicitly approves. Never proceed to Phase 2 without explicit approval.
 
 - **No answer** → set `Status: blocked`, keep `awaiting approval: plan gate`, stop. A missing answer is never approval.
 
-- **Cap reached** → when `approval_iterations` reaches `MAX_APPROVAL_ITERATIONS`, follow the escalation branch in `phases/discovery_and_planning.md` Phase 1.5 "Iteration accounting" — it is the single source of truth for the three-choice escalation (abort / approve as-is / one final narrow revision with counter reset). Do not re-state the logic here; the phase file owns it.
+- **Cap reached** → when `approval_iterations` reaches `MAX_APPROVAL_ITERATIONS`, follow the escalation branch in `phases/discovery_and_planning.md` Phase 1.5 "Iteration accounting"; that phase file alone owns the three-choice escalation.
 
 ### Phases 2–6
 

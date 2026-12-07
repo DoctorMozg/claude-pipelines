@@ -11,6 +11,10 @@ allowed-tools: Agent(gov-critic-consistency), Agent(gov-thread-finder), Agent(go
 
 `gov-review` scores records one at a time, and `gov-design-sync` rebuilds one design doc. Neither reads the whole set at once, which is where most problems sit: two accepted ADRs that can't both hold, an ADR that depends on a superseded one, a design doc whose ADRs moved, a choice the code makes that no record holds, and questions a record left open that nobody came back to. This skill finds them. A script checks the links between records, `gov-critic-consistency` reads the accepted ADRs together, the blind probe tests each design doc against its ADRs, `pipeline-researcher` reads the code for unrecorded choices, and `gov-thread-finder` lists the open threads. The result is one report, ranked by severity. Each finding names the command that fixes it. Nothing is edited.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 - The user wants the decision records checked as a whole: "validate our ADRs", "do our ADRs contradict each other", "what decisions are we missing".

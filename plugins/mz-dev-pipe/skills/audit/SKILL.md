@@ -16,6 +16,10 @@ Orchestrates a multi-lens codebase audit and produces a ranked findings report. 
 
 No code is modified in either mode. Hand the summary to `build`, `debug`, or `polish` to act on it.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 A report-only hunt for problems across multiple files and concern categories, as a quick scan or a deeper pre-PR pass.

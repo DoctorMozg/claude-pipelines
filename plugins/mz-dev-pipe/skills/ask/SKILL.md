@@ -11,6 +11,10 @@ allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(g
 
 Orchestrates a read-only research pass that answers a user's question. The pipeline classifies the question, researches the codebase, optionally researches the web when external knowledge is required, then synthesizes a direct, sourced answer. It never modifies source code — the output is an answer presented in chat and a report saved under `.mz/reports/`.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Answering a question whose answer requires reading the codebase, the web, or both, with a short sourced reply in chat.

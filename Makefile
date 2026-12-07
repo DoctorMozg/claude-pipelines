@@ -2,8 +2,8 @@
 
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 CLAUDE ?= claude
-# Pinned, so a run is reproducible; bump the sha to take a newer mzeval.
-MZEVAL ?= uvx --from git+https://github.com/DoctorMozg/mozg-eval-pipelines@ac92a08 mzeval
+# Pinned, so a run is reproducible; bump the version to take a newer mzeval (PyPI: mozg-eval).
+MZEVAL ?= uvx --from mozg-eval==0.2.2 mzeval
 EVAL_DRIVER ?= claude
 EVAL_MODEL ?= $(if $(filter codex,$(EVAL_DRIVER)),gpt-6.1-sol,sonnet)
 # Pinned, so judge-scored results stay comparable across runs and releases. Needs ANTHROPIC_API_KEY.

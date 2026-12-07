@@ -11,6 +11,10 @@ allowed-tools: Agent, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/workspace.py *)
 
 Build the local dependency snapshot, then use small-model subagents to review source evidence in each configured checkout. Use their findings to explain gaps and identify patterns the scanner should support.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 Use this to build the first snapshot or refresh it after the repository inventory or dependency evidence changes.

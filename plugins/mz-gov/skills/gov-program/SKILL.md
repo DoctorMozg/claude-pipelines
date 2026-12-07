@@ -11,6 +11,10 @@ allowed-tools: Agent(gov-router), Agent(gov-provenance-recorder), Agent(gov-deco
 
 A design doc is a collection of decisions. This skill takes a goal, or an existing design doc or proposal, and records it so the ADRs cover the doc completely: every statement in the finished doc is a decision recorded in an ADR or a given with a source, and no question the doc answers is left that its ADRs can't. It interviews the user once, researches the code, prior art and the outside APIs involved, splits the architecture into a decision ledger (Gate 1), researches and drafts each decision as a child ADR through `govern`'s critic panel, checks the ADRs against each other, composes the design doc from them, and proves coverage with a claim audit and a blind probe. Nothing is recorded until a human approves every artifact (Gate 2). After that, the ADRs are the source of truth, and `/gov-design-sync` rebuilds the doc when they change.
 
+### Agent dispatch
+
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+
 ## When to Use
 
 - A new system or subsystem whose design will rest on several decisions: "design the comment-reply service and record the decisions".
