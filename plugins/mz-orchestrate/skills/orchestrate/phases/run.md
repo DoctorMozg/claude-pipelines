@@ -8,7 +8,7 @@ For long deterministic checks and evals on a fixed worktree, save the normal che
 
 You orchestrate only. Workers write the code; the resolver resolves conflicts; you dispatch, merge, verify and ask.
 
-Every status message you post, whether a watchdog check, a merge, a wave rollup, a result or a gate, ends with the line `dag.sh DAG summary <UNIT_DEADLINE in minutes> <MAX_WORKERS>` prints, quoted as it is. It counts the units done, running and waiting, the dependency waves left, and the time left, from how long the finished units took. Refer to a unit by its id, which already carries its name.
+While `Phase` is `run` or `final`, every status message you post, whether a watchdog check, a merge, a wave rollup, a result or a gate, ends with the line `dag.sh DAG summary <UNIT_DEADLINE in minutes> <MAX_WORKERS>` prints, quoted as it is. It counts the units done, running and waiting, the dependency waves left, and the time left, from how long the finished units took. Refer to a unit by its id, which already carries its name.
 
 Read `<SKILL_DIR>/phases/backends.md` before the first dispatch: it says how each backend is dispatched, how its result comes back, and how silent units are caught.
 

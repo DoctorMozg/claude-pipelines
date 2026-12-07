@@ -152,3 +152,5 @@ Write `<PROJECT_ROOT>/.mz/reports/<task_name>.md`:
 - **Kept branches**: failed attempts whose branches and worktrees stay for inspection.
 
 Show the report's Outcome lines in chat with the report's path. Set `Phase: done`, `phase_complete: true`. `Status` is `aborted_by_user` after Abort or Stop, `blocked` when a unit ended `blocked` (its question stays in `what_remains`), and otherwise `complete` with `what_remains: []`.
+
+The orchestration ends here, whatever the `Status`: stop closing messages with the `dag.sh DAG summary` line, including for any work the user asks for afterwards in this session.
