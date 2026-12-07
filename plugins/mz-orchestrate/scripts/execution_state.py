@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-type Json = str | int | float | bool | None | list[Json] | dict[str, Json]
+type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 type Object = dict[str, Json]
 PHASES = ("test_author", "test_review", "red", "implementation", "verification")
 PROCEDURE = "v1"

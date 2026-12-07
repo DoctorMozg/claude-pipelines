@@ -221,12 +221,13 @@ node --inspect-brk app.js
 
 ```python
 import tracemalloc
-tracemalloc.start(25)   # 25 = stack depth per allocation
+
+tracemalloc.start(25)  # 25 = stack depth per allocation
 # ... workload ...
 snap1 = tracemalloc.take_snapshot()
 # ... more workload ...
 snap2 = tracemalloc.take_snapshot()
-for stat in snap2.compare_to(snap1, 'lineno')[:10]:
+for stat in snap2.compare_to(snap1, "lineno")[:10]:
     print(stat)
 ```
 

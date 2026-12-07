@@ -868,8 +868,9 @@ class TestTrigger:
         capture_runner({**capture_env, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"})
 
         _wait_for(
-            lambda: (memory / ".lessons-curated").exists()
-            and not (memory / ".curate.lock").exists()
+            lambda: (
+                (memory / ".lessons-curated").exists() and not (memory / ".curate.lock").exists()
+            )
         )
         assert curator.called
         assert _mark(project) == "5"

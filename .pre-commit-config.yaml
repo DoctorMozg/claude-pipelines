@@ -14,7 +14,7 @@ repos:
           - mdformat-frontmatter==2.1.2
           - mdformat-tables
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.13.3
+    rev: v0.17.6
     hooks:
       - id: ruff-check
       - id: ruff-format

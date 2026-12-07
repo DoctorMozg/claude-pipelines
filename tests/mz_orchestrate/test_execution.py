@@ -12,7 +12,7 @@ from typing import TypedDict, cast
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "plugins/mz-orchestrate/scripts/execution.py"
-type Json = str | int | float | bool | None | list[Json] | dict[str, Json]
+type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 type Object = dict[str, Json]
 
 
