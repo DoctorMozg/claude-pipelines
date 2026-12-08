@@ -2,6 +2,17 @@
 
 # mozg-pipelines
 
+<p align="center">
+  <a href="https://github.com/DoctorMozg/claude-pipelines/actions/workflows/pre-commit.yml"><img src="https://img.shields.io/github/actions/workflow/status/DoctorMozg/claude-pipelines/pre-commit.yml?branch=master&amp;label=checks&amp;logo=github&amp;style=flat" alt="checks" /></a>
+  <a href="https://github.com/DoctorMozg/claude-pipelines/releases"><img src="https://img.shields.io/github/v/release/DoctorMozg/claude-pipelines?sort=semver&amp;logo=github&amp;label=release&amp;style=flat" alt="GitHub release" /></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/Claude%20Code-A44716?style=flat&amp;logo=claude" alt="Claude Code" /></a>
+  <a href="plugins/mz-base/shared/review-isolation.md#qualify-the-execution-path"><img src="https://img.shields.io/badge/Codex-30343B?style=flat" alt="Codex" /></a>
+  <a href="plugins/mz-base/shared/host-t3.md"><img src="https://img.shields.io/badge/T3%20Code-6445A3?style=flat" alt="T3 Code" /></a>
+  <a href="#plugins"><img src="https://img.shields.io/badge/Marketplace-6445A3?style=flat" alt="Plugin marketplace" /></a>
+  <a href="plugins/mz-orchestrate/README.md"><img src="https://img.shields.io/badge/Orchestration-126B67?style=flat" alt="Agent orchestration" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1D5EAA?style=flat" alt="License: Apache-2.0" /></a>
+</p>
+
 Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomous development pipelines, code review, deep research, and writing — all as slash commands.
 
 ## Workflows
