@@ -11,6 +11,7 @@ Read applicable repository rules and establish the starting revision or working 
 - **Tests**: detect test framework and run relevant tests
 - **Linters and types**: use the configured project checks. With pre-commit, use `pre-commit run --files <explicit task paths>` for its configured lint and format checks, scoped to the assessment's task files and safe to run under the checkout rule above. Record an unconfigured checker explicitly.
 - **Custom checks**: grep, file existence, behavioral checks
+- **CI checks on a PR**: when a criterion is a failing CI check, read its failing log before triage. On T3 Code, load `mcp__t3-code__ci_logs` with ToolSearch (see `<PLUGIN_ROOT>/shared/host-t3.md`) and call it with the PR `number`, plus `check` for one named job and `tailLines` when the default 200 lines miss the error. Elsewhere, or when the call fails, reproduce the job's command locally, as for any other failing check. Read logs only; never re-run CI unless the user asks.
 
 Record the command, setup, observed result and checked state for each criterion. Separate pre-existing or unavailable checks from failures this task introduces. Cleanup and residue criteria have no check of their own; they stay `pending` until Phase 5.
 
@@ -53,7 +54,7 @@ Behavioral criteria flagged `uncovered` enter the **TDD lane**: in Phase 4, the 
 
 ### 1.3 Handle unclear criteria
 
-If any criterion is ambiguous or you can't determine how to verify it:
+If any criterion is ambiguous or you can't determine how to verify it, first consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the criteria verbatim and the key lines of the check output. Settle what it ANSWERS, and ask only the rest, with its recommendation first as "(Recommended)". Skip it under `advisor:off`, which is not part of the criteria. Then:
 
 Use AskUserQuestion:
 

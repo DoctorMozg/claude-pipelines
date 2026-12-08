@@ -361,3 +361,124 @@ class TestRefusal:
         )
         assert result.returncode == 1
         assert "codex CLI is not on PATH" in result.stderr
+
+
+def script(*args: object, code: int = 0) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        [BASH, str(SCRIPT), *map(str, args)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == code, result.stderr
+    return result
+
+
+class TestBriefForAT3Child:
+    def test_tells_the_child_to_branch_from_the_base_and_write_the_brief(
+        self, envelope: Callable[..., Path], repo: Path
+    ) -> None:
+        text = script("brief", envelope()).stdout
+        base = git(repo, "rev-parse", "HEAD")
+
+        assert f"git checkout -B orch/t1/WU-1 {base}" in text
+        assert "BEGIN unit.md\n# Unit WU-1: mul module\n" in text
+        assert "- owns: calc/mul.py, tests/test_mul.py\n" in text
+        assert "Add mul(a, b).\nEND unit.md" in text
+        assert (
+            "Use the mz-dev-pipe:build skill with the argument unit:.mz/orchestrate/unit.md" in text
+        )
+        assert "worktree: followed by the output of pwd" in text
+
+    def test_a_direct_unit_is_carried_out_without_a_skill(
+        self, envelope: Callable[..., Path]
+    ) -> None:
+        text = script("brief", envelope(skill="direct")).stdout
+
+        assert "Carry out the unit in .mz/orchestrate/unit.md yourself" in text
+        assert "Use the direct skill" not in text
+
+    def test_needs_an_envelope_with_a_base(self, tmp_path: Path) -> None:
+        bad = tmp_path / "bad.envelope"
+        bad.write_text("ORCH-UNIT v1\ntask: t1\nrepo: /nowhere\nEND ORCH-UNIT\n")
+
+        assert "is not a git repository" in script("brief", bad, code=1).stderr
+
+
+class TestFinishForAT3Child:
+    @pytest.fixture
+    def child(self, tmp_path: Path, repo: Path) -> Path:
+        """The checkout T3 prepared for a Codex child, after the child did the brief's steps."""
+        path = tmp_path / ".t3" / "worktrees" / "app" / "t3-9d1e"
+        git(repo, "worktree", "add", "-q", "-b", "t3/9d1e", str(path))
+        git(path, "checkout", "-q", "-B", "orch/t1/WU-1", git(repo, "rev-parse", "HEAD"))
+        (path / "calc" / "mul.py").write_text("def mul(a, b):\n    return a * b\n")
+        (path / "stray.txt").write_text("x\n")
+        return path
+
+    def finish(
+        self,
+        tmp_path: Path,
+        envelope: Callable[..., Path],
+        child: Path,
+        last: str = DONE,
+        **kw: str,
+    ) -> subprocess.CompletedProcess[str]:
+        message = tmp_path / "last-message.txt"
+        message.write_text(last)
+        return script("finish", child, envelope(**kw), tmp_path / "out", message)
+
+    def test_verifies_commits_the_owned_paths_and_reports_the_child_worktree(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path
+    ) -> None:
+        out = self.finish(tmp_path, envelope, child)
+        result = fields(out.stdout)
+
+        assert (result["status"], result["verify"]) == ("DONE", "pass")
+        assert result["worktree"] == str(child)
+        assert result["files"] == "calc/mul.py"
+        assert result["head-commit"] == git(child, "rev-parse", "HEAD")
+        assert git(child, "log", "-1", "--format=%s") == "orch WU-1: mul module"
+        assert git(child, "status", "--porcelain", "--untracked-files=all", "--", "stray.txt")
+
+    def test_a_failing_verify_is_reported(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path
+    ) -> None:
+        out = self.finish(tmp_path, envelope, child, verify="exit 1")
+
+        assert fields(out.stdout)["verify"] == "fail"
+
+    def test_a_message_without_a_status_line_fails(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path
+    ) -> None:
+        out = self.finish(tmp_path, envelope, child, last="I gave up.")
+
+        assert fields(out.stdout)["status"] == "FAILED"
+        assert "without a STATUS line" in notes(out.stdout)
+
+    def test_a_blocked_child_commits_nothing(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path
+    ) -> None:
+        out = self.finish(tmp_path, envelope, child, last="Which API?\nSTATUS: BLOCKED")
+        result = fields(out.stdout)
+
+        assert (result["status"], result["head-commit"]) == ("BLOCKED", "none")
+        assert git(child, "log", "-1", "--format=%s") == "base"
+
+    def test_a_worktree_on_another_branch_is_refused(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path
+    ) -> None:
+        git(child, "checkout", "-q", "-b", "elsewhere")
+        out = self.finish(tmp_path, envelope, child)
+
+        assert fields(out.stdout)["status"] == "FAILED"
+        assert "is not on branch orch/t1/WU-1" in notes(out.stdout)
+
+    def test_a_branch_that_lost_the_base_is_refused(
+        self, tmp_path: Path, envelope: Callable[..., Path], child: Path, repo: Path
+    ) -> None:
+        env = envelope()
+        orphan = git(child, "commit-tree", "HEAD^{tree}", "-m", "unrelated")
+        git(child, "checkout", "-q", "-B", "orch/t1/WU-1", orphan)
+        message = tmp_path / "last-message.txt"
+        message.write_text(DONE)
+        out = script("finish", child, env, tmp_path / "out", message)
+
+        assert "does not contain base-commit" in notes(out.stdout)

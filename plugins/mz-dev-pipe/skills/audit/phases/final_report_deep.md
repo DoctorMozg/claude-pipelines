@@ -20,6 +20,7 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and `<PROJECT_ROOT>/.mz/t
 - Files scanned: N
 - Lenses run (Wave A): correctness, security, performance, maintainability, reliability, stride_delta
 - Lenses run (Wave B, blinded): blinded_production, blinded_security, blinded_ops
+- Cross-family: <the `cross-family:` line from state.md, with `isolation: ambient (T3 delegate, <provider>/<model>)` when it ran>
 - Design questions: questions: N, sound: N, unclear: N, not_optimal: N, question_review: full | unanswered | ungraded | unavailable
 - Total findings located (before caps): <raw count>
 - Findings in report (after caps): <count>
@@ -97,3 +98,5 @@ Display:
 - Suggest `/build`, `/debug`, or `/polish` for the user to follow up on specific findings.
 
 Set `Status: complete`, `phase_complete: true`, `what_remains: []`.
+
+Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step. Skip it in worker mode too.

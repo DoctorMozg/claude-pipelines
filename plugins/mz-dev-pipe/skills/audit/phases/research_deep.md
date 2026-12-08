@@ -251,6 +251,14 @@ The question-review protocol, its prompt blocks and its dispatch invariants live
 
 Dispatch it as the typed `pipeline-design-questioner` (registered by mz-base, so any plugin prefix is `mz-base:`), never a fork, with no model override, in the same message as the three blinded researchers. Like them, it gets no scope.md and no Wave A findings; the only `.mz/task/` paths in its prompt are its two output files.
 
+### Wave B — Cross-Family Lens (T3 Code)
+
+Follow "Cross-family reviewer (T3 Code)" in `<PLUGIN_ROOT>/shared/review-isolation.md` and `<PLUGIN_ROOT>/shared/host-t3.md`. The orchestrator delegates, never a researcher. Detect the host once and record `host:` and the `cross-family:` line in `state.md`; worker mode and a plain host record `cross-family: unavailable (plain host)` and skip the rest.
+
+Before the Wave B message, start one child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief holds the three role blocks from `<PLUGIN_ROOT>/shared/blinded_lenses.md`, filled with the contents of `wave_b.diff` the way the researchers get it (the labelled file list for `scope:global`), and asks for one findings list per role. For a diff over about 100 KB, point it at `wave_b.diff`'s `git diff` command instead. Keep the `taskId` in `state.md`. The child is not one of the three researchers and doesn't count toward `wave_b_completed`.
+
+After the Wave B rollup, read the child (`t3_background_wait` while it runs, then `task_status`) and write its summary to `<PROJECT_ROOT>/.mz/task/<task_name>/findings_blinded_cross.md`.
+
 ### Wave B — Persist Responses
 
 After Wave B returns, the orchestrator writes each response:

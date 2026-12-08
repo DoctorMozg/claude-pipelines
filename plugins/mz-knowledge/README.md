@@ -117,6 +117,12 @@ Dispatched by the skills, not called directly.
 
 `vault-query-answerer` starts as a new instance with the question and explicit vault scope under the [review isolation contract](shared/review-isolation.md). It uses vault evidence, never earlier answers or inherited conversation. Startup instruction omission still needs runtime qualification for later rules and hook context. Independent work finishes before isolation failures are reported. An unavailable source-bound answer is not counted as completed; diagnostic reports may still finish with their missing checks disclosed.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- Every vault skill that stops for approval (`/obsidian-init`, `/process-notes`, `/vault-refactor`, `/vault-triage`, `/vault-schema`, `/vault-connect`, `/vault-provenance`, `/vault-research`, `/vault-health`, `/vault-ingest` and `/vault-review`) shows its plan in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the plan's path.
+
 ## Data and network
 
 Nothing is sent to the author: no script or agent in this plugin contacts the author or reports telemetry. Notes Claude reads become part of your Claude session, so they go to Anthropic under your own account's terms ([PRIVACY.md](https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md)).

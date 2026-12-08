@@ -114,6 +114,13 @@ Unless you abort, the run ends at the approval gate. The full design, wireframes
 └── state.md
 ```
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/design-document` shows each approval gate's artifact (the critique verdict and the finalized design) through T3's `send_to_user` tool, in full, instead of as a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- When `/design-document` has questions for you or is unsure how to proceed, it first sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
+
 ## Data and network
 
 **Local.** The skill and its eight agents run inside your Claude Code or Cowork session. The researcher reads files in your project to find components, tokens, styles, icons, fonts and accessibility conventions, within the `scope:` you set. It also reads any `@doc:` files you pass, and it doesn't open image references. The plugin ships no hooks, MCP servers or scripts.
@@ -131,6 +138,8 @@ Reject leaves the earlier files in place. No step of the skill edits your source
 **Network.** Only `design-researcher` has web tools, WebSearch and WebFetch. The skill itself is also allowed WebSearch. During intake and research it looks up how design systems handle the brief's problem area (settings, billing or onboarding, for example), which WCAG criteria apply to the components involved, and known pitfalls. Its source order is official design-system docs (Material Design, Apple HIG, Fluent, Carbon, Polaris), MDN, web.dev, caniuse, W3C WCAG documentation, vendor engineering blogs and HCI papers. It fetches public documentation pages, not authenticated ones. The model writes the queries from your brief, so leave out confidential details if that matters to you.
 
 The other seven agents have no web tools, and nothing in the plugin asks for any other network call. Your brief, the files the agents read and everything they write are processed by the Claude model in your session, under your own Anthropic account. Nothing is sent to the author: the plugin has no server, telemetry or analytics.
+
+- **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.
 
 ## Support
 

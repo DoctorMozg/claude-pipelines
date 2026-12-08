@@ -398,3 +398,181 @@ class TestCheckpoint:
 
         assert not probe.exists()
         assert str(probe) not in git(repo, "worktree", "list")
+
+
+@pytest.fixture
+def t3_worktree(repo: Path, tmp_path: Path) -> Path:
+    """A checkout the way T3 prepares one for a child: outside the repo, on a branch of its own."""
+    path = tmp_path / "home" / ".t3" / "worktrees" / "app" / "t3-4f2a9c"
+    git(repo, "worktree", "add", "-q", "-b", "t3/4f2a9c", str(path), "orchestrate/t")
+    return path
+
+
+def commit_in(worktree: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (worktree / rel).parent.mkdir(parents=True, exist_ok=True)
+        (worktree / rel).write_text(text)
+    git(worktree, "add", "-A")
+    git(worktree, "commit", "-q", "-m", "orch A")
+
+
+class TestT3Worktree:
+    @pytest.fixture(autouse=True)
+    def _branch(self, repo: Path, integration: Path, t3_worktree: Path) -> None:
+        # What the worker does in the prepared checkout before it starts.
+        git(t3_worktree, "checkout", "-q", "-B", "orch/t/A", "orchestrate/t")
+        commit_in(t3_worktree, {"src/a.py": "a\n"})
+
+    def test_merges_and_checks_scope_of_a_branch_made_there(
+        self, repo: Path, integration: Path, run: Run
+    ) -> None:
+        base = git(integration, "rev-parse", "HEAD")
+
+        assert run("scope", repo, base, "orch/t/A", "src/*").stdout == ""
+        assert run("merge", integration, "orch/t/A", "orch merge A").stdout == "state=staged\n"
+        run("conclude", integration)
+        assert (integration / "src" / "a.py").read_text() == "a\n"
+
+    def test_cleanup_removes_the_worktree_and_the_merged_branch(
+        self, repo: Path, integration: Path, t3_worktree: Path, run: Run
+    ) -> None:
+        run("merge", integration, "orch/t/A", "orch merge A")
+        run("conclude", integration)
+        run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t")
+
+        assert not t3_worktree.exists()
+        assert git(repo, "branch", "--list", "orch/t/A") == ""
+
+    def test_cleanup_tolerates_a_worktree_t3_already_removed(
+        self, repo: Path, integration: Path, t3_worktree: Path, run: Run
+    ) -> None:
+        run("merge", integration, "orch/t/A", "orch merge A")
+        run("conclude", integration)
+        shutil.rmtree(t3_worktree)
+        run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t")
+
+        assert git(repo, "branch", "--list", "orch/t/A") == ""
+
+    def test_cleanup_still_keeps_an_unmerged_branch(
+        self, repo: Path, t3_worktree: Path, run: Run
+    ) -> None:
+        result = run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t", code=1)
+
+        assert "not merged" in result.stderr
+        assert t3_worktree.exists()
+
+
+@pytest.fixture
+def remote(tmp_path: Path, repo: Path) -> Path:
+    bare = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", str(bare))
+    git(repo, "remote", "add", "origin", str(bare))
+    return bare
+
+
+@pytest.fixture
+def peer_clone(tmp_path: Path, remote: Path, repo: Path) -> Path:
+    """The linked machine's own clone of the project."""
+    git(repo, "push", "-q", "origin", "main")
+    clone = tmp_path / "laptop"
+    git(tmp_path, "clone", "-q", "-b", "main", str(remote), str(clone))
+    return clone
+
+
+class TestLinkedMachine:
+    def test_publish_pushes_the_base_under_its_own_name(
+        self, repo: Path, integration: Path, remote: Path, run: Run
+    ) -> None:
+        tip = git(integration, "rev-parse", "HEAD")
+        run("publish", repo, "origin", tip, "orch-base/t/A")
+
+        assert git(remote, "rev-parse", "refs/heads/orch-base/t/A") == tip
+        assert git(remote, "branch", "--list", "main", "orchestrate/t") == ""
+
+    @pytest.mark.parametrize(
+        "ref",
+        [
+            "main",
+            "orchestrate/t",
+            "orch/t",
+            "orch/t/../main",
+            "orch/t/A.lock",
+            "refs/heads/orch/t/A",
+        ],
+    )
+    def test_publish_refuses_a_ref_that_is_not_a_unit_ref(
+        self, repo: Path, integration: Path, remote: Path, run: Run, ref: str
+    ) -> None:
+        result = run("publish", repo, "origin", "HEAD", ref, code=1)
+
+        assert "not a unit ref" in result.stderr
+        assert git(remote, "branch", "--list") == ""
+
+    def test_publish_never_forces(
+        self, repo: Path, integration: Path, remote: Path, peer_clone: Path, run: Run
+    ) -> None:
+        run("publish", repo, "origin", "HEAD", "orch-base/t/A")
+        git(repo, "commit", "-q", "--allow-empty", "-m", "diverge", "--amend")
+        result = run("publish", repo, "origin", "HEAD", "orch-base/t/A", code=1)
+
+        assert "rejected" in result.stderr or "non-fast-forward" in result.stderr
+
+    def test_publish_names_a_missing_remote(self, repo: Path, run: Run) -> None:
+        result = run("publish", repo, "origin", "HEAD", "orch-base/t/A", code=1)
+
+        assert "no remote origin" in result.stderr
+
+    def test_fetch_brings_the_branch_a_linked_machine_pushed(
+        self,
+        repo: Path,
+        tmp_path: Path,
+        integration: Path,
+        remote: Path,
+        peer_clone: Path,
+        run: Run,
+    ) -> None:
+        git(peer_clone, "checkout", "-q", "-b", "orch/t/A")
+        commit_in(peer_clone, {"src/a.py": "a\n"})
+        git(peer_clone, "push", "-q", "origin", "orch/t/A")
+        out = fields(run("fetch", repo, "origin", "orch/t/A").stdout)
+
+        assert out["tip"] == git(peer_clone, "rev-parse", "HEAD")
+        assert git(repo, "rev-parse", "orch/t/A") == out["tip"]
+        base = git(repo, "rev-parse", "main")
+        assert run("scope", repo, base, "orch/t/A", "src/*").stdout == ""
+
+    def test_fetch_refuses_to_move_an_existing_local_branch(
+        self, repo: Path, tmp_path: Path, remote: Path, peer_clone: Path, run: Run
+    ) -> None:
+        git(peer_clone, "checkout", "-q", "-b", "orch/t/A")
+        commit_in(peer_clone, {"src/a.py": "a\n"})
+        git(peer_clone, "push", "-q", "origin", "orch/t/A")
+        git(repo, "branch", "orch/t/A", "main")
+        result = run("fetch", repo, "origin", "orch/t/A", code=1)
+
+        assert "already exists at" in result.stderr
+
+    def test_fetch_names_a_branch_that_was_never_pushed(
+        self, repo: Path, remote: Path, run: Run
+    ) -> None:
+        result = run("fetch", repo, "origin", "orch/t/A", code=1)
+
+        assert "origin has no orch/t/A" in result.stderr
+
+    def test_fetch_refuses_a_ref_that_is_not_a_unit_ref(
+        self, repo: Path, remote: Path, run: Run
+    ) -> None:
+        result = run("fetch", repo, "origin", "main", code=1)
+
+        assert "not a unit ref" in result.stderr
+
+    def test_retract_deletes_only_a_unit_ref(
+        self, repo: Path, integration: Path, remote: Path, peer_clone: Path, run: Run
+    ) -> None:
+        run("publish", repo, "origin", "HEAD", "orch-base/t/A")
+        run("retract", repo, "origin", "orch-base/t/A")
+        refused = run("retract", repo, "origin", "main", code=1)
+
+        assert git(remote, "branch", "--list", "orch-base/t/A") == ""
+        assert git(remote, "branch", "--list", "main") != ""
+        assert "not a unit ref" in refused.stderr

@@ -43,6 +43,8 @@ The orchestrator provides four critic output files plus the iteration number and
 
 (Exact filenames come from the dispatch; treat the dispatch paths as authoritative if they differ.)
 
+A dispatch may add a fifth file, `discuss_<N>_cross.md`, written by a reviewer from another model family. Read it as an extra, advisory critic. Merge its findings into the lane that owns them and label each `cross-family`. A finding a lens critic also raised is marked as corroborated. One that no lens critic raised is `Optional:` at most, whatever severity the file gives it. Its verdict and any missing `VERDICT:` line never enter `AGGREGATE`, and a missing or empty file is not an error.
+
 ## Process
 
 ### Step 1 — Read all four critic outputs

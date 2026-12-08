@@ -84,6 +84,10 @@ bash and `jq`. Without `jq` the hooks exit silently, and `handoff-facts.sh` exit
 - Codex transcripts have no `compact_boundary` line, so the nudge stays inert there.
 - The process-ID pickup is unit-tested but not yet exercised in a live interactive session.
 
+## T3 Code
+
+`/handoff` works unchanged under T3 Code.
+
 ## Data and network
 
 Everything stays on the machine, and the plugin makes no network calls.

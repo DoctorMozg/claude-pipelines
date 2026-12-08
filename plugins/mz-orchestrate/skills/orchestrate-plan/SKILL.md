@@ -1,8 +1,8 @@
 ---
 name: orchestrate-plan
 description: 'Plans a goal as parallel units for /orchestrate: interview, research, a plan doc and a reviewed DAG, then runs it. Use when the user says "plan this for orchestrate" or "plan it so agents can split it". Not for an existing plan (use orchestrate).'
-argument-hint: '[<goal> | @file:<brief> | resume [<task_name>]]'
-allowed-tools: Agent, Skill, SendMessage, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+argument-hint: '[<goal> | @file:<brief> | resume [<task_name>]] [advisor:off]'
+allowed-tools: Agent, Skill, SendMessage, ToolSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate Plan
@@ -33,6 +33,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - `<goal>`: free text, the rest of the arguments. It may name other repositories by path.
 - `@file:<brief>`: a markdown file holding the goal and any constraints.
 - `resume [<task_name>]`: continue a planning run that stopped. Without a name, the newest `<PROJECT_ROOT>/.mz/task/*_orchestrate-plan_*` whose `Status` is `running` or `blocked`.
+- `advisor:off`: not part of the goal; skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`).
 - Nothing: ask in prose for the goal, since it is an open value. An empty answer stops the run.
 
 ## Constants
@@ -102,7 +103,7 @@ Planning is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok`, the q
 - No goal, or an empty answer to the prompt for one: stop with `Status: aborted_by_user`.
 - A repository the goal names is not a git repository: ask for its path in prose; nobody to ask: `Status: blocked` with the path in `what_remains`.
 - A researcher returns `BLOCKED` or nothing: note the gap in `brief.md` and plan without it; the planner reads the code itself.
-- The planner returns `NEEDS_CONTEXT`: supply the missing path once and resume it with SendMessage; a second `NEEDS_CONTEXT` is `BLOCKED`.
+- The planner returns `NEEDS_CONTEXT`: consult the advisor with a `questions` request first (`phases/research_plan.md`, Step 1), then supply the missing path once and resume it with SendMessage; a second `NEEDS_CONTEXT` is `BLOCKED`.
 - The planner returns `BLOCKED`, or `dag.json` or PLAN_DOC is missing after it returns: show its errors and stop with `Status: blocked`.
 - `dag.sh` exits non-zero: show its stderr and send it to the planner once; a second failure is `BLOCKED`.
 - The `/orchestrate` skill isn't available at handoff: print `/orchestrate task:<task_name>` for the user and finish.

@@ -2,7 +2,7 @@
 name: vault-research
 description: 'Atomizes a research or brainstorm report from .mz/ into permanent vault notes. Use when the user wants a report imported ("ingest research", "import report", "atomize report", "research to notes"). Not for the user''s own captures (use process-notes).'
 argument-hint: <report path>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Vault Research
@@ -64,7 +64,7 @@ Turning a generated research, brainstorm or deep-research report from `.mz/resea
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: noise gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Noise filter results ready for review — vault-research
@@ -98,7 +98,7 @@ Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/parsed_r
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: proposals gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Atomization proposals ready for review — vault-research
@@ -132,7 +132,7 @@ Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/proposal
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: links gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Link suggestions ready for review — vault-research

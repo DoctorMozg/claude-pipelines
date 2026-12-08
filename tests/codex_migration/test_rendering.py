@@ -77,6 +77,7 @@ Use $ARGUMENTS. AskUserQuestion before TaskCreate.
 Use WebSearch and WebFetch. Read ${CLAUDE_PLUGIN_ROOT}, CLAUDE.md, and .claude/rules.
 Bundled files live under ${CLAUDE_SKILL_DIR}/references.
 Coordinate Agent(s), then delegate through Agent(pipeline-researcher).
+Under T3, load `mcp__t3-code__send_to_user` with ToolSearch.
 """,
         encoding="utf-8",
     )
@@ -148,6 +149,8 @@ Coordinate Agent(s), then delegate through Agent(pipeline-researcher).
     assert "CLAUDE.md" not in rendered_skill
     assert ".claude/rules" not in rendered_skill
     assert "Agent(pipeline-researcher)" not in rendered_skill
+    assert "Under T3, load `send_to_user` with tool search." in rendered_skill
+    assert "mcp__t3-code__" not in rendered_skill
     assert (spec.package_root / result.role_resource_paths[0]).read_text(
         encoding="utf-8"
     ) == "Research the repository and return evidence-backed findings.\n"

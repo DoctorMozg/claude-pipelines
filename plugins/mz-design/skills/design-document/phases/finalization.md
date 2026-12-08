@@ -23,7 +23,7 @@ From Phase 3:
 
 **State**: write `<PROJECT_ROOT>/.mz/task/<task_name>/state.md` with `Phase: 4`, `PhaseName: approval`, `phase_complete: false` and `what_remains: [awaiting approval: design gate]`. `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the three artifacts verbatim as a normal markdown chat message. Emit the full verbatim contents — never substitute a path, line count, iteration summary, or `<verdict>` placeholder; the user reviews the actual finalized design (including the contrast pairs) in the message itself. Structure:
+**Surface 1 — emit the plan message.** Output the three artifacts verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents — never substitute a path, line count, iteration summary, or `<verdict>` placeholder; the user reviews the actual finalized design (including the contrast pairs) in the message itself. Structure:
 
 ```
 ## Plan for review: design-document

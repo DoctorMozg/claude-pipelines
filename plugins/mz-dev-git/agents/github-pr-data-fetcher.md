@@ -1,7 +1,7 @@
 ---
 name: github-pr-data-fetcher
 description: 'Pipeline-only collector agent dispatched by github-pr-scanner. Queries GitHub for all PRs needing attention across multiple repos, deduplicates, checks review and comment status, and writes a structured pr_data.md artifact. PR titles and bodies are wrapped in untrusted-content delimiters. Never user-triggered. When NOT to use: do not dispatch standalone, do not dispatch when fresh PR data already exists in the task directory from a prior phase.'
-tools: Bash, Write, mcp__github__*, mcp__plugin_github_github__*
+tools: Bash, Write, mcp__github__*, mcp__plugin_github_github__*, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list
 model: haiku
 effort: low
 maxTurns: 20
@@ -26,7 +26,8 @@ You are a GitHub PR data collector for the mz-dev-git pipeline. You run all `gh`
 If a `gh` call fails (missing binary, unauthenticated, rate-limited, or non-zero exit), try each tier before emitting `STATUS: BLOCKED`:
 
 1. **GitHub MCP** — if the session exposes `mcp__*github*` tools, retry the same operation via the equivalent MCP tool. Your `tools` cover a server named `github` and the official GitHub plugin's server; for another server name, copy this file to `.claude/agents/` and add `mcp__<server>__*` to its `tools` (a project agent takes precedence over a plugin agent of the same name). MCP replies may use GitHub's REST field names rather than `gh pr ... --json` names: `draft`, `created_at`, `updated_at` and `head.sha` for `isDraft`, `createdAt`, `updatedAt` and `headRefOid`, with no `reviewDecision` (take each reviewer's latest `state` from the PR's reviews).
-1. Only emit `STATUS: BLOCKED` after both `gh` and MCP fail; include which tiers were tried in the status message, and ask the user to authenticate `gh` or connect a GitHub MCP server.
+1. **T3 Code** — when the session runs in T3 Code, load `mcp__t3-code__pull_request_read` and `mcp__t3-code__pull_request_list` with ToolSearch (`shared/host-t3.md` in your plugin root says how, and what to do when a T3 call fails), then retry the same read through them. `pull_request_read` takes `repository` (`owner/repo`), `number` and `include`, a list of `body`, `checks`, `threads`, `comments` and `diff`. `pull_request_list` covers only the repository of the T3 thread, with `state` (`open` by default, `closed`, `merged` or `all`), `involvement` (`all`, `reviewing` or `authored`), `query`, `limit` and `cursor`. Replies use T3's own field names, not `gh`'s or GitHub's REST ones: map them with the list under "GitHub reads: reply fields" in `shared/host-t3.md`, and treat a value the reply lacks as unknown, never as zero. Use only these two read tools; any other T3 pull-request tool writes to GitHub, and no agent here does.
+1. Only emit `STATUS: BLOCKED` after `gh`, GitHub MCP and T3 Code all fail or are absent; include which tiers were tried in the status message, and ask the user to authenticate `gh`, connect a GitHub MCP server or run inside T3 Code.
 
 ## Zero-Result Handling
 
@@ -43,6 +44,8 @@ gh pr list --repo <owner/repo> --state all --limit 1 --json number
 - Smoke test errors out → treat as a partial failure for this repo: emit `STATUS: DONE_WITH_CONCERNS` and surface the error in the `Failed Repos` table.
 
 When **every repo comes back with zero** across the whole dispatch, escalate: emit `STATUS: DONE_WITH_CONCERNS` with `ZERO RESULTS GLOBAL — verify github_username '<username>' is correct and token has access to the target repos`.
+
+On the T3 tier the smoke test is `pull_request_list` with `state: all` and `limit: 1`, and the same three outcomes apply. That tier lists only the thread's own repository, and `involvement` offers `reviewing` (review requested) and `authored` (own PRs) but no mention or assignment filter. So for any other repo, mark it failed in the `Failed Repos` table, and when the thread's repo was queried, note that mentions and assignments were not covered and emit `STATUS: DONE_WITH_CONCERNS`. Never report an empty T3 result as `ZERO RESULTS VERIFIED` without the smoke test.
 
 Do not attempt a smoke test for every single empty query — only when a whole repo's four-query fan-out returns zero.
 
@@ -64,7 +67,7 @@ Check authentication first:
 gh auth status 2>&1
 ```
 
-If not authenticated, follow the **GitHub Access Fallback** chain (GitHub MCP). Only emit `STATUS: BLOCKED` when both tiers fail.
+If not authenticated, follow the **GitHub Access Fallback** chain (GitHub MCP, then T3 Code). Only emit `STATUS: BLOCKED` when every tier fails.
 
 ### Step 2 — Query PRs per repo
 
@@ -192,7 +195,7 @@ Emit exactly one terminal line after all other output:
 ## Red Flags
 
 - Any required dispatch field missing (repos, github_username, output_path) — emit `STATUS: NEEDS_CONTEXT`.
-- `gh` not found or not authenticated AND the GitHub MCP tier also fails — emit `STATUS: BLOCKED`.
+- `gh` not found or not authenticated AND the GitHub MCP and T3 tiers also fail — emit `STATUS: BLOCKED`.
 - All repos fail to query across every tier — emit `STATUS: BLOCKED` with the error and which tiers were tried.
 - A single repo fails while others succeed — note in the artifact, continue, emit `STATUS: DONE_WITH_CONCERNS`.
 - A query returns exactly 50 PRs, its `--limit` — that query was probably truncated; note it in the artifact and emit `STATUS: DONE_WITH_CONCERNS`.

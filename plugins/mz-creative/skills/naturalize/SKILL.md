@@ -1,8 +1,8 @@
 ---
 name: naturalize
 description: 'Rewrites machine-sounding text so it reads as a person wrote it, keeping its facts, or audits it for AI tells. Use for "humanize this text", "make this sound less like AI", "check this for AI tells". Not for new copy (use copywrite).'
-argument-hint: <text or @file:path> [mode:audit|profile] [register:<name>] [preserve:<terms>] [voice:@file:<profile>] [allow:<punctuation>] [research:yes]
-allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Bash(diff -u *), Bash(git rev-parse *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion
+argument-hint: <text or @file:path> [mode:audit|profile] [register:<name>] [preserve:<terms>] [voice:@file:<profile>] [allow:<punctuation>] [research:yes] [reviewer-family:claude]
+allowed-tools: Agent, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forbidden-punctuation.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Bash(diff -u *), Bash(git rev-parse *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait
 ---
 
 # Text Naturalization Pipeline
@@ -39,6 +39,7 @@ Rewrites existing AI-generated prose so it reads as human-written, or audits it 
 - `voice:@file:<path>` — a voice profile as `mode:profile` writes it (free-form notes work, without rate caps). The agent rewrites toward the register it matches
 - `allow:<name>[,<name>...]` — punctuation the ban lets through: `em-dash`, `en-dash`, `semicolon`, `ellipsis`, `arrow`
 - `research:yes` — `pipeline-web-researcher` pulls patterns newer than the shipped pattern table, added to that run's scan
+- `reviewer-family:claude` — under T3 Code, skip the blind pairwise judge from the other model family that a rewrite otherwise gets (`phases/checking.md` 3.5; `<PLUGIN_ROOT>/shared/host-t3.md`)
 - `unit:<path>` — worker mode, set by mz-orchestrate. The brief's `## Spec` names the files and choices, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question in this skill and its phase files. See Worker Mode below.
 
 If `$ARGUMENTS` is empty, ask via `AskUserQuestion` for either inline text or a file path. Never guess.
@@ -74,7 +75,7 @@ No phase asks for approval. File input is safe to overwrite because `input.md` k
 ### Phase 0: Setup
 
 1. Resolve `PROJECT_ROOT` with the command in Constants, before any `cd` or worktree switch, and use it for every `.mz/` path below.
-1. Parse `$ARGUMENTS`. Detect inline text vs `@file:` reference, `mode:`, `register:`, `preserve:` terms, `voice:`, `allow:` names and `research:yes`. Without `mode:` the run rewrites.
+1. Parse `$ARGUMENTS`. Detect inline text vs `@file:` reference, `mode:`, `register:`, `preserve:` terms, `voice:`, `allow:` names, `research:yes` and `reviewer-family:claude`. Without `mode:` the run rewrites.
 1. If empty → `AskUserQuestion` for input source. Never guess.
 1. Both `mode:audit` and `mode:profile`, or an unknown `mode:` value → `AskUserQuestion` with Rewrite, Audit and Profile as options.
 1. If `@file:` referenced, read the file and verify it is text (not binary, not too large to fit in context — if >50KB, warn the user).
@@ -146,6 +147,7 @@ Rhythm:      burstiness <b> to <a> | skipped (<reason>) | regressed: <reasons>
 Voice:       <register> from <profile>, markers <within profile|over: list> | none
 Punctuation: clean | <N> lines left: <list> | not run: <reason>
 File update: yes (original at .mz/task/<task_name>/input.md) | no | n/a
+Judge:       cross-family: <rewrite|original|tie>, facts <unchanged|changed: list> | <off|unavailable (plain host)|failed (reason)>
 ```
 
 If any phase is incomplete, print the blocker explicitly.

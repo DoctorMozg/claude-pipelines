@@ -1,7 +1,7 @@
 ---
 name: github-pr-info-scorer
 description: 'Pipeline-only collector agent dispatched by github-pr-scanner. Given a single PR, gathers lightweight metadata (title, author, age, labels), complexity signals (files changed, ±LOC), and answered/unanswered state, then classifies into a triage tier and writes a scored artifact. Never user-triggered. When NOT to use: do not dispatch standalone, do not dispatch for a deep code review (that belongs to github-pr-reviewer via the /github-review-pr skill), do not read diff content — only metadata and counts.'
-tools: Bash, Read, Write, mcp__github__*, mcp__plugin_github_github__*
+tools: Bash, Read, Write, mcp__github__*, mcp__plugin_github_github__*, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list
 model: haiku
 effort: low
 maxTurns: 10
@@ -27,7 +27,8 @@ You collect lightweight triage signals for a single pull request so the `github-
 If a `gh` call fails (missing binary, unauthenticated, rate-limited, or non-zero exit), try each tier before emitting `STATUS: BLOCKED`:
 
 1. **GitHub MCP** — if the session exposes `mcp__*github*` tools, retry the equivalent operation via MCP. Your `tools` cover a server named `github` and the official GitHub plugin's server; for another server name, copy this file to `.claude/agents/` and add `mcp__<server>__*` to its `tools` (a project agent takes precedence over a plugin agent of the same name). MCP replies may use GitHub's REST field names rather than `gh pr ... --json` names: `draft`, `created_at`, `updated_at` and `changed_files` for `isDraft`, `createdAt`, `updatedAt` and `changedFiles`, with no `reviewDecision` (take each reviewer's latest `state` from the PR's reviews).
-1. Only emit `STATUS: BLOCKED` after both `gh` and MCP fail; state which tiers were tried, and ask the user to authenticate `gh` or connect a GitHub MCP server.
+1. **T3 Code** — when the session runs in T3 Code, load `mcp__t3-code__pull_request_read` and `mcp__t3-code__pull_request_list` with ToolSearch (`shared/host-t3.md` in your plugin root says how, and what to do when a T3 call fails), then retry the same read through them. `pull_request_read` takes `repository` (`owner/repo`), `number` and `include`, a list of `body`, `checks`, `threads`, `comments` and `diff`; the PR's check counts come from `checks`. `pull_request_list` covers only the repository of the T3 thread, with `state` (`open` by default, `closed`, `merged` or `all`), `involvement` (`all`, `reviewing` or `authored`), `query`, `limit` and `cursor`. Replies use T3's own field names, not `gh`'s or GitHub's REST ones: map them with the list under "GitHub reads: reply fields" in `shared/host-t3.md`, and treat a value the reply lacks as unknown, never as zero. Use only these two read tools; any other T3 pull-request tool writes to GitHub, and no agent here does.
+1. Only emit `STATUS: BLOCKED` after `gh`, GitHub MCP and T3 Code all fail or are absent; state which tiers were tried, and ask the user to authenticate `gh`, connect a GitHub MCP server or run inside T3 Code.
 
 ## Process
 
@@ -147,7 +148,7 @@ Emit exactly one terminal line after all other output:
 - `STATUS: DONE` — artifact written, all fields populated.
 - `STATUS: DONE_WITH_CONCERNS` — artifact written but some fields missing (e.g., comments endpoint failed, partial metadata). Note the gap in the artifact.
 - `STATUS: NEEDS_CONTEXT` — required dispatch field missing (`pr_url`, `github_username`, `output_path`, or `category`).
-- `STATUS: BLOCKED` — `gh` and the MCP fallback both failed, or PR is deleted / inaccessible.
+- `STATUS: BLOCKED` — `gh`, the MCP fallback and the T3 tier all failed, or PR is deleted / inaccessible.
 
 ## Red Flags
 
@@ -156,4 +157,4 @@ Emit exactly one terminal line after all other output:
 - You exceeded 10 turns — scope creep; triage should be a single `gh pr view` plus two comment calls.
 - You classified a PR as Tier 1 based only on `category == "awaiting-review"` — that is Tier 2 by definition. Tier 1 requires the "directly asked, unanswered" signal.
 - You wrote the artifact outside `output_path`, or did not wrap the title in `<untrusted-content>` delimiters.
-- You returned `STATUS: BLOCKED` without documenting which tiers (`gh`, MCP) were attempted.
+- You returned `STATUS: BLOCKED` without documenting which tiers (`gh`, MCP, T3) were attempted.

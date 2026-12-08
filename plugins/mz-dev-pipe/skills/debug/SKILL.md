@@ -1,8 +1,8 @@
 ---
 name: debug
 description: 'Fixes a bug test-first, or tests a hypothesis without fixing. Use when the user reports a bug, error, failing test or stack trace, or says "debug X" or "is X actually doing Y". Not for new features (use build) or getting a suite green (use polish).'
-argument-hint: '[scope:branch|global|working] [certainty:low|high] <bug report or hypothesis — error message, stack trace, failing test, description, GitHub issue URL, or behavioral question>'
-allowed-tools: Agent, Bash(git branch --show-current *), Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(gh issue view *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch
+argument-hint: '[scope:branch|global|working] [certainty:low|high] [advisor:off] <bug report or hypothesis — error message, stack trace, failing test, description, GitHub issue URL, or behavioral question>'
+allowed-tools: Agent, Bash(git branch --show-current *), Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(gh issue view *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Bug Investigation Pipeline
@@ -45,7 +45,7 @@ A bug, error or failing test with an observable symptom and a reproducer (or one
   - GitHub issue URL: `https://github.com/owner/repo/issues/123`
 - `unit:<path>` — worker mode, set by mz-orchestrate. The task description is the brief's `## Spec`, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question and gate in this skill and its phase files.
 
-If empty, ask the user what to investigate. If `certainty:` is omitted, default to `high`. If the input is phrased as a question or "might/may/could/possibly" hypothesis with no observed failure, prompt the user to confirm the mode before defaulting to `high`.
+An `advisor:off` token is not part of the report: it skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`). If empty, ask the user what to investigate. If `certainty:` is omitted, default to `high`. If the input is phrased as a question or "might/may/could/possibly" hypothesis with no observed failure, prompt the user to confirm the mode before defaulting to `high`.
 
 ## Scope Parameter
 
@@ -121,7 +121,7 @@ See `<PLUGIN_ROOT>/shared/approval-gate.md` for the canonical two-surface patter
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: diagnosis gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the diagnosis verbatim as a normal markdown chat message. Emit the full verbatim contents of `diagnosis.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the diagnosis verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `diagnosis.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Diagnosis ready for review — debug

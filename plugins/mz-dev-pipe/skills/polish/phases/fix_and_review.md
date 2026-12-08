@@ -190,7 +190,7 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
   - **NEEDS_CONTEXT** → re-dispatch the coder once with the requested context. Do not increment the counter until the re-dispatch returns DONE or DONE_WITH_CONCERNS.
   - **DONE** or **DONE_WITH_CONCERNS** → increment the review-retry counter and continue.
 - Re-run verification
-- If review issues persist after `MAX_REVIEW_RETRIES` attempts → escalate to user
+- If review issues persist after `MAX_REVIEW_RETRIES` attempts → consult the advisor with a `guidance` request (the reviewer's repeated objection and the diff's key lines, per `<PLUGIN_ROOT>/shared/advisor.md`), then escalate to user with its recommendation first
 
 ### 4.6 Escalation
 

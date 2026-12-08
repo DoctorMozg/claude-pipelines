@@ -55,9 +55,17 @@ Read `report_path`, then append this section after its last line with the Edit t
 - Copied from exemplars: none | <runs> | no profile
 ```
 
-A check that couldn't run writes `not run: <stderr>` after its label. A rhythm regression adds its `rhythm` reasons in parentheses after the rhythm values.
+A check that couldn't run writes `not run: <stderr>` after its label. The cross-family judge adds its own line in 3.5. A rhythm regression adds its `rhythm` reasons in parentheses after the rhythm values.
 
-## 3.5 Apply
+## 3.5 Cross-family judge (T3 Code)
+
+An optional blind pairwise check that reports and never blocks: it changes no text, adds no fix dispatch and sets no concern. Follow `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`; this orchestrator delegates. It runs on a rewrite only, once the fix round is over. Detect the host once and record `host:` and the `cross-family:` line in `state.md`. A plain host records `unavailable (plain host)`, `reviewer-family:claude` records `off`, worker mode records `unavailable (plain host)`, and each skips the rest.
+
+1. Start two children with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks), one per order. Each brief holds the two texts inline as `Text A` and `Text B`, the original and `output_path` in one order and swapped in the other, and never says which is the rewrite. It asks which text reads as written by a person, and which fact units (numbers, names, versions, code, URLs, claims) one text has that the other lacks. It asks for the reply `MORE_HUMAN: A|B|neither` followed by the fact lines. Keep both `taskId`s in `state.md`.
+1. Collect both (`t3_background_wait` while they run, then `task_status`). Map each answer back to original or rewrite. Both orders naming the rewrite give `rewrite`, both naming the original give `original`, and any disagreement or `neither` gives `tie`. Fact lines go in as `changed` when either order lists one.
+1. Append `- Cross-family judge: <rewrite|original|tie>, facts <unchanged|changed: list> (<provider>/<model>, both orders)` to the report's `## Checks` and fill the `Judge:` line of the final block. A judge that failed or returned nothing usable gives `failed (<reason>)` there. A `changed` fact line or an `original` result is shown to the user and nothing more.
+
+## 3.6 Apply
 
 - **Inline input** (`InputSource: inline`): show the rewritten text from `output_path` in the chat. Set `FileUpdateApplied: n/a`.
 - **File input** (`InputSource: file:<path>`): read `output_path` and write its contents to `<path>` with the Write tool, not `cp`, so the user's file-edit permissions apply. Ask nothing, since the original stays in `input.md`. Then run `diff -u <task>/input.md <path>` on its own; exit 1 only means the files differ. Show the diff in the chat, cut to its first 60 lines with a note giving the full command when it runs longer. Set `FileUpdateApplied: yes`.

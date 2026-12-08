@@ -194,6 +194,8 @@ Report to user: all criteria pass, here's what was done.
 
 Set `Status: complete`, `phase_complete: true`, `what_remains: []`.
 
+Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step. Skip it in worker mode too.
+
 ______________________________________________________________________
 
 ## Sub-agent status handling

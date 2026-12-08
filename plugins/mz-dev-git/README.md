@@ -98,6 +98,15 @@ The skills dispatch these agents. Claude can also pick up the three orchestrator
 
 `branch-reviewer` dispatches `pipeline-web-researcher`, `pipeline-blind-reviewer`, `code-lens-over-engineering`, `pipeline-design-questioner` and `pipeline-design-answerer`. `github-pr-reviewer` dispatches `pipeline-web-researcher`. Those five agents live in `mz-base` because skills in other plugins dispatch them too. Claude Code resolves agent names across all loaded plugins, and the manifest declares `mz-base` as a dependency, so it installs with `mz-dev-git`.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/review-branch` adds one reviewer from the other model family, Codex when the run is on Claude and Claude Opus when it is on OpenAI. The reviewer runs next to `branch-reviewer`, reads the same diff through the three blinded roles, and changes no file. Its findings go in a `## Cross-family review` section of the report. They corroborate a matching row or count as `Optional:` at most, and they never change the verdict. When it fails, the section says so and the run goes on. Passing `reviewer-family:claude` skips it. For a different reviewer, add `T3 cross reviewer: <provider>/<model>` to your project's `CLAUDE.md`. Once a provider hits its usage limit, it is skipped until its reset time, recorded in `.mz/t3-providers.md`.
+- `/review-branch`, `/github-review-pr` and `/github-scan-prs` render a one-screen summary page of the report in the thread, while the markdown report stays the source of truth.
+- The four GitHub agents (`github-pr-scanner`, `github-pr-data-fetcher`, `github-pr-info-scorer`, `github-pr-reviewer`) get a third read-only tier. When `gh` and a GitHub MCP server both fail, they read PRs through T3's `pull_request_read` and `pull_request_list`, and only then report `STATUS: BLOCKED`. T3's listing covers only the repository of the T3 thread and has no mention or assignee filter, so the scan lists what it could not cover.
+- After a finished scan, `/github-scan-prs` offers to run it on weekdays at a time you pick, as a T3 scheduled task. It creates the schedule only on an explicit yes, and never in an unattended run.
+
 ## Data and network
 
 The plugin runs inside your Claude session and has no server of its own. As in any session, the code and PR text Claude reads goes to the model you use there. Beyond that:
@@ -110,6 +119,7 @@ The plugin runs inside your Claude session and has no server of its own. As in a
 - **No agent writes to GitHub.** Nothing in the agent or skill files posts a comment, submits a review, applies a label or changes a PR. The one GraphQL call is a read query, and results go only to local reports. The agents' MCP access is a `mcp__github__*` wildcard, so the allowlist doesn't itself block a write tool. No prompt calls one.
 - **Web research uses Claude Code's WebSearch and WebFetch.** `branch-reviewer` and `github-pr-reviewer` have both tools. They use them, directly or through mz-base's `pipeline-web-researcher`, when the change touches an unfamiliar domain. The three blinded reviewers (mz-base's `pipeline-blind-reviewer`, dispatched on every review) have the same tools. Claude picks the queries and pages. The prompts steer agents toward official docs and away from Stack Overflow, forums and undated blogs, which is guidance rather than a network filter. The scan agents, the collector and the five code-lens agents have no web tools.
 - **Reports and state stay in your project.** Reports go to `.mz/reviews/`, task state and working files to `.mz/task/<task_name>/`. The working files include a copy of the branch diff. The plugin ships no hooks and no telemetry, and nothing is sent to the author.
+- **Under T3 Code, `/review-branch` can send your diff to another provider.** The extra reviewer receives the branch diff (or, for a large one, the command and SHAs to read it from your checkout) and runs under another installed agent's own account and provider (OpenAI for Codex). `reviewer-family:claude` turns it off. T3's PR tools only read, and the T3 tools are a local MCP server. The summary pages are written as `summary.html` in `.mz/task/<task_name>/`.
 
 ## Support
 

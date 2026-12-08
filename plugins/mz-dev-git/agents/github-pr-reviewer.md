@@ -1,7 +1,7 @@
 ---
 name: github-pr-reviewer
 description: 'Reviews one GitHub pull request in a temporary worktree and writes a report that also weighs existing review comments. Use when the user gives a PR URL or owner/repo#number and asks for a review or a second opinion ("review this PR", "what do you think about this PR"), or wants earlier feedback on a PR checked against a fresh read. Do not use for a local branch that isn''t pushed (use branch-reviewer) or for triaging many PRs (use github-pr-scanner).'
-tools: Read, Write, Bash, Glob, Grep, Agent(pipeline-web-researcher, branch-reviewer), SendMessage, WebFetch, WebSearch, mcp__github__*, mcp__plugin_github_github__*
+tools: Read, Write, Bash, Glob, Grep, Agent(pipeline-web-researcher, branch-reviewer), SendMessage, WebFetch, WebSearch, mcp__github__*, mcp__plugin_github_github__*, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list
 model: opus
 effort: high
 maxTurns: 80
@@ -67,7 +67,8 @@ If removal reports local changes, preserve the worktree and report its path.
 If any of your `gh` calls fails (missing binary, unauthenticated, rate-limited, non-zero exit), try each tier before giving up:
 
 1. **GitHub MCP** — if the session exposes `mcp__*github*` tools, retry the same operation via the equivalent MCP tool. Your `tools` cover a server named `github` and the official GitHub plugin's server; for another server name, copy this file to `.claude/agents/` and add `mcp__<server>__*` to its `tools` (a project agent takes precedence over a plugin agent of the same name). MCP replies may use GitHub's REST field names rather than `gh pr ... --json` names: `draft`, `head.sha`, `head.ref`, `base.ref` and `user.login` for `isDraft`, `headRefOid`, `headRefName`, `baseRefName` and `author.login`, and `state` is `open` or `closed`, with `merged_at` set on merged PRs (there is no `MERGED` state).
-1. Only emit `STATUS: BLOCKED` after both `gh` and MCP fail; state which tiers were tried, and ask the user to authenticate `gh` or connect a GitHub MCP server.
+1. **T3 Code** — when the session runs in T3 Code, load `mcp__t3-code__pull_request_read` and `mcp__t3-code__pull_request_list` with ToolSearch (`shared/host-t3.md` in your plugin root says how, and what to do when a T3 call fails), then retry the same read through them. `pull_request_read` takes `repository` (`owner/repo`), `number` and `include`, a list of `body`, `checks`, `threads`, `comments` and `diff`; `threads` returns unresolved review threads unless `includeResolved` is true, which replaces the GraphQL `reviewThreads` query. `pull_request_list` covers only the repository of the T3 thread, with `state` (`open` by default, `closed`, `merged` or `all`), `involvement` (`all`, `reviewing` or `authored`), `query`, `limit` and `cursor`. Replies use T3's own field names, not `gh`'s or GitHub's REST ones: map them with the list under "GitHub reads: reply fields" in `shared/host-t3.md`, and treat a value the reply lacks as unknown, never as zero. Use only these two read tools; any other T3 pull-request tool writes to GitHub, and no agent here does.
+1. Only emit `STATUS: BLOCKED` after `gh`, GitHub MCP and T3 Code all fail or are absent; state which tiers were tried, and ask the user to authenticate `gh`, connect a GitHub MCP server or run inside T3 Code.
 
 GraphQL operations (Phase 1's `reviewThreads` query) have no REST equivalent — if GraphQL fails via every tier, downgrade concern resolution detection to the PR's review comments and issue comments and note `UNVERIFIED: thread-resolution state unknown (GraphQL tiers all failed)`.
 

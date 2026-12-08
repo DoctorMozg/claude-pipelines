@@ -2,7 +2,7 @@
 name: vault-provenance
 description: 'Classifies claims in one vault note by epistemic status and back-fills its sources frontmatter. Use when the user wants claims and sources checked ("epistemic status", "provenance", "mark claims"). Not for whole-vault audits (use vault-health).'
 argument-hint: <note name or path>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Vault Provenance
@@ -70,7 +70,7 @@ See `phases/scan_claims.md`.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: claims gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Claims analysis ready for review — vault-provenance

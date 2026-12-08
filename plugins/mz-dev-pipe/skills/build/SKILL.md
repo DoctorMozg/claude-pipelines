@@ -1,8 +1,8 @@
 ---
 name: build
 description: 'Builds a new feature, module or component test-first, with code review. Use when the user wants something new built or implemented ("build X", "implement Y", "add feature"). Not for bug fixes (use debug) or bringing code up to criteria (use polish).'
-argument-hint: <task description>
-allowed-tools: Agent, Bash(git branch --show-current *), Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(mv *), Bash(printf *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch
+argument-hint: <task description> [reviewer-family:claude] [advisor:off]
+allowed-tools: Agent, Bash(git branch --show-current *), Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(mv *), Bash(printf *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Autonomous Development Pipeline (TDD)
@@ -30,7 +30,7 @@ Creating a new feature, module or component that spans multiple files and benefi
 
 ## Input
 
-- `$ARGUMENTS` — The task description. If empty, ask the user what they want built.
+- `$ARGUMENTS` — The task description. If empty, ask the user what they want built. A `reviewer-family:claude` token is not part of the description: under T3 Code it skips the plan review by the other model family (`<PLUGIN_ROOT>/shared/host-t3.md`). `advisor:off` is not part of it either: it skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`).
 - `unit:<path>` — worker mode, set by mz-orchestrate. The task description is the brief's `## Spec`, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question and gate in this skill and its phase files.
 
 When the brief declares `execution-profile: approved-unit-v1` and an `execution-contract` path, read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` before Phase 0 and follow that execution profile instead of the full phases below. Validate its approved contract first; a malformed or incomplete selected profile is a blocker. Worker mode without that profile and standalone `/build` retain the full pipeline. This selection never changes initial orchestration planning.
@@ -105,7 +105,7 @@ See `<PLUGIN_ROOT>/shared/approval-gate.md` for the canonical two-surface patter
 - Default per-agent budget: ~20k tokens (mixed Sonnet + Opus). For a typical 5-work-unit plan, `N ≈ 15`, total ≈ 300k tokens.
 - Use the formula in `<PLUGIN_ROOT>/shared/approval-gate.md` to convert to a dollar estimate at the active price.
 
-**Surface 1 — emit the plan message.** Output the plan verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the plan verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Plan ready for review — build

@@ -1,8 +1,8 @@
 ---
 name: optimize
 description: 'Makes code, containers, builds or LLM hyperparameters faster, smaller or cheaper, keeping only changes a benchmark proves. Use when the user says "optimize", "make it faster" or "speed up the build". Not for tidying code (use polish).'
-argument-hint: '[scope:branch|global|working] [type:code|container|llm_hyperparams|build_pipeline|system] <target + metric + goal>'
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git worktree *), Bash(git apply *), Bash(git gc *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/optimize-git.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch
+argument-hint: '[scope:branch|global|working] [type:code|container|llm_hyperparams|build_pipeline|system] [advisor:off] <target + metric + goal>'
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git worktree *), Bash(git apply *), Bash(git gc *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/optimize-git.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch
 ---
 
 # Performance Optimization Pipeline
@@ -14,9 +14,9 @@ Orchestrates iterative, measurement-driven performance optimization of any optim
 Two principles are structural, not advisory:
 
 - **Measure first, always.** No optimization before a trustworthy baseline exists. Profiling precedes hypothesizing; hypothesizing precedes changing. Every speedup number originates from the measurement harness (`pipeline-measure-runner`) — never from model narration.
-- **The model generates candidates; measurement decides.** LLMs reliably pick the wrong bottleneck and over-claim speedups. This pipeline uses the model as a candidate *generator* and a deterministic harness as the *evaluator*. A change that was not measured is not a speedup.
+- **The model generates candidates; measurement decides.** This pipeline uses the model as a candidate *generator* and a deterministic harness as the *evaluator*. A change that was not measured is not a speedup.
 
-The skill is **domain-generic**. The scientific loop is identical across domains; only the measurement command, the profiling technique, and the change space differ. Those three live in a per-run **Optimization Contract** (`contract.md`); the pipeline itself carries zero domain-specific commands.
+The skill is **domain-generic**. The scientific loop is identical across domains; only the measurement command, the profiling technique, and the change space differ. Those three live in a per-run **Optimization Contract** (`contract.md`).
 
 ### Agent dispatch
 
@@ -194,4 +194,4 @@ After each phase and each loop iteration, update `<PROJECT_ROOT>/.mz/task/<task_
 
 Before handing off an unfinished run, preserve the open acceptance items, working-tree and evaluation identities, last verified result and next check in that state. On resume, re-read the contract and state, compare them with the current checkout, and refresh stale evidence before reusing it.
 
-Maintain the progress ledger on every phase transition: set `phase_complete: false` on entering a phase and `true` only once its artifacts are written and its gates pass; refresh `what_remains` (outstanding work as plain strings) — it must be `[]` when `Status: complete`. Stamp `last_verified` whenever a correctness or validation gate passes clean. Reading a `schema_version: 1` or unversioned `state.md` upgrades it in place: add the ledger keys, set `schema_version: 2`, and log the upgrade. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.
+Maintain the progress ledger on every phase transition: set `phase_complete: false` on entering a phase and `true` only once its artifacts are written and its gates pass; refresh `what_remains` (outstanding work as plain strings) — it must be `[]` when `Status: complete`. Stamp `last_verified` whenever a correctness or validation gate passes clean. A `schema_version: 1` or unversioned `state.md` is upgraded in place. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`.

@@ -9,12 +9,12 @@ Agents can't see this conversation, so everything the plan rests on goes into `<
 1. Find the repositories. The project root is one. For every other repository the goal names, resolve the path against PROJECT_ROOT and run `git -C <path> rev-parse --show-toplevel`. Record the absolute top levels in state as `repos`, along with the revision or relevant working changes inspected in each repository.
 1. Read each repository's applicable root instructions, README and top-level layout. Check scoped instructions for the paths in scope and locate authoritative build and check commands. Don't ask what the repository already answers.
 1. List what the plan needs and the goal leaves open: scope (which areas, what is out), acceptance (what "done" looks like, how it is checked), hard constraints (a library, an API that must not change, a deadline order), and which repositories are involved when that is unclear.
-1. When something is open, ask it in one AskUserQuestion call, at most MAX_QUESTIONS questions, header `Scope`, `Done when`, `Limits` or `Repos`. Each question offers two to four concrete options drawn from the code, the most likely first; the user types anything else. This is an input collector, not a gate: no plan message before it.
+1. When something is open, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the goal, the repository layout notes and the open items, as a compact packet. Settle ANSWERED items into `## Answers` yourself, and take only USER_DECISION and UNKNOWN ones to the user, with its recommendation first as "(Recommended)". Skip it under `advisor:off` or when nothing is open. Then ask what remains in one AskUserQuestion call, at most MAX_QUESTIONS questions, header `Scope`, `Done when`, `Limits` or `Repos`. Each question offers two to four concrete options drawn from the code, the most likely first; the user types anything else. This is an input collector, not a gate: no plan message before it.
 1. Nothing open: skip the call and say in one line that the goal settles scope and acceptance.
 
 Write `brief.md`: the goal verbatim, then `## Answers` with each question and answer, `## Repositories`, and `## Assumptions` for anything still open, which the planner lists as an open question.
 
-**Unattended** (`unattended: true`) or no AskUserQuestion in your tool list: record reversible assumptions with their evidence. Keep unresolved choices that materially affect scope, public contracts, persistent data, required dependencies or acceptance as blockers. Only defer a choice to a unit when a named dependency can supply the missing evidence.
+**Unattended** (`unattended: true`) or no AskUserQuestion in your tool list: apply the advisor's ANSWERED items but not its USER_DECISION ones, and record reversible assumptions with their evidence. Keep unresolved choices that materially affect scope, public contracts, persistent data, required dependencies or acceptance as blockers. Only defer a choice to a unit when a named dependency can supply the missing evidence.
 
 Set `Phase: research` in state.
 
@@ -103,7 +103,7 @@ Before each dispatch, run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` after t
 
 1. `VERDICT: PASS`: record the matching pair as `reviewed_plan_sha256` and `reviewed_dag_sha256`, and go to the plan gate.
 
-1. `VERDICT: FAIL` below MAX_REVIEW_ROUNDS: resume the planner with SendMessage, or dispatch it again with the Step 4 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Lint again as in Step 4, add 1 to `review_round`, and repeat from 1.
+1. `VERDICT: FAIL` below MAX_REVIEW_ROUNDS: resume the planner with SendMessage, or dispatch it again with the Step 4 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Lint again as in Step 4, add 1 to `review_round`, and repeat from 1. When the same `Critical:` finding comes back a second time, first consult the advisor with a `guidance` request (the finding and the plan lines it concerns, per `<PLUGIN_ROOT>/shared/advisor.md`) and pass its recommendation to the planner as input.
 
 1. `VERDICT: FAIL` at MAX_REVIEW_ROUNDS: set `Status: blocked` and list the remaining `Critical:` findings and the next check in `what_remains`. Preserve the plan, DAG and review for correction. This applies to unattended runs too.
 

@@ -1,7 +1,7 @@
 ---
 name: design-document
 description: 'Writes a UI/UX design document with wireframes and a WCAG contrast report. Use when the user wants an interface designed as a spec ("design a UI for X", "create a design document", "design spec", "UX spec"). Not for building it in code (use build).'
-allowed-tools: Agent(design-researcher), Agent(design-document-writer), Agent(ui-designer), Agent(ux-designer), Agent(art-designer), Agent(accessibility-specialist), Agent(design-critique-synthesizer), Agent(design-revision-writer), AskUserQuestion, Read, Write, Grep, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(test *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), WebSearch
+allowed-tools: Agent(pipeline-advisor), Agent(design-researcher), Agent(design-document-writer), Agent(ui-designer), Agent(ux-designer), Agent(art-designer), Agent(accessibility-specialist), Agent(design-critique-synthesizer), Agent(design-revision-writer), AskUserQuestion, Read, Write, Grep, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(test *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), WebSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch
 ---
 
 # Design Document Pipeline
@@ -32,6 +32,7 @@ A UI/UX design document or interface spec for a page, screen or flow of a softwa
 - `scope:branch|global|working` — codebase scope for design-researcher (default: `global`). See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the scope modes and their git commands
 - `@image:<path>` — reference image path (acknowledged, not decoded)
 - `@doc:<path>` — existing requirement/brief document to ingest
+- `advisor:off` — not part of the brief; skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`)
 
 If empty, ask the user for a brief via `AskUserQuestion`. Never guess.
 

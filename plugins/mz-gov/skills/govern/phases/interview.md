@@ -64,7 +64,7 @@ Read enough to ask good questions, and never ask what these answer:
 
 ## Step 1.3 — Ask
 
-List what the draft needs and the decision text leaves open, then ask it in **one** AskUserQuestion call of at most **MAX_QUESTIONS** questions. This is an input collector, not a gate: no plan message before it, no Approve or Reject. Each question offers two to four concrete options from the code and the decision, the most likely first; the user types anything else.
+List what the draft needs and the decision text leaves open. Before asking, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the decision text, the open points and the key lines of the records Step 1.2 found. Settle ANSWERED points into the brief yourself, and ask only USER_DECISION and UNKNOWN ones with its recommendation first as "(Recommended)"; skip the consult under `advisor:off`. Then ask what remains in **one** AskUserQuestion call of at most **MAX_QUESTIONS** questions. This is an input collector, not a gate: no plan message before it, no Approve or Reject. Each question offers two to four concrete options from the code and the decision, the most likely first; the user types anything else.
 
 | Header       | Ask when                                                                             | Options                                                                                                                                                                                                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ List what the draft needs and the decision text leaves open, then ask it in **on
 
 Nothing open: skip the call and say in one line that the decision text settles stage, options and priorities.
 
-**Unattended**, or no AskUserQuestion in your tool list, or the call is denied: skip it and put every open point under `## Assumptions` with the most likely answer. Phase 4 still needs a person, so such a run stops there; the assumptions let research and the draft go ahead.
+**Unattended**, or no AskUserQuestion in your tool list, or the call is denied: skip it and put every open point under `## Assumptions` with the most likely answer; the advisor's ANSWERED items count as answers, but its USER_DECISION recommendations are not applied. Phase 4 still needs a person, so such a run stops there; the assumptions let research and the draft go ahead.
 
 ## Step 1.4 — Write the brief
 
@@ -132,7 +132,7 @@ Write `<PROJECT_ROOT>/.mz/task/<task_name>/research.md` with one section per res
 
 ### Questions the research raises
 
-Research often turns up a question only the user can settle, one that changes the draft's shape: a constraint the code contradicts, a provider behavior that rules an option in or out. Ask those in **one** more AskUserQuestion call of at most **MAX_QUESTIONS**, with the same rules as Step 1.3, and add the answers to `brief.md` under `## Answers`. Questions that only refine a detail go into the draft as `<to be resolved in discussion>` instead, for the critics and the gate. Unattended, or with no AskUserQuestion: record each one under `## Assumptions` with your default and go on.
+Research often turns up a question only the user can settle, one that changes the draft's shape: a constraint the code contradicts, a provider behavior that rules an option in or out. Consult the advisor on them first, as in Step 1.3, then ask the rest in **one** more AskUserQuestion call of at most **MAX_QUESTIONS**, with the same rules, and add the answers to `brief.md` under `## Answers`. Questions that only refine a detail go into the draft as `<to be resolved in discussion>` instead, for the critics and the gate. Unattended, or with no AskUserQuestion: record each one under `## Assumptions` with your default and go on.
 
 Never ask in prose and stop: an answer typed into chat after the run ends never reaches `brief.md`, and the pipeline stalls before the draft.
 

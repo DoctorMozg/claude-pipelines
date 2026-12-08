@@ -154,7 +154,7 @@ Section names in parentheses are in SKILL_GUIDELINES.md unless another file is n
 
 **State**: write `state.md` with `Phase: 1_approval`, the target path and `awaiting approval: skill draft gate` in `what_remains`. `Status` stays `running` while the gate waits.
 
-**Surface 1: emit the plan message.** Output the draft verbatim as a normal chat message, one heading per file. Wrap each file in a `markdown` fence one backtick longer than the longest backtick run inside it (four backticks for most files), so its frontmatter and headings show as source:
+**Surface 1: emit the plan message.** Output the draft verbatim as a normal chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`), one heading per file. Wrap each file in a `markdown` fence one backtick longer than the longest backtick run inside it (four backticks for most files), so its frontmatter and headings show as source:
 
 `````
 ## Skill draft for review: construct-skill

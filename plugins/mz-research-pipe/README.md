@@ -135,6 +135,14 @@ Per skill:
 
 `pipeline-translator`, `pipeline-back-translator`, `pipeline-researcher` and `pipeline-code-reviewer` are pipeline-only: their definitions say skills dispatch them, not your own session.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/deep-research`, `/combine` and `/translate` show their approval gate's artifact (decomposition, inventory or translation plan) in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- `/deep-research` and `/explain` render a one-screen summary page of their report in the thread, while the markdown report stays the source of truth.
+- When `/deep-research` (decomposition) has questions for you or is unsure how to proceed, it first sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
+
 ## Data and network
 
 **Local files.** Reports and task state live under `.mz/` in the project root (the git root, or `MZ_MEMORY_ROOT` if set). Nothing uploads them.
@@ -153,6 +161,9 @@ Per skill:
 - As in any Claude Code session, your prompts and the files Claude reads go to the model you use, under your own account.
 
 **Hooks and the author.** mz-research-pipe has no hooks of its own, and its `shared/` folder holds markdown rule files the skills read. Its dependencies mz-dev-pipe and mz-base have no hooks either. Nothing is sent to the author: no telemetry, analytics or crash reports.
+
+- The summary page is written as `summary.html` in `.mz/task/<task_name>/` under T3 Code, and the T3 tools are a local MCP server.
+- **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.
 
 ## Support
 

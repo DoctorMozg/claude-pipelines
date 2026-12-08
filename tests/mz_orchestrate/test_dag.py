@@ -618,3 +618,106 @@ class TestSummary:
 
         assert result.returncode == 2
         assert "whole numbers" in result.stderr
+
+
+class TestT3Backend:
+    @pytest.mark.parametrize(
+        "over",
+        [
+            {"backend": "t3"},
+            {"backend": "t3:codex/gpt-6.2-sol"},
+            {"backend": "t3:claudeAgent/claude-opus-5-5"},
+            {"backend": "t3", "env": "env-laptop"},
+            {"env": "env-laptop"},
+        ],
+    )
+    def test_t3_backends_and_an_environment_pass(
+        self, write: Callable[[list[Unit]], None], run: Run, over: Unit
+    ) -> None:
+        write([unit("A_Unit", **over)])
+
+        assert run("lint").stdout == "lint: ok (1 units)\n"
+
+    @pytest.mark.parametrize(
+        ("over", "message"),
+        [
+            ({"backend": "t3:codex"}, "A_Unit: unknown backend t3:codex"),
+            ({"backend": "t3:/gpt"}, "A_Unit: unknown backend t3:/gpt"),
+            ({"backend": "t3:codex/"}, "A_Unit: unknown backend t3:codex/"),
+            ({"backend": "t3:a b/c"}, "A_Unit: unknown backend t3:a b/c"),
+            ({"backend": "codex", "env": "e1"}, "A_Unit: env needs backend auto, t3 or t3:"),
+            ({"backend": "session", "env": "e1"}, "A_Unit: env needs backend auto, t3 or t3:"),
+            ({"env": ""}, "A_Unit: env must be a non-empty string"),
+            ({"env": 5}, "A_Unit: env must be a non-empty string"),
+            ({"env": "e1", "kind": "review", "owns": []}, "A_Unit: env needs a change unit"),
+        ],
+    )
+    def test_bad_t3_fields_fail_with_the_reason(
+        self, write: Callable[[list[Unit]], None], run: Run, over: Unit, message: str
+    ) -> None:
+        write([unit("A_Unit", **over)])
+        result = run("lint", check=False)
+
+        assert result.returncode == 1
+        assert message in result.stderr
+
+    @pytest.mark.parametrize("over", [{"backend": "t3"}, {"backend": "t3:codex/m"}, {"env": "e1"}])
+    def test_a_t3_child_runs_in_the_project_repo_only(
+        self, write: Callable[[list[Unit]], None], run: Run, over: Unit
+    ) -> None:
+        write([unit("A_Unit", repo="/other", **over)])
+        result = run("lint", check=False)
+
+        assert result.returncode == 1
+        assert "A_Unit: a T3 child can only work in the project repo" in result.stderr
+
+    @pytest.fixture
+    def peers(self, tmp_path: Path) -> Path:
+        registry = tmp_path / "peers.json"
+        role = {"kinds": "any", "repos": "any", "paths": "any", "skills": "any"}
+        registry.write_text(
+            json.dumps({"peers": [{"name": "any", "status": "attached", "role": role}]})
+        )
+        return registry
+
+    @pytest.mark.parametrize("over", [{"backend": "t3"}, {"backend": "t3:codex/m"}, {"env": "e1"}])
+    def test_no_peer_fits_a_unit_that_names_t3_or_an_environment(
+        self, write: Callable[[list[Unit]], None], run: Run, peers: Path, over: Unit
+    ) -> None:
+        write([unit("A_Unit", **over)])
+
+        assert run("fits", "A_Unit", str(peers)).stdout == ""
+
+    def test_mark_records_the_t3_task_and_thread(
+        self, write: Callable[[list[Unit]], None], run: Run, dag_path: Path
+    ) -> None:
+        write([unit("A_Unit", env="e1")])
+        run("mark", "A_Unit", "running", "backend_used=t3", "task_id=tsk-1", "thread_id=thr-1")
+        stored = json.loads(dag_path.read_text())["units"][0]
+
+        assert (stored["backend_used"], stored["task_id"], stored["thread_id"], stored["env"]) == (
+            "t3",
+            "tsk-1",
+            "thr-1",
+            "e1",
+        )
+
+    def test_render_lists_the_units_that_push_to_the_remote(
+        self, write: Callable[[list[Unit]], None], run: Run
+    ) -> None:
+        write([unit("A_Unit", env="env-laptop"), unit("B_Unit")])
+        out = run("render").stdout
+
+        assert "Linked machines exchange branches through the remote:" in out
+        assert (
+            "- A_Unit on env-laptop: fetches orch-base/<task>/A_Unit, pushes orch/<task>/A_Unit"
+            in out
+        )
+        assert "B_Unit on" not in out
+
+    def test_render_stays_silent_without_linked_machines(
+        self, write: Callable[[list[Unit]], None], run: Run
+    ) -> None:
+        write([unit("A_Unit")])
+
+        assert "Linked machines" not in run("render").stdout

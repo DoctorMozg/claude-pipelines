@@ -41,7 +41,8 @@ disposition = "ready"
 
 [[packages]]
 name = "mz-design"
-disposition = "ready"
+disposition = "dependent"
+dependencies = ["mz-base"]
 
 [[packages]]
 name = "mz-knowledge"

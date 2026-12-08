@@ -504,6 +504,7 @@ def _role_reasoning_effort(path: Path) -> ReasoningEffort:
         "haiku": ReasoningEffort.LOW,
         "sonnet": ReasoningEffort.MEDIUM,
         "opus": ReasoningEffort.HIGH,
+        "fable": ReasoningEffort.HIGH,
     }
     reasoning_effort = effort_by_model.get(frontmatter.model.lower())
     if reasoning_effort is None:

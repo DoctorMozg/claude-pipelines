@@ -2,7 +2,7 @@
 name: gov-init
 description: 'Writes the shipped mz-gov policy block into CLAUDE.md or removes it; never edits text already in it. Use when the user wants governance set up or removed ("gov init", "install governance policy"). Not for decisions (govern) or audits (gov-review).'
 argument-hint: '[project|global] [--force] [--uninstall]'
-allowed-tools: Read, Write, Edit, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Glob, Grep, AskUserQuestion
+allowed-tools: Read, Write, Edit, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Glob, Grep, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Gov Init

@@ -1,8 +1,8 @@
 ---
 name: govern
 description: 'Runs a substantial design decision through review and sign-off into an ADR, RFD or design doc. Use when the user wants a choice made and recorded ("should I X or Y", "ADR for X", "decide between A and B"). Not for auditing records (use gov-review).'
-argument-hint: <decision to govern> [artifact:adr|rfd|design|auto] [rich]
-allowed-tools: Agent(gov-router), Agent(gov-provenance-recorder), Agent(gov-critic-alternatives), Agent(gov-critic-reversibility), Agent(gov-critic-blast-radius), Agent(gov-critic-assumptions), Agent(gov-critic-quick), Agent(gov-discussion-synthesizer), Agent(gov-artifact-writer), Agent(pipeline-researcher), Agent(pipeline-web-researcher), AskUserQuestion, Read, Write, Edit, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(mv *), Bash(gh pr view *), Bash(gh auth status *), Glob, Grep
+argument-hint: <decision to govern> [artifact:adr|rfd|design|auto] [rich] [reviewer-family:claude] [advisor:off]
+allowed-tools: Agent(pipeline-advisor), Agent(gov-router), Agent(gov-provenance-recorder), Agent(gov-critic-alternatives), Agent(gov-critic-reversibility), Agent(gov-critic-blast-radius), Agent(gov-critic-assumptions), Agent(gov-critic-quick), Agent(gov-discussion-synthesizer), Agent(gov-artifact-writer), Agent(pipeline-researcher), Agent(pipeline-web-researcher), AskUserQuestion, Read, Write, Edit, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(mv *), Bash(gh pr view *), Bash(gh auth status *), Glob, Grep, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch
 ---
 
 # Govern — Decision Lifecycle Orchestrator
@@ -59,7 +59,7 @@ These are reasons not to start govern on your own. Once the user has invoked it,
 ### Phase 0: Setup (inline)
 
 1. Resolve `PROJECT_ROOT` with the command in Constants, before any `cd` or worktree switch, and use it for every `.mz/` path below.
-1. Parse `$ARGUMENTS`: the decision text, an optional `artifact:` override (`adr`/`rfd`/`design`/`auto`), and the optional `rich` flag. Empty decision → AskUserQuestion; never guess.
+1. Parse `$ARGUMENTS`: the decision text, an optional `artifact:` override (`adr`/`rfd`/`design`/`auto`), the optional `rich` flag, and the optional `reviewer-family:claude` token, which under T3 Code skips the extra critic from the other model family (`<PLUGIN_ROOT>/shared/host-t3.md`), and the optional `advisor:off` token, which skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`). Empty decision → AskUserQuestion; never guess.
 1. Derive `task_name` = `<YYYY_MM_DD>_govern_<slug>` where `<YYYY_MM_DD>` is today's date (underscores) and `<slug>` is a snake_case summary of the decision (max 20 chars). On same-day collision append `_v2`, `_v3`.
 1. **Resume check** (before creating the directory) — read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md` if it exists:
    - **No file** → fresh task; proceed.

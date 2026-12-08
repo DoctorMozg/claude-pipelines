@@ -12,7 +12,7 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/review_queue.md` and iterate through e
 
 1. Read the note file from its `path`.
 
-1. **Surface 1 — emit the note review message.** Output the note contents verbatim as a normal markdown chat message:
+1. **Surface 1 — emit the note review message.** Output the note contents verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Note review — vault-review (<N>/<M>)
@@ -76,7 +76,7 @@ entries:
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: archive gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the archive confirmation message.** Output the list verbatim as a normal markdown chat message:
+**Surface 1 — emit the archive confirmation message.** Output the list verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Archive confirmation — vault-review

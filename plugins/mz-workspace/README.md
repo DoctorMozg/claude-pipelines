@@ -91,6 +91,10 @@ Freshness describes the scanned inputs. Review conditional observations, missing
 A scan publishes the whole snapshot atomically. If it stops before publication, queries can still read the previous snapshot.
 Run `scan` once after upgrading from snapshot format 1. The repository inventory still uses format 1.
 
+## T3 Code
+
+`/workspace-init`, `/workspace-query` and `/workspace-scan` work unchanged under T3 Code.
+
 ## Data and network
 
 | Path                        | Role                                                                                                     |

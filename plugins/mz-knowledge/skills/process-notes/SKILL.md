@@ -2,7 +2,7 @@
 name: process-notes
 description: 'Turns fleeting notes, long notes and raw captures into permanent atomic notes. Use when the user wants notes processed or atomized ("process fleeting notes", "atomize this note"). Not for a fast keep/merge/discard pass (use vault-triage).'
 argument-hint: '<note name, daily note date YYYY-MM-DD, #fleeting tag, or paste raw text>'
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Process Notes
@@ -66,7 +66,7 @@ Writing inbox or `#fleeting` notes, daily notes, highlights and pasted raw captu
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: proposals gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the proposals verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the proposals verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Proposals ready for review — process-notes
@@ -103,7 +103,7 @@ Response handling:
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: links gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the link proposals verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the link proposals verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Link proposals ready for review — process-notes

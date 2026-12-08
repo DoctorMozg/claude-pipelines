@@ -106,7 +106,7 @@ For targets requiring code review, this gate is reachable only after that review
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: validation sign-off]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the iteration result verbatim as a normal markdown chat message. Emit the full verbatim contents of the validation measurement artifact and supporting results — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the iteration result verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of the validation measurement artifact and supporting results — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Iteration <N> result ready for review — optimize

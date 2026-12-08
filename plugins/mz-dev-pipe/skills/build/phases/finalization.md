@@ -232,6 +232,7 @@ Output:
 - Set `Status: complete`, `phase_complete: true`, `what_remains: []`
 - Write a summary to `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md` listing all files changed, tests added, key decisions, and the Definition of Done and benchmark evidence. Include the `## Design Questions` section that `<PLUGIN_ROOT>/shared/question_review.md` describes under "Report section", built from the Phase 7 question review.
 - Report the task as complete with the observed outcomes from `completeness_check.md`, benchmark results where applicable, and any explicitly inapplicable checks.
+- Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of `summary.md` per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step. Skip it in worker mode too.
 
 **If FAIL**:
 

@@ -24,7 +24,7 @@ KNOWN_KEYS = frozenset(
 # Plugin agents ignore these; declaring one promises a hook, server or mode that never applies.
 IGNORED_PLUGIN_KEYS = frozenset({"hooks", "mcpServers", "permissionMode", "initialPrompt"})
 REQUIRED_KEYS = ("tools", "model", "effort", "maxTurns")
-MODEL_TIERS = frozenset({"haiku", "sonnet", "opus"})
+MODEL_TIERS = frozenset({"haiku", "sonnet", "opus", "fable"})
 EFFORT_LEVELS = frozenset({"low", "medium", "high", "xhigh", "max"})
 ABOVE_MEDIUM = frozenset({"high", "xhigh", "max"})
 # medium is the 5.5 default; high is for work where verification matters (user, 2026-11-02).
@@ -46,6 +46,7 @@ HIGH_EFFORT_AGENTS = {
     "pipeline-test-writer": "edge-case tests written before the code",
     "pipeline-perf-candidate": "optimizations that must keep the correctness command green",
     "pipeline-design-questioner": "spotting the better alternative and grading answers against it",
+    "pipeline-advisor": "stronger-model consult, where a wrong call misdirects a plan",
 }
 COLORS = frozenset({"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"})
 KNOWN_TOOLS = frozenset(

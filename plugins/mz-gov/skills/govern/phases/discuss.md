@@ -21,6 +21,12 @@ For software decisions, pass the applicable drafting criteria in `propose.md` St
 
 Read `WEIGHT` from `state.md`. `heavy` → run the panel loop (Step H). `light` → run the single quick critic (Step L). Nothing else is valid here — `none` stopped at Phase 2.
 
+## Cross-family critic (T3 Code)
+
+Under T3 Code each discuss iteration, heavy or light, adds one critic from the other model family, per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. The orchestrator delegates; a dispatched critic could not be woken by the child's completion. Detect the host once and record `host:` and the `cross-family:` line in `state.md`; a plain host records `unavailable (plain host)`, and `reviewer-family:claude` records `off`.
+
+Before the lens critics of the iteration, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the Step L prompt with `draft.md`, `routing.md`, `brief.md` and `research.md` inline and the four lenses in one line each (considered options, one-way vs two-way door, downstream impact, unstated premises), and it asks for its review in the reply. Keep the `taskId` in `state.md`. When the lens critics have returned, collect the child (`t3_background_wait` while it runs, then `task_status`) and save its summary to `discuss_<N>_cross.md`. On a heavy iteration the synthesizer merges it (H.3). On a light iteration, apply its findings in the revision step as `Optional:` items; the quick critic's `VERDICT:` stays the verdict of record. A failed child is disclosed as `cross-family: failed (<reason>)` in the gate's verdict block and never changes a verdict.
+
 ______________________________________________________________________
 
 ## Step L — Light path (single quick critic)
@@ -117,7 +123,7 @@ End with VERDICT: PASS|FAIL then STATUS:.
 
 **gov-critic-assumptions** — identical, output `discuss_<N>_assumptions.md`, lens "unstated load-bearing premises".
 
-The four output filenames (`discuss_<N>_alternatives.md`, `discuss_<N>_reversibility.md`, `discuss_<N>_blast-radius.md`, `discuss_<N>_assumptions.md`) are the exact paths the synthesizer reads — keep them verbatim.
+The cross-family file, when it exists, is `discuss_<N>_cross.md`. The four output filenames (`discuss_<N>_alternatives.md`, `discuss_<N>_reversibility.md`, `discuss_<N>_blast-radius.md`, `discuss_<N>_assumptions.md`) are the exact paths the synthesizer reads — keep them verbatim.
 
 ### H.2 — Post-wave rollup
 
@@ -146,11 +152,12 @@ Synthesize this iteration's four governance critics into one verdict.
 ## Iteration
 <N>
 
-## Read (the four critic outputs)
+## Read (the four critic outputs; plus the cross-family critic's file when it exists)
 - <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_reversibility.md
 - <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_alternatives.md
 - <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_blast-radius.md
 - <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_assumptions.md
+- <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_cross.md   (advisory; leave this line out when the file doesn't exist)
 
 ## Output
 Write <PROJECT_ROOT>/.mz/task/<task_name>/discussion_<N>.md with the verdict block, merged
@@ -201,7 +208,7 @@ The orchestrator applies the synthesized action items to `draft.md` itself — s
 
 `MAX_DISCUSS_ITERATIONS` reached and still FAIL. This orchestrator (not a subagent) presents this gate using the two-surface plan pattern — the unresolved state as a chat message, then a short selector. Never silently loop past `MAX_DISCUSS_ITERATIONS`.
 
-**Surface 1 — emit the plan message.** Read the final verdict file and emit the verdict block plus the unresolved `Critical:` findings verbatim as an ordinary markdown chat message:
+**Surface 1 — emit the plan message.** Read the final verdict file and emit the verdict block plus the unresolved `Critical:` findings verbatim as an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Discuss panel hit the iteration cap — govern

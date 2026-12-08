@@ -1,6 +1,6 @@
 # Backends: Dispatch, Results and Liveness
 
-Read by `phases/run.md`. `session.sh`, `codex.sh` and `peers.sh` are the scripts under `<PLUGIN_ROOT>/scripts/`. `REGISTRY` is the peer registry; it may not exist.
+Read by `phases/run.md`. `session.sh`, `codex.sh` and `peers.sh` are the scripts under `<PLUGIN_ROOT>/scripts/`. `REGISTRY` is the peer registry; it may not exist. The T3 backend follows `<PLUGIN_ROOT>/shared/host-t3.md`, which holds the detection, quota and failure rules this file leans on.
 
 ## Choosing a backend
 
@@ -10,9 +10,12 @@ Resolve each ready unit's `backend` when it is dispatched, not at compile time, 
 - `subagent`: a subagent.
 - `session`: a fresh session.
 - `codex`: a Codex run. Only a unit whose `backend` says so goes there; `auto` never picks it.
-- `auto`: the first name `dag.sh DAG fits <id> REGISTRY` prints, when REGISTRY exists; otherwise a subagent when `repo` is PROJECT_ROOT, and a fresh session when it isn't.
+- `t3` or `t3:<providerInstanceId>/<model>`, and any unit with an `env`: a T3 child, when `state.md` says `host: t3`. `t3` runs on the orchestrator's own provider and model, whichever family that is. See "T3 child" below.
+- `auto`: the first name `dag.sh DAG fits <id> REGISTRY` prints, when REGISTRY exists, because the user attached those peers for such units. Otherwise, under `host: t3`, a T3 child on the orchestrator's own provider and model, or on the target of a `T3 worker: <providerInstanceId>/<model>` line in CLAUDE.md. Otherwise a subagent when `repo` is PROJECT_ROOT, and a fresh session when it isn't. A unit in another repository never goes to T3, because a T3 child starts in the project checkout.
 
-Subagents, sessions and Codex runs together take at most `MAX_WORKERS` slots. Each peer runs one unit at a time, outside that limit; `fits` leaves out a peer that is busy.
+Outside T3, a plain `t3` unit resolves as `auto` does, since it asked for nothing but a worker. A unit that names a provider (`t3:<providerInstanceId>/<model>`) or has an `env` goes to the out-of-plan gate with reason `no T3 host`: running it on another provider or machine than the one the user approved would change the plan silently.
+
+Subagents, sessions, Codex runs and T3 children together take at most `MAX_WORKERS` slots. Each peer runs one unit at a time, outside that limit; `fits` leaves out a peer that is busy.
 
 Every backend transports the same `execution-profile` and `execution-contract` fields verbatim; the brief retains them. Complete approved build units use `approved-unit-v1`, as the worker protocol defines; other units use `full`. Do not substitute `direct` for substantive work. The profile names the required procedure and agents, not a deadline shortcut. Keep the existing model and effort pins. Shell commands use the deterministic execution helper rather than another model session.
 
@@ -47,6 +50,41 @@ Codex runs the unit's skill from the mozg plugins installed in Codex, which it r
 
 `REFUSED` with `skill not installed` means the unit's plugin isn't installed and enabled in Codex. Say so at the out-of-plan gate: the user can install it there, or Re-plan the unit onto another backend. The run's events, stderr and Codex's last message stay in the `.codex` folder for a unit that failed.
 
+## T3 child
+
+Runs the unit as a child thread of this T3 session, on the orchestrator's provider or the one the unit names, on this machine or on the linked one named by `env`. Call `orchestrator_capabilities` once per run, as host-t3.md says, and resolve the target for each unit:
+
+- `t3`, and `auto` under T3: `inheritedProviderInstanceId` and `inheritedModel`, or the CLAUDE.md `T3 worker:` target.
+- `t3:<providerInstanceId>/<model>`: that instance and model, when `orchestrator_capabilities` lists it with `canRunChildTask: true` and no `constraints`, and `.mz/t3-providers.md` doesn't hold it as exhausted. Otherwise follow host-t3.md, "Providers out of quota", and when no instance is left go to the out-of-plan gate with the reason.
+- Read the target's `driverKind` from the same listing. It decides how the child is briefed.
+
+Write the envelope to `<TASK_DIR>/units/<id>.<attempt>.envelope`, then call `delegate_task` with `role: "implementation"`, `isolation: "worktree"` (a fresh checkout prepared from the parent commit, with the project's setup script run, so the unit's base is set by the child, not by T3), `mode: "async"`, `title: "unit <id>: <title>"`, `target: {providerInstanceId, model, environmentId}` (`environmentId` only when the unit has `env`) and a `task` that depends on the driver:
+
+- **Claude child** (`driverKind` is `claudeAgent`): `task` is a lead line followed by the envelope verbatim. The lead says: run this unit with the `mz-orchestrate:orchestrate-worker` skill, make the `ORCH-RESULT` the whole final message, and put the output of `pwd` in its `worktree:` line. The child has its own Agent tool, so the worker dispatches its subagents as usual.
+- **Any other driver** (Codex, OpenCode, Pi): `task` is the output of `codex.sh brief <envelope file>`, which tells the child to check out the unit branch at its base, write the unit brief, run the unit's skill from the plugins installed there, leave its edits uncommitted and end with a `worktree:` line. The child can't run `orchestrate-worker`, so verify, commit and the result are done afterwards from the child's final message; see "Result" below. A unit with an `env` needs a Claude child: send any other to the out-of-plan gate with reason `linked machine needs a Claude child`.
+
+Record it at once: `dag.sh DAG mark <id> running backend_used=t3 task_id=<taskId> thread_id=<childThreadId> note=<providerInstanceId>/<model>`, plus `branch`, `base_commit` and `deadline` as for any backend. The unit's `env` is already in `dag.json`. The call returns without waiting; the child's completion wakes this session.
+
+**Result.** On the wake, or when liveness reads a finished child, call `task_status {taskId}`. Its `summary` is the child's final message.
+
+- Claude child: the last `ORCH-RESULT` in `summary`. Record its `worktree` with `dag.sh DAG mark <id> running worktree=<path>` and go on to Step 3.
+- Other driver: write `summary` to `<TASK_DIR>/units/<id>.<attempt>.last.txt`, take the path from its `worktree:` line, record it as above, and run `codex.sh finish <worktree> <envelope file> <TASK_DIR>/units/<id>.<attempt>.codex <last.txt>`. Its stdout is the `ORCH-RESULT`; go on to Step 3. A non-zero exit, or a summary without a `worktree:` line, is a `FAILED` result with that note.
+- No `ORCH-RESULT` in the summary is `status: FAILED` with note `no result from the worker`.
+- A child that ends on a usage, rate or quota limit follows host-t3.md: record the instance in `.mz/t3-providers.md`, remove the failed child's worktree with `integrate.sh cleanup` when its branch added no commits, `dag.sh DAG requeue <id>`, and run the unit once on the next instance of the same family. With none left, fall back as for any failed T3 call: resolve the unit as it would outside T3 and record `t3: delegate_task failed, quota` in `state.md`.
+
+The worktree is under T3's own folder (`~/.t3/worktrees/<project>/t3-<hash>/` was observed), outside `<repo>/.claude/worktrees`. `integrate.sh` takes any worktree of the repository, so merge, scope and cleanup work as for the other backends. T3 may have removed the folder already; `integrate.sh cleanup` accepts that.
+
+### Unit on a linked machine
+
+The child's commits live on the other machine. Two refs cross through the repository's remote, `origin`, and nothing else does: the integration branch and the user's branches are never pushed.
+
+1. Before dispatch: `integrate.sh publish <repo> origin <base_commit> orch-base/<branch minus "orch/">`. A repository without `origin` sends the unit to the out-of-plan gate with reason `no remote`.
+1. The lead line of the task also says: the base commit isn't in this checkout, so first run `git fetch origin <base ref>`; and after the commit, run `git push origin <branch>:refs/heads/<branch>` without force, push nothing else, and say `pushed: yes` in the notes.
+1. On the result, `integrate.sh fetch <repo> origin <branch>` brings the branch in; its `tip` must equal the result's `head-commit`, or the result is `FAILED` with note `fetched branch differs`. Record `worktree=none`. From there Step 3 and Step 4 run unchanged.
+1. When the unit ends, merged or not, run `integrate.sh retract <repo> origin <branch>` and the same for the base ref. A failed retract is reported in one line and never blocks the run.
+
+The DAG gate shows these pushes: `dag.sh render` lists each linked unit under `Linked machines`, and approving the DAG authorizes exactly those pushes.
+
 ## Attached peer
 
 1. `dag.sh DAG mark <id> running backend_used=peer:<name> worktree_branch=worktree-orch-<task_name>-<id>`, then `peers.sh REGISTRY unit <name> <task_name>/<id>`.
@@ -59,13 +97,14 @@ A peer whose `ORCH-RESULT` says `REFUSED` with `not attached` lost its attachmen
 
 ## Liveness
 
-Every dispatch records `deadline=<UTC ISO time>`, now plus `UNIT_DEADLINE`. While any unit runs on a session, a Codex run or a peer, keep one watchdog: a Bash `sleep WATCHDOG_SECONDS` with `run_in_background: true`. Start one when none is pending; each time it fires:
+Every dispatch records `deadline=<UTC ISO time>`, now plus `UNIT_DEADLINE`. While any unit runs on a session, a Codex run, a T3 child or a peer, keep one watchdog: a Bash `sleep WATCHDOG_SECONDS` with `run_in_background: true`. Start one when none is pending; each time it fires:
 
-- Write one line per running unit, whatever its state: `<id> — <skill>: <phase>, state <age> old, <changed> files, <commit or "no commit">, due <deadline>`. For a session or a Codex run the phase, age, files and commit come from `session.sh progress <worktree> <base_commit>`, which reads the worktree's skill `state.md` (`worker_unit:` line) and `git status`; a peer's phase is its `note`, and a subagent's worktree path is only known when it returns, so it gets the phase `unknown`. Close with the `dag.sh DAG summary` line, as run.md says. Add nothing else unless a unit changed state: extended, gated or finished.
+- Write one line per running unit, whatever its state: `<id> — <skill>: <phase>, state <age> old, <changed> files, <commit or "no commit">, due <deadline>`. For a session or a Codex run the phase, age, files and commit come from `session.sh progress <worktree> <base_commit>`, which reads the worktree's skill `state.md` (`worker_unit:` line) and `git status`; a peer's phase is its `note`, and a subagent's or T3 child's worktree path is only known when it returns, so each gets the phase `unknown`. Close with the `dag.sh DAG summary` line, as run.md says. Add nothing else unless a unit changed state: extended, gated or finished.
 - For every running unit past its `deadline`:
   - peer: if its `note` isn't `status-asked`, send `ORCH-STATUS` and `dag.sh DAG mark <id> running note=status-asked`; when it already is, the peer stayed silent: go to the out-of-plan gate with reason `silent past deadline`.
   - session or Codex run: look at the `progress` output just taken. The unit is still active when `state_age` is under 2 × WATCHDOG_SECONDS, or `changed` or `last_commit` differs from the previous fire's line. An active unit whose `extended` isn't `yes` gets half of `UNIT_DEADLINE` more, once: `dag.sh DAG mark <id> running deadline=<old deadline plus half of UNIT_DEADLINE> extended=yes` (not `note`, which holds a `--bg` session's id and address), and tell the user in one line. A stalled unit, or an active one already extended, goes to the out-of-plan gate with reason `past deadline`; the gate's text includes the progress lines (`phase`, `what_remains`, `state_age`). Stop a `--bg` session first with `session.sh stop`.
   - subagent: go to the out-of-plan gate with reason `past deadline`; there is no progress to read before it returns.
+  - T3 child: call `task_status {taskId}`, the only time it is called for a running child. A finished child (`result_available`, or a terminal `status`) means its wake was lost: handle it as "Result" above. A child still `working` or `waiting_for_children` goes to the out-of-plan gate with reason `past deadline`; the child gives no progress before it ends. When the answer is Retry, Re-plan or Skip, call `task_cancel {taskId}` first; Abort lets it finish.
   - After a gate, the worker keeps running; its result, if one comes later, is handled as usual unless the gate's answer already re-dispatched or skipped the unit, in which case say so and drop it.
 - For every unit running on a `--bg` session, run `session.sh state <session id>`. `idle` or `gone` with no `ORCH-RESULT` yet means the session ended its turn without replying; when that holds at two fires in a row, go to the out-of-plan gate with reason `session ended without a result`, and tell the user `claude logs <session id>` shows its output.
-- Start the next watchdog if units are still running on a session, a Codex run or a peer.
+- Start the next watchdog if units are still running on a session, a Codex run, a T3 child or a peer.

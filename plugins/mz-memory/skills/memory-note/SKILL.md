@@ -2,7 +2,7 @@
 name: memory-note
 description: 'Saves a note or decision to project memory; --lesson saves what a correction taught. Use when the user wants something remembered ("remember that", "note this", "pin this decision") or corrects you. Not for CLAUDE.md or lookups (open MEMORY.md).'
 argument-hint: '<the note, verbatim as the user wrote it>  [--log to append to Activity Log instead of Pinned]  [--lesson to save a lesson to the lessons Inbox]'
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-note.sh *), Bash(date *), Read, AskUserQuestion
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-note.sh *), Bash(date *), Read, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Memory Note
@@ -68,7 +68,7 @@ Pass the text to NOTE_SCRIPT in single quotes, writing each `'` inside it as `'\
 
 **Pre-read**: Compute the exact entry that will be written (`- [YYYY-MM-DD] <body>`) and capture it into context.
 
-**Surface 1 — emit the plan message.** Output the entry verbatim as a normal markdown chat message. Emit the full verbatim contents — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the entry verbatim as a normal markdown chat message (under T3 Code, through `mcp__t3-code__send_to_user`; see host-t3.md in mz-base and this plugin's README). Emit the full verbatim contents — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Memory note ready for review — memory-note

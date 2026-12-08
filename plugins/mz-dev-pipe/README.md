@@ -214,6 +214,16 @@ Skills share one layout:
 
 State is persisted to `.mz/task/<task_name>/` so pipelines can be inspected or resumed. Reports go to `.mz/reports/`.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/build`, `/debug`, `/optimize` and `/polish` show their approval gate's artifact in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- A second-family reviewer runs by default in `/build` plan review and in `/audit depth:deep`. It is Codex when the run is on Claude and Claude Opus when it is on OpenAI. In `/build` it reviews `plan.md` and `research.md` alongside the plan reviewer, and its issues join the reviewer's list for that iteration. In `/audit` it is one extra blinded lens that sees the same diff as the Wave B researchers, and its findings are marked `corroborated_by: cross-family`. Unmatched findings count as blind spots at `Optional:` at most, never `Critical:`. When it fails, the report says `cross-family: failed` and the run goes on. Passing `reviewer-family:claude` skips it. For a different reviewer, add `T3 cross reviewer: <provider>/<model>` to your project's `CLAUDE.md`. Once a provider hits its usage limit, it is skipped until its reset time, recorded in `.mz/t3-providers.md`.
+- `/build`, `/audit`, `/debug` and `/polish` render a one-screen summary page of their report in the thread, while the markdown report stays the source of truth.
+- `/polish` reads the logs of a failing CI check on a PR through T3's `ci_logs` tool. Elsewhere it reproduces the job's command locally. It reads logs only and never re-runs CI.
+- When `/build`, `/debug`, `/polish` and `/optimize` each ask the advisor first when they have questions for you or are unsure how to proceed. Each sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
+
 ## Data and network
 
 Everything runs inside your Claude Code or Cowork session. The plugin has no server and no telemetry, and nothing is sent to the author. As with any Claude Code work, the files agents read go to the model you've configured, under your own account.
@@ -234,6 +244,9 @@ Everything runs inside your Claude Code or Cowork session. The plugin has no ser
 **Web research.** Research uses Claude Code's WebSearch and WebFetch tools. The agents that hold them are `pipeline-researcher`, `pipeline-web-researcher` and the deep audit's `pipeline-blind-reviewer` from `mz-base`. None of this plugin's own agents has web tools. Web research happens in `/ask` (external questions), `/build` (feasibility and domain research), `/debug` (domain research), `/polish` (to check non-trivial fixes) and `/optimize` (unfamiliar domains). The agents choose the queries and pages from your task, question or bug report. Every skill also lists WebSearch and WebFetch among its allowed tools.
 
 **Local files.** Task state, working artifacts and reports are plain files under `.mz/` in your project root (the git root, or `MZ_MEMORY_ROOT` when set): `.mz/task/<task_name>/` for each run, `.mz/reports/` for reports and the audit ledger, and `.mz/journal.md`, where gate decisions may be appended. Nothing uploads them.
+
+- **Under T3 Code, `/build` and `/audit depth:deep` can send code to another provider.** The cross-family reviewer receives the plan and research text (`/build`) or the diff (`/audit`) and runs under another installed agent's own account and provider (OpenAI for Codex). `reviewer-family:claude` turns it off. `/polish` reads CI logs through T3's `ci_logs` tool. The T3 tools are a local MCP server. Summary pages are written as `summary.html` in `.mz/task/<task_name>/`, and quota state goes to `.mz/t3-providers.md`.
+- **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.
 
 ## Support
 

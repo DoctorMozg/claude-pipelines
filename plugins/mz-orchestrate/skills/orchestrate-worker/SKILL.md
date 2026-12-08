@@ -89,6 +89,7 @@ Parse the envelope type and fields. A malformed envelope (no `END` line, a missi
 
 1. **Result.** Build `ORCH-RESULT`:
 
+   - worktree: the absolute path `pwd` prints in the checkout the unit ran in, and branch: the unit branch, so the orchestrator can merge and clean up a worktree it didn't create;
    - status: the skill's `STATUS`, or `FAILED` when the skill or a git step failed;
    - files: `git diff --name-only <base-commit>..HEAD`;
    - notes: the skill's `## Concerns` or `## Blocker` section, verbatim.

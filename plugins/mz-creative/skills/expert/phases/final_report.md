@@ -134,6 +134,8 @@ Top-line findings (from Executive Summary):
 
 Do not print the full report inline — it is on disk, and the user knows where to find it.
 
+Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step.
+
 ## Notes
 
 - There is no user approval gate at Phase 3 by design (confirmed with user). The panel was already gated at Phase 1.5. A second gate would add friction without new information.

@@ -2,7 +2,7 @@
 name: vault-schema
 description: 'Validates vault frontmatter against a note-type schema and migrates notes to match. Use when the user wants frontmatter checked ("vault schema", "frontmatter validation", "schema migration"). Not for links, orphans, stubs or tags (use vault-health).'
 argument-hint: '<validate|migrate> [vault path]'
-allowed-tools: Agent, Read, Write, Grep, Glob, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(sha256sum *), Bash(awk *), Bash(cut *), AskUserQuestion
+allowed-tools: Agent, Read, Write, Grep, Glob, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(sha256sum *), Bash(awk *), Bash(cut *), AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Vault Schema
@@ -77,7 +77,7 @@ See `phases/validate.md`.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: findings gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Validation findings ready for review — vault-schema
@@ -115,7 +115,7 @@ See `phases/migrate.md` (Step 1 + Step 2).
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: migration gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Migration plan ready for review — vault-schema

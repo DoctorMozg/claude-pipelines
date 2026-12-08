@@ -1,7 +1,7 @@
 ---
 name: github-pr-scanner
 description: 'Triages pull requests across the GitHub repositories the user names and ranks the ones that need their attention: review requested, user mentioned or assigned, or their own PRs with changes requested. Use when the user asks what needs their attention across several repos ("what PRs need my attention today", "do my daily PR review", "scan these repos for stuff I need to review"), or wants to check their own PRs for unanswered review comments ("check my PRs"). Do not use for a deep review of one specific PR (use github-pr-reviewer), reviewing a local branch before pushing (use branch-reviewer), investigating code bugs or architecture (use code-reviewer or branch-reviewer), or PR metrics and status analytics.'
-tools: Read, Write, Bash, Glob, Grep, Agent(github-pr-info-scorer, github-pr-data-fetcher), SendMessage, mcp__github__*, mcp__plugin_github_github__*
+tools: Read, Write, Bash, Glob, Grep, Agent(github-pr-info-scorer, github-pr-data-fetcher), SendMessage, mcp__github__*, mcp__plugin_github_github__*, ToolSearch, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list
 model: sonnet
 effort: medium
 maxTurns: 40
@@ -76,7 +76,8 @@ Emit disclosure tokens in your output when applicable:
 If a `gh` call fails (missing binary, unauthenticated, rate-limited, or non-zero exit), try each tier before emitting `STATUS: BLOCKED`:
 
 1. **GitHub MCP** — if the session exposes `mcp__*github*` tools, retry the same operation via the equivalent MCP tool. Your `tools` cover a server named `github` and the official GitHub plugin's server; for another server name, copy this file to `.claude/agents/` and add `mcp__<server>__*` to its `tools` (a project agent takes precedence over a plugin agent of the same name). MCP replies may use GitHub's REST field names, which differ from `gh pr ... --json` names.
-1. Only emit `STATUS: BLOCKED` after both `gh` and MCP fail; state which tiers were tried, and ask the user to authenticate `gh` or connect a GitHub MCP server.
+1. **T3 Code** — when the session runs in T3 Code, load `mcp__t3-code__pull_request_read` and `mcp__t3-code__pull_request_list` with ToolSearch (`shared/host-t3.md` in your plugin root says how, and what to do when a T3 call fails), then retry the same read through them. `pull_request_read` takes `repository` (`owner/repo`), `number` and `include`, a list of `body`, `checks`, `threads`, `comments` and `diff`. `pull_request_list` covers only the repository of the T3 thread, with `state` (`open` by default, `closed`, `merged` or `all`), `involvement` (`all`, `reviewing` or `authored`), `query`, `limit` and `cursor`. Replies use T3's own field names, not `gh`'s or GitHub's REST ones: map them with the list under "GitHub reads: reply fields" in `shared/host-t3.md`, and treat a value the reply lacks as unknown, never as zero. Use only these two read tools; any other T3 pull-request tool writes to GitHub, and no agent here does.
+1. Only emit `STATUS: BLOCKED` after `gh`, GitHub MCP and T3 Code all fail or are absent; state which tiers were tried, and ask the user to authenticate `gh`, connect a GitHub MCP server or run inside T3 Code.
 
 This applies to the `gh api user` call in Step 1 and every downstream `gh`-based operation (including those delegated to `github-pr-data-fetcher` and `github-pr-info-scorer`).
 
@@ -102,7 +103,7 @@ Identify the GitHub username:
 gh api user --jq '.login'
 ```
 
-If this fails (gh not authenticated): run the **GitHub Access Fallback** chain. Only emit `STATUS: BLOCKED` if every tier fails.
+If this fails (gh not authenticated): run the **GitHub Access Fallback** chain. Only emit `STATUS: BLOCKED` if every tier fails. The T3 tier has no user lookup; the fetcher filters by `involvement` there, so pass the username you have, or `unknown`, and say so in the dispatch.
 
 Store as `<github_username>`. Then dispatch a single `github-pr-data-fetcher` agent:
 

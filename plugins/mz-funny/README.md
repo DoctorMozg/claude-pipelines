@@ -53,6 +53,10 @@ You get a short teaser in the chat and a full report at `.mz/reports/<date>_roas
 
 All seven roast code, never people: no author names, no git blame, no slurs.
 
+## T3 Code
+
+`/do-roast` works unchanged under T3 Code.
+
 ## Data and network
 
 **Reads.** The files you point it at, their siblings, the top-level `README.md`, `docs/` if present, and dependency manifests such as `package.json` or `pyproject.toml` to detect your stack. For a branch target it runs `git diff <branch>...HEAD --stat`. Its shell access is limited to `git rev-parse`, `git diff`, `mkdir`, `date`, `printf`, `sha256sum` and `shasum`, so no linters and no `git blame`.

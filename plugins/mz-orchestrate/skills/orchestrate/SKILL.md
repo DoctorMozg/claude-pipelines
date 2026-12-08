@@ -2,7 +2,7 @@
 name: orchestrate
 description: 'Runs an approved plan as parallel units on workers in their own worktrees. Use when the user says "orchestrate this plan" or "split this across agents", or hands over a plan.md or design doc to execute. Not for making the plan (use orchestrate-plan).'
 argument-hint: '[<plan file> | task:<task_name> | this plan | resume [<task_name>]]'
-allowed-tools: Agent, Skill, SendMessage, ListAgents, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate
@@ -11,7 +11,7 @@ allowed-tools: Agent, Skill, SendMessage, ListAgents, AskUserQuestion, EnterWork
 
 Takes a plan that is already settled, from a conversation, `/govern`, `/build`'s planner, a design doc or any markdown file, and turns it into a DAG of units: each with its own spec, owned paths, dependencies, skill and verify command. The DAG is linted by a script, reviewed by an agent, and shown to the user once. After that approval the user is asked again only when something leaves the plan.
 
-Each unit runs in its own git worktree through the mozg skill that fits it, on a subagent, a fresh session (`claude --bg` in a trusted repository, `claude -p` otherwise), an attached peer session, or Codex when the plan names it, in any repository the plan names. It is merged into that repository's integration branch, `orchestrate/<task>`, once its verify passes on the merged tree. When every unit is in, each integration branch gets its full suite and a review, and the user's branch moves only at the final gate, by fast-forward, never pushed. A restarted run picks up where the old one stopped and runs nothing twice.
+Each unit runs in its own git worktree through the mozg skill that fits it, on a subagent, a fresh session (`claude --bg` in a trusted repository, `claude -p` otherwise), an attached peer session, a T3 Code child thread (on this machine or a linked one), or Codex when the plan names it, in any repository the plan names. It is merged into that repository's integration branch, `orchestrate/<task>`, once its verify passes on the merged tree. When every unit is in, each integration branch gets its full suite and a review, and the user's branch moves only at the final gate, by fast-forward, never pushed. A restarted run picks up where the old one stopped and runs nothing twice.
 
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
 
@@ -49,7 +49,7 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_REVIEW_ROUNDS**: 3. A DAG that still fails review after three revisions has a problem the user should see.
 - **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns integration merges and landing. The execution helper owns immutable group snapshots and review/check evidence.
-- **MAX_WORKERS**: 3 units at once. Each worker runs a skill that dispatches about 6 agents of its own, and a session runs at most 20 subagents.
+- **MAX_WORKERS**: 3 units at once, T3 children included. Each worker runs a skill that dispatches about 6 agents of its own, and a session runs at most 20 subagents.
 - **MAX_FINAL_ROUNDS**: 2. The final review runs at most twice, so one round of fixes is checked before the final gate.
 - **CHECKPOINT_EVERY**: 3 merges into one repository between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
@@ -71,11 +71,14 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 ### Phase 0: Setup
 
 1. Resolve PROJECT_ROOT and keep the printed path.
+1. Detect the host as `<PLUGIN_ROOT>/shared/host-t3.md` says (the tool to look for is `mcp__t3-code__delegate_task`) and record `host: t3` or `host: plain` in `state.md` once it exists; a resumed run detects again. The `t3` backend needs `host: t3`.
 1. Parse the input as above and record the source path and kind. For `resume`, read that task's `state.md`, set `Status: running`, and go straight to the phase file its `Phase` names; for `Phase: run`, start at run.md's Step 0, and for `Phase: final`, at final.md's Step 1. Skip the rest of setup.
 1. Name the task `<YYYY_MM_DD>_orchestrate_<slug>`, where the slug is a snake_case summary of the plan, at most 20 characters. Follow `<PLUGIN_ROOT>/shared/resume-protocol.md` for an existing task of that name.
 1. Run `printenv MZ_DEV_PIPE_AUTO_APPROVE` and record `unattended: true` only for the value `1`.
 1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: ingest`, `Status: running`, the source keys, `unattended`, `dag: <TASK_DIR>/dag.json`. In a `claude --bg` session this Write is refused until the session isolates: call EnterWorktree with `name: orchestrate-<slug>`, resolve PROJECT_ROOT again inside it, and write there. From then on, name this repository by the worktree path, because `git -C` into the checkout the session left is refused; `integrate.sh init` still finds the user's branch.
 1. Read `<SKILL_DIR>/phases/plan.md` and follow it.
+
+Under `host: t3`, two more things apply for the whole run. Every gate sends its Surface 1 message with `mcp__t3-code__send_to_user`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says. Each watchdog fire, each progress update the user asks for and the final report also render a page per `<PLUGIN_ROOT>/shared/render-summary.md`: `progress.html` holds one row per unit (id, backend, phase, age, due) and the `dag.sh DAG summary` line, and the final report gets `summary.html`. Under `host: plain`, neither step runs.
 
 After the DAG gate approves, set `Phase: run` and read `<SKILL_DIR>/phases/run.md`. When nothing is ready or running, run.md hands over to `<SKILL_DIR>/phases/final.md`, which checks each integration branch, holds the final gate and writes the report.
 
@@ -104,6 +107,7 @@ Compile is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok` and the
 ## References
 
 - `${CLAUDE_SKILL_DIR}/references/dag-schema.md`: the `dag.json` fields and the rules for a good unit. Pass it to the compiler and the reviewer.
+- `<PLUGIN_ROOT>/shared/host-t3.md`: detecting T3 Code, delegating to another provider, quota and failure rules for the `t3` backend.
 - `<PLUGIN_ROOT>/shared/approval-gate.md`: the two-surface gate, unattended mode and the journal entry.
 - `<PLUGIN_ROOT>/shared/resume-protocol.md`: the resume gate for an existing task.
 - `<PLUGIN_ROOT>/skills/orchestrate-worker/references/protocol.md`: the `ORCH-UNIT` and `ORCH-RESULT` envelopes the run builds and reads.
@@ -123,4 +127,4 @@ Compile is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok` and the
 
 > State persists to `.mz/task/<task_name>/state.md` under the project root, `${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}`, resolved once at the start of the run. Schema is **v2**: line 1 is `schema_version: 2`; line 2 is `Status:` with one of `pending`, `running`, `blocked`, `complete`, `aborted_by_user` or `failed`, lowercase and unquoted; then `Phase`, `Started`, `phase_complete` (boolean) and `what_remains` (YAML list of strings), with skill-specific keys below them. Milestones go in `Phase`; the reason for `blocked` or `failed` goes in `what_remains`. Set `phase_complete: false` on phase entry and `true` once the phase's artifacts are written and its gates pass. Refresh `what_remains` on every phase transition; it is `[]` when `Status` is `complete`. Write the file after every phase and before every gate, and re-read it after compaction. Record decisions worth recalling under a heading that reads exactly `## Decisions`, placed before `## Notes`; mz-memory harvests them only once `Status` is `complete`. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`. Treat a legacy `completed` as `complete`. On reading a `schema_version: 1` or unversioned file, put `schema_version: 2` on line 1 and `Status` on line 2, add the missing keys, and log the upgrade. Leave a file with a higher `schema_version` untouched: ask whether to Restart (archive it), start New (`_v2`) or Abort, and stop if nobody can answer.
 
-Skill keys: `source` (original path, or `conversation`), `source_kind`, `source_sha256`, `plan_approved` (for an `/orchestrate-plan` task), `repos` (absolute paths), `dag`, `review_round`, `unattended`, `integration` (per repository: `start_branch`, `start_checkout`, `integration_branch`, `worktree`, `tip`, and `landed`: a commit, `user` or `no`), `final_round` and `abort`. `Phase` moves through `ingest`, `compile`, `review`, `gate`, `run`, `final` and `done`; a fix round goes from `final` back to `run`. Unit statuses live only in `dag.json`.
+Skill keys: `host`, `source` (original path, or `conversation`), `source_kind`, `source_sha256`, `plan_approved` (for an `/orchestrate-plan` task), `repos` (absolute paths), `dag`, `review_round`, `unattended`, `integration` (per repository: `start_branch`, `start_checkout`, `integration_branch`, `worktree`, `tip`, and `landed`: a commit, `user` or `no`), `final_round` and `abort`. `Phase` moves through `ingest`, `compile`, `review`, `gate`, `run`, `final` and `done`; a fix round goes from `final` back to `run`. Unit statuses live only in `dag.json`.

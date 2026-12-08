@@ -25,7 +25,7 @@ loop:
   3.3  Read verdict block
   3.4  If AGGREGATE PASS → exit loop, go to Phase 4
   3.5  If FAIL and iteration < MAX → dispatch revision writer, iteration += 1, go to 3.1
-  3.6  If FAIL and iteration == MAX → escalate via AskUserQuestion
+  3.6  If FAIL and iteration == MAX → consult the advisor with a `guidance` request, then escalate via AskUserQuestion
 ```
 
 ## Step 3.1 — Parallel critic dispatch
@@ -246,7 +246,7 @@ Apply every action item in critique_<N>.md. Touch only the flagged sections. Pre
 ### 3.5.2 Handle revision writer status
 
 - `DONE` or `DONE_WITH_CONCERNS` → `iteration += 1`, loop back to Step 3.1.
-- `NEEDS_CONTEXT` → escalate the specific missing piece via `AskUserQuestion`, then re-dispatch the revision writer with added context. Do not increment iteration on context re-dispatch.
+- `NEEDS_CONTEXT` → consult the advisor first, as in `phases/intake_and_research.md`, and escalate only the missing piece it can't settle via `AskUserQuestion`, then re-dispatch the revision writer with added context. Do not increment iteration on context re-dispatch.
 - `BLOCKED` → escalate to the user immediately. Offer options: accept current state, provide guidance, abort.
 
 ## Step 3.6 — Handle AGGREGATE FAIL at MAX iterations
@@ -259,7 +259,7 @@ If `iteration == MAX_DESIGN_ITERATIONS` and AGGREGATE is still FAIL:
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: cap gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the verdict and unresolved findings verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/design/<task_name>/critique_5.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the verdict and unresolved findings verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/design/<task_name>/critique_5.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Design critique cap reached — design-document

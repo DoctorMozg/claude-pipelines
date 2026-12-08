@@ -41,7 +41,7 @@ Read `ledger.md` and work out:
 
 Write `state.md` first, with `what_remains: [awaiting approval: Gate 1]`. This orchestrator presents the gate; no subagent does.
 
-**Surface 1**, an ordinary markdown chat message with real contents in place of every marker:
+**Surface 1**, an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`) with real contents in place of every marker:
 
 ```
 ## Decision ledger ready for review: gov-program

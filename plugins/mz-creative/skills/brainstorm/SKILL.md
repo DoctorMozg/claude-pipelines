@@ -2,7 +2,7 @@
 name: brainstorm
 description: 'Generates ideas for an open problem from a panel of differing viewpoints. Use when the user says "brainstorm", "creative ideas for" or "think about this from different angles", or wants options. Not for critiquing a proposal (use expert).'
 argument-hint: <topic or problem to brainstorm>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Glob, Grep, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user
 ---
 
 # Creative Brainstorming Pipeline
@@ -107,7 +107,7 @@ Update state phase to `panel_selected`.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: panel gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the panel verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/panel.md` plus the inline list of not-selected lenses — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the panel verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/panel.md` plus the inline list of not-selected lenses — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Panel ready for review — brainstorm

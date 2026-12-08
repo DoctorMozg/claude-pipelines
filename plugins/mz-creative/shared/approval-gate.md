@@ -2,7 +2,7 @@
 
 Canonical source: SKILL_GUIDELINES.md, "Approval Gates" (repository guidelines, not shipped with the plugin).
 
-Every approval gate shows the artifact as an ordinary markdown chat message (Surface 1) and asks for the decision with a short AskUserQuestion selector (Surface 2). The user approves, rejects, or keeps sending feedback until satisfied.
+Every approval gate shows the artifact as an ordinary markdown chat message (Surface 1; through `send_to_user` on T3 Code, see below) and asks for the decision with a short AskUserQuestion selector (Surface 2). The user approves, rejects, or keeps sending feedback until satisfied.
 
 ## Contents
 
@@ -24,7 +24,7 @@ Put a gate before an irreversible or expensive step, such as changing code, laun
 1. **Delegation guard.** `**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.` Custom subagents don't get AskUserQuestion, and the answer has to reach the orchestrator that acts on it.
 1. **Pre-read.** Read the artifact by its exact path and capture its full contents, for example `Read <PROJECT_ROOT>/.mz/task/<task_name>/plan.md and capture the full contents`.
 1. **State first.** Write `state.md` before presenting the gate: the phase, the artifact path, and a `what_remains` entry `awaiting approval: <gate>`. `Status` stays `running` while the gate waits. The conversation can compact while it waits, and `state.md` is what survives.
-1. **Surface 1, the plan message.** A normal chat message, not a tool call, holding the artifact verbatim (template below). Don't replace the body with a path, a line count, a status summary or a placeholder.
+1. **Surface 1, the plan message.** A normal chat message, not a tool call, holding the artifact verbatim (template below). Don't replace the body with a path, a line count, a status summary or a placeholder. **Under T3 Code**, where text before a tool call can reach the user as a one-line summary, emit it through `mcp__t3-code__send_to_user` instead, when the detection in `host-t3.md` finds that tool. The tool shows Markdown verbatim and takes at most 4000 characters. A longer message is sent as the footer-bearing summary (the `Approve`/`Reject` line below) plus the artifact's path, and the full artifact must stay readable at that path. If the call fails, fall back to the ordinary chat message once, as `host-t3.md` describes.
 1. **Surface 2, the selector.** Call AskUserQuestion right after the plan message. `question` is one line pointing at the message above, such as `The plan above is ready for review.`, and doesn't repeat the artifact. `header` is at most 12 characters. The options are exactly **Approve** and **Reject**. There's no Feedback option, because the user can always type an answer.
 1. **Response handling**, below.
 1. **Journal entry**, recommended, below.

@@ -1,8 +1,8 @@
 ---
 name: deep-research
 description: 'Researches a topic across many web sources and writes a sourced report. Use when the user says "research X", "deep dive into" or "what is the state of", or needs a thorough briefing. Not for consolidating work already on disk (use combine).'
-argument-hint: <research topic>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, AskUserQuestion
+argument-hint: <research topic> [advisor:off]
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, AskUserQuestion, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Deep Research
@@ -28,7 +28,7 @@ Exhaustive multi-source web research on a topic, synthesized into a single sourc
 
 ## Arguments
 
-`$ARGUMENTS` is the research topic or question. If empty, ask the user.
+`$ARGUMENTS` is the research topic or question. If empty, ask the user. An `advisor:off` token is not part of the topic: it skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`).
 
 - `unit:<path>` — worker mode, set by mz-orchestrate for a context unit. The brief's `## Spec` takes the place of `$ARGUMENTS`, and Worker Mode below says what changes.
 
@@ -86,13 +86,15 @@ Example for "State of WebAssembly in 2026":
 - **Ecosystem** — package managers, frameworks, developer tools
 - **Production usage** — companies using WASM in production, case studies
 
+When the topic is ambiguous, or two splits look equally good, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` before asking the user: a `questions` request for the ambiguities, or a `guidance` request for the split, with the topic and your candidate subtopics as the packet. Skip it under `advisor:off`. Settle ANSWERED points yourself, and take only USER_DECISION and UNKNOWN ones to the user, with its recommendation first as "(Recommended)". Unattended or in worker mode, apply only ANSWERED items.
+
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 
 **Pre-write + capture**: Write the decomposition to `<PROJECT_ROOT>/.mz/task/<task_name>/decomposition.md` as a numbered list of 3-7 subtopics, each with a 1-3 sentence description and rationale. Then Read that file with the Read tool to capture its full contents into context for the gate.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: decomposition gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/decomposition.md` — do not substitute a path, summary, or placeholder:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/decomposition.md` — do not substitute a path, summary, or placeholder:
 
 ```
 ## Research decomposition ready for review — deep-research

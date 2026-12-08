@@ -2,7 +2,7 @@
 name: expert
 description: 'Critiques one proposal or plan from several expert angles and reports strengths, weaknesses and risks. Use when the user says "critique this idea", "strengths and weaknesses of" or "poke holes in my plan". Not for generating ideas (use brainstorm).'
 argument-hint: <idea or proposal to review>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(mkdir *), Bash(date *), Bash(test *), Read, Write, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(mkdir *), Bash(date *), Bash(test *), Read, Write, Glob, Grep, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Expert Consultation Pipeline
@@ -81,7 +81,7 @@ Use the brief to balance primary, adjacent, and productive-tension lenses. Behav
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: panel gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/panel.md` as a normal markdown chat message. Emit the full verbatim contents — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/panel.md` as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Panel ready for review — expert

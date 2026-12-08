@@ -14,6 +14,9 @@ usage: integrate.sh init <repo> <task> <worktree>
        integrate.sh merges <worktree> <since-commit>
        integrate.sh probe <repo> <path> <commit>
        integrate.sh unprobe <repo> <path>
+       integrate.sh publish <repo> <remote> <commit> <ref>
+       integrate.sh fetch <repo> <remote> <ref>
+       integrate.sh retract <repo> <remote> <ref>
 EOF
   exit 2
 }
@@ -59,6 +62,19 @@ session_origin() {
   if [ "$is_session" = yes ] && [ -n "$start" ]; then
     printf '%s %s\n' "$origin" "$start"
   fi
+}
+
+# Only a unit's own refs, orch/<task>/<id> and orch-base/<task>/<id>, may cross to or from a remote;
+# the integration branch and the user's branches never do.
+require_unit_ref() {
+  if [[ $1 =~ ^orch(-base)?/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && $1 != *..* && $1 != *.lock ]]; then
+    return 0
+  fi
+  fail "$1 is not a unit ref (orch/<task>/<id> or orch-base/<task>/<id>)"
+}
+
+require_remote() {
+  git -C "$1" remote get-url "$2" >/dev/null 2>&1 || fail "no remote $2 in $1"
 }
 
 case "$cmd" in
@@ -215,6 +231,45 @@ unprobe)
   [ ! -d "$2" ] || git -C "$1" worktree remove --force "$2"
   git -C "$1" worktree prune
   echo "removed $2"
+  ;;
+publish)
+  [ $# -eq 4 ] || usage
+  repo=$1 remote=$2 commit=$3 ref=$4
+  require_repo "$repo"
+  require_unit_ref "$ref"
+  require_remote "$repo" "$remote"
+  sha=$(git -C "$repo" rev-parse -q --verify "$commit^{commit}") || fail "no commit $commit"
+  # No force: a ref that already holds other work is a conflict to report, not to overwrite.
+  git -C "$repo" push -q "$remote" "$sha:refs/heads/$ref" || fail "push of $ref to $remote was rejected or failed"
+  printf 'ref=%s\ncommit=%s\n' "$ref" "$sha"
+  ;;
+fetch)
+  [ $# -eq 3 ] || usage
+  repo=$1 remote=$2 ref=$3
+  require_repo "$repo"
+  require_unit_ref "$ref"
+  require_remote "$repo" "$remote"
+  git -C "$repo" ls-remote --exit-code --heads "$remote" "$ref" >/dev/null 2>&1 || fail "$remote has no $ref"
+  # Into a private ref first, so a failed fetch leaves no half-made branch.
+  git -C "$repo" fetch -q "$remote" "+refs/heads/$ref:refs/orchestrate-fetch/$ref" || fail "fetch of $ref from $remote failed"
+  sha=$(git -C "$repo" rev-parse "refs/orchestrate-fetch/$ref")
+  if git -C "$repo" show-ref -q --verify "refs/heads/$ref"; then
+    have=$(git -C "$repo" rev-parse "refs/heads/$ref")
+    [ "$have" = "$sha" ] || fail "branch $ref already exists at $have, not at the fetched $sha"
+  else
+    git -C "$repo" update-ref "refs/heads/$ref" "$sha"
+  fi
+  git -C "$repo" update-ref -d "refs/orchestrate-fetch/$ref"
+  echo "tip=$sha"
+  ;;
+retract)
+  [ $# -eq 3 ] || usage
+  repo=$1 remote=$2 ref=$3
+  require_repo "$repo"
+  require_unit_ref "$ref"
+  require_remote "$repo" "$remote"
+  git -C "$repo" push -q "$remote" --delete "refs/heads/$ref" || fail "could not delete $ref on $remote"
+  echo "retracted $ref"
   ;;
 *)
   usage

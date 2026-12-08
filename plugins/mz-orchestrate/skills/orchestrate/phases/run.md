@@ -21,6 +21,7 @@ Run this step only when resuming a task whose `Phase` is `run`. The old session'
 1. For each unit `dag.sh DAG list done` prints with `kind: change`: merge it (Step 4).
 1. For each unit `dag.sh DAG list running`:
    - On a peer: send `ORCH-STATUS` and handle the answer as backends.md says.
+   - On a T3 child (`backend_used: t3`): call `task_status` once with its `task_id`. A finished child is handled as backends.md, "T3 child", says. A child still working keeps running: give it a fresh `deadline` of now plus `UNIT_DEADLINE`, so the watchdog covers it, because its wake may have gone to the old session. A failed or cancelled child with no commit beyond `base_commit` is `dag.sh DAG requeue <id>` after `integrate.sh cleanup` of its worktree; this lost attempt does not count. On a linked machine, first try `integrate.sh fetch <repo> origin <branch>`: a pushed branch is the result's evidence, then follow the next case.
    - On a `--bg` session (`backend_used: session:bg`): its `reply-to` names the old session, so its result can't arrive. Run `session.sh stop` with the session id from its `note`, then treat it as the cases below do.
    - Otherwise, when its `branch` exists with a commit beyond `base_commit` (`git -C <repo> rev-list --count <base_commit>..<branch>`), recover the candidate without assuming verification passed. Reuse validated worker evidence for that exact tip or run the exact approved verify in a fixed checkout of the tip. Follow Step 3 with that result, checking scope and running integration verification separately.
    - Otherwise inspect its surviving worktree and local execution sidecar first. Use `phase-resume` for each recorded phase, in order; retain valid artifacts and enter only the first invalid phase through a fresh worker as backends.md describes. Changed spec, base, dependency, procedure, inputs or artifacts invalidate recovery. Never resume a reviewer session. If no compatible phase survived, preserve useful failure evidence, clean up as in Step 4, then `dag.sh DAG requeue <id>`; this lost attempt does not count.
@@ -63,7 +64,7 @@ Emit the manifest first, then send every dispatch of the batch in one message:
 ```text
 Dispatching units, batch <b> — <N> agents in parallel
 Purpose: run ready units of <task_name> in their own worktrees
-- <orchestrate-unit-runner | session <name> | peer <name>> — <id>: <title>
+- <orchestrate-unit-runner | session <name> | peer <name> | t3 <provider>/<model>> — <id>: <title>
 ```
 
 Don't wait for the batch. Each result arrives on its own, as a notification or a message; handle it in Step 3, then come back here, so a freed slot is filled as soon as a unit ends. When every runner of a batch has reported, emit its rollup:
@@ -76,7 +77,7 @@ Wave complete (units, batch <b>) — <returned>/<dispatched> agents returned
 
 ## Step 3: Handle a result
 
-Take the last `ORCH-RESULT` envelope in the worker's output or message; the unit's `worktree` and `worktree_branch` are in DAG by now. When its `--- report ---` section isn't `none`, Write that text to `<TASK_DIR>/units/<id>.md`; the unit's worktree may already be gone. When its `--- decisions ---` section is present and isn't `none`, Write that text to `<TASK_DIR>/units/<id>_decisions.md` too; a missing section counts as `none`. Output with no envelope counts as `status: FAILED` with note `no result from the worker`.
+Take the last `ORCH-RESULT` envelope in the worker's output or message (for a T3 child, the one backends.md builds from `task_status`); the unit's `worktree` and `worktree_branch` are in DAG by now. When its `--- report ---` section isn't `none`, Write that text to `<TASK_DIR>/units/<id>.md`; the unit's worktree may already be gone. When its `--- decisions ---` section is present and isn't `none`, Write that text to `<TASK_DIR>/units/<id>_decisions.md` too; a missing section counts as `none`. Output with no envelope counts as `status: FAILED` with note `no result from the worker`.
 
 - **`DONE` or `DONE_WITH_CONCERNS`, `kind: change`.** Require `verify: pass` for the reported branch tip and check that `head-commit` equals that tip. Missing, stale or failed worker verification follows the failure path. Run `integrate.sh scope <repo> <base_commit> <branch> <owns globs…>`. Any file it prints is outside the unit's `owns`: go to Step 5 with reason `edited outside owns`. Otherwise `dag.sh DAG mark <id> done head_commit=<sha> result=<one line>` and merge it (Step 4). Keep the concerns for the final summary. For an `mz-dev-pipe:optimize` unit, the one line is the metric with its baseline and banked values from the worker's results block, such as `p50 latency ms: 16.2 → 4.1`, because the final phase measures it again against that value.
 - **`DONE` or `DONE_WITH_CONCERNS`, `kind: review` or `kind: context`.** `dag.sh DAG mark <id> done result=<TASK_DIR>/units/<id>.md`, keep review findings for the final summary, and clean up as in Step 4. A context unit whose `--- report ---` is `none` has nothing for its dependents: treat it as `FAILED` with note `no report`.

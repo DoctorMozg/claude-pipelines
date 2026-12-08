@@ -192,6 +192,12 @@ This is **complementary** to the global memory system this plugin provides:
 - **Per-agent memory** (`memory: project` frontmatter) lives at `.claude/agent-memory/<agent-name>/MEMORY.md` and is scoped to a single persona.
 - **Bridged**: when a task's `state.md` contains `[agent-name]` for any agent under `.claude/agent-memory/`, the SessionEnd capture writes the entry to both the global log AND that agent's file, closing the loop between the two layers.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/memory-note` and `/lessons-promote` show their entry or proposal in full through T3's `send_to_user` tool instead of a plain chat message. The Approve/Reject selector is unchanged, and a message over 4000 characters goes out as a short summary plus the artifact's path.
+
 ## Data and network
 
 Nothing is sent to the author. The scripts make no network calls and report no telemetry. The only thing that leaves your machine is the background `claude -p` curation, which goes to Anthropic under your own account ([PRIVACY.md](https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md)).

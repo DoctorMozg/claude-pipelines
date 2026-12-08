@@ -1,8 +1,8 @@
 ---
 name: gov-program
 description: 'Governs a whole architecture as one design doc plus child ADRs that cover it fully, researching each step. Use when the user says "design this system with ADRs" or "split this design into ADRs". Not for one decision (use govern).'
-argument-hint: <goal> | from:<design doc or proposal path> | resume[:<task_name>]
-allowed-tools: Agent(gov-router), Agent(gov-provenance-recorder), Agent(gov-decomposer), Agent(gov-critic-alternatives), Agent(gov-critic-reversibility), Agent(gov-critic-blast-radius), Agent(gov-critic-assumptions), Agent(gov-critic-quick), Agent(gov-discussion-synthesizer), Agent(gov-critic-consistency), Agent(gov-design-composer), Agent(gov-coverage-auditor), Agent(gov-coverage-prober), Agent(gov-coverage-answerer), Agent(gov-artifact-writer), Agent(pipeline-researcher), Agent(pipeline-web-researcher), AskUserQuestion, Read, Write, Edit, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(mv *), Glob, Grep
+argument-hint: <goal> | from:<design doc or proposal path> | resume[:<task_name>] [advisor:off]
+allowed-tools: Agent(pipeline-advisor), Agent(gov-router), Agent(gov-provenance-recorder), Agent(gov-decomposer), Agent(gov-critic-alternatives), Agent(gov-critic-reversibility), Agent(gov-critic-blast-radius), Agent(gov-critic-assumptions), Agent(gov-critic-quick), Agent(gov-discussion-synthesizer), Agent(gov-critic-consistency), Agent(gov-design-composer), Agent(gov-coverage-auditor), Agent(gov-coverage-prober), Agent(gov-coverage-answerer), Agent(gov-artifact-writer), Agent(pipeline-researcher), Agent(pipeline-web-researcher), AskUserQuestion, Read, Write, Edit, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(mv *), Glob, Grep, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch
 ---
 
 # Gov Program: An Architecture as a Design Doc and Its ADRs
@@ -29,7 +29,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 
 ## Input
 
-- `$ARGUMENTS`: a goal in free text, or `from:<path>` naming a design doc or proposal. Empty → ask with AskUserQuestion what to design; never guess.
+- `$ARGUMENTS`: a goal in free text, or `from:<path>` naming a design doc or proposal. An `advisor:off` token is not part of the goal: it skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`). Empty → ask with AskUserQuestion what to design; never guess.
 - A `from:` path that doesn't exist → say so and stop.
 - `resume` or `resume:<task_name>`: continue an unfinished run, the newest `gov-program` task dir when no name is given, without asking Resume, Restart or New. It re-enters at the recorded phase; a gate it reaches still needs its own answer.
 
@@ -109,7 +109,7 @@ The final block lists every recorded path with its number and status, the covera
 
 ## Error Handling
 
-- An agent returns `NEEDS_CONTEXT` → supply what it names, once. `BLOCKED`, or no valid `STATUS:` line → retry once, then escalate with AskUserQuestion; unattended, finish the children that don't depend on it, then stop as `blocked`.
+- An agent returns `NEEDS_CONTEXT` → consult the advisor with a `questions` request first (`phases/interview.md`), then supply what it names, once. `BLOCKED`, or no valid `STATUS:` line → retry once, then escalate with AskUserQuestion; unattended, finish the children that don't depend on it, then stop as `blocked`.
 - A child hits **MAX_DISCUSS_ITERATIONS** without a pass → offer accept-with-unresolved, guidance or drop the child (its claims become gaps).
 - Consistency or coverage still fails at its cap → `blocked`, with each finding and its suggested fix.
 - A write collides with a concurrent run's number → the writer bumps it; `resolve` uses the written paths, so links stay right.

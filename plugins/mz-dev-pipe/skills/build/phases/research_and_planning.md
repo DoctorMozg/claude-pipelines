@@ -9,6 +9,7 @@ Full detail for the research and planning phases of the build skill. Covers gath
   - 1.2 Feasibility & approach analysis
   - 1.3 Domain research (if needed)
   - 1.4 Save research
+  - 1.5 Advisor
 - [Phase 2: Planning](#phase-2-planning)
   - 2.1 Generate plan
   - 2.2 Plan review loop
@@ -142,6 +143,10 @@ Write combined findings to `<PROJECT_ROOT>/.mz/task/<task_name>/research.md`. St
 
 Update state file phase to `research_complete`.
 
+### 1.5 Advisor
+
+Before asking the user a clarifying question about scope or approach, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request. The packet holds the task, the open questions, and the key lines of `research.md`. Settle ANSWERED questions yourself, and ask only USER_DECISION and UNKNOWN ones, with the advisor's recommendation first as "(Recommended)". Skip it when there are no open questions or `advisor:off` was given.
+
 ______________________________________________________________________
 
 ## Phase 2: Planning
@@ -198,6 +203,8 @@ Set `plan_iteration = 0`.
 
 Before this review, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify the runtime for the plan, task, research and relevant repository evidence. Use a new reviewer instance on every iteration, never a fork or resume. Record unavailable isolation as a blocked plan gate; do not request approval based on an unqualified PASS.
 
+Under T3 Code, also run one cross-family plan review per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. This orchestrator delegates, since a dispatched reviewer can't be woken by a child. Detect the host once and record `host:` and the `cross-family:` line in `state.md` (a worker run or a plain host records `unavailable (plain host)`; `reviewer-family:claude` records `off`). Before spawning the reviewer, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the reviewer prompt below with the task description and the full text of `plan.md` and `research.md` inline, and the same output format. Keep its `taskId` in `state.md`. Start a new child on every iteration.
+
 Spawn a `pipeline-plan-reviewer` agent (model: **opus**) with:
 
 ```
@@ -233,6 +240,8 @@ Output a structured review:
 
 Save review to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
 
+When a cross-family child was started, collect it after the reviewer returns (`t3_background_wait` while it runs, then `task_status`) and save its summary to `plan_review_<iteration>_cross.md`. Its `Issues` join the reviewer's in the one list that feeds the loop below: the iteration FAILs when either review FAILs, and the planner gets every issue. Its PASS adds nothing to the gate, and its failure (`cross-family: failed (<reason>)`) neither blocks nor passes the plan. Put the `cross-family:` line in the plan message of 2.3 as one line.
+
 **If PASS with verified isolation**: proceed to Phase 2.3. Otherwise record `isolation: unavailable`, set the task blocked and preserve the review artifact without advancing.
 
 **If FAIL and plan_iteration < 3**:
@@ -244,6 +253,7 @@ Save review to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
 
 **If FAIL and plan_iteration >= 3**:
 
+- Consult the advisor first with a `guidance` request (the reviewers' unresolved issues and the plan's key lines, per `<PLUGIN_ROOT>/shared/advisor.md`), and put its recommendation first in the question.
 - Use AskUserQuestion to escalate: "Plan failed review 3 times. Here are the unresolved issues: <issues>. Please provide guidance." When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 - Incorporate user guidance and create a final plan revision.
 
@@ -255,7 +265,7 @@ Save review to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: plan gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the plan verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the plan verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Plan ready for review — build

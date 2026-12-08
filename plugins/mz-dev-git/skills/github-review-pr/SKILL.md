@@ -2,7 +2,7 @@
 name: github-review-pr
 description: 'Reviews a GitHub pull request by URL or owner/repo#number and writes a findings report with a verdict. Use when the user says "review this PR", pastes a PR link or asks if a change is safe to merge. Not for local branches (use review-branch).'
 argument-hint: <PR URL or owner/repo#number>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(gh pr view *), Bash(gh auth status *), Bash(git worktree list *), Bash(git worktree remove *), Read, Write, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(gh pr view *), Bash(gh auth status *), Bash(git worktree list *), Bash(git worktree remove *), Read, Write, AskUserQuestion, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Review PR
@@ -68,6 +68,7 @@ If no argument is provided, ask the user for a PR URL.
    - `STATUS: NEEDS_CONTEXT` → re-dispatch **once** with the requested context; on a second `NEEDS_CONTEXT`, escalate via AskUserQuestion.
    - `STATUS: BLOCKED` → escalate via AskUserQuestion with the blocker reason. Never auto-retry on `BLOCKED`.
 1. On any terminal success, display the absolute report path.
+1. Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report (verdict, counts, top findings) per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step.
 
 ## Red Flags
 

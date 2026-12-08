@@ -40,7 +40,7 @@ jq -e 'type == "object" and (.units | type == "array")' "$dag" >/dev/null 2>&1 |
 }
 
 statuses='pending running done merged blocked failed skipped'
-mark_keys='base_commit branch head_commit worktree worktree_branch backend_used deadline extended result note'
+mark_keys='base_commit branch head_commit worktree worktree_branch backend_used task_id thread_id deadline extended result note'
 
 # Shared jq definitions. A glob's literal prefix is everything before its first wildcard; two
 # globs may overlap when one prefix starts with the other, which errs toward reporting a clash.
@@ -53,6 +53,7 @@ def closure($d; $id):
 def prefix: sub("[*?\\[{].*$"; "");
 def overlaps($a; $b): ($a | prefix) as $p | ($b | prefix) as $q | ($p | startswith($q)) or ($q | startswith($p));
 def under($g; $role): ($g | prefix) as $p | any($role[]; . as $r | $p | startswith($r | prefix));
+def t3_backend: (. // "auto") | . == "t3" or test("^t3:[^/[:space:]]+/[^/[:space:]]+$");
 def owns_list: if (.owns | type) == "array" then .owns else [] end;
 def satisfied: (.status // "pending") as $s | $s == "merged" or ($s == "done" and .kind != "change");
 def role_misses($r):
@@ -118,10 +119,20 @@ lint() {
            (($u.depends_on // [])[] | select(IN($ids[]) | not) | "\($id): depends on unknown unit \(.)"),
            (($u.depends_on // [])[] | select(. == $id) | "\($id): depends on itself"),
            (($u.backend // "auto") as $b
-             | if ($b | IN("auto", "subagent", "session", "codex")) or ($b | startswith("peer:")) then empty
+             | if ($b | IN("auto", "subagent", "session", "codex")) or ($b | startswith("peer:")) or ($b | t3_backend) then empty
                else "\($id): unknown backend \($b)" end),
            (if ($u.backend // "") == "subagent" and $u.repo != $root.project
-             then "\($id): a subagent can only work in the project repo" else empty end))),
+             then "\($id): a subagent can only work in the project repo" else empty end),
+           # A T3 child starts in the checkout of the orchestrating project; delegate_task has no way to name another.
+           (if (($u.backend | t3_backend) and ($u.backend // "") != "") or ($u | has("env"))
+             then (if $u.repo != $root.project then "\($id): a T3 child can only work in the project repo" else empty end)
+             else empty end),
+           (if $u | has("env") then
+              (if ($u.env | type) != "string" or $u.env == "" then "\($id): env must be a non-empty string"
+               elif ($u.backend // "auto") | IN("auto") or t3_backend | not then "\($id): env needs backend auto, t3 or t3:<provider>/<model>"
+               elif $u.kind != "change" then "\($id): env needs a change unit, since only its pushed branch comes back"
+               else empty end)
+            else empty end))),
       ( # Kahn: peel units whose deps are all peeled; whatever is left sits on a cycle.
         def peel($left; $done):
           [$left[] | select(. as $i | all($d[$i][]; . as $x | ($x | IN($done[])) or ($d | has($x) | not)))] as $free
@@ -186,6 +197,8 @@ fits)
   jq -r --arg id "$1" --slurpfile reg "$2" "$lib"'
     ([.units[] | select((.status // "pending") == "running") | .backend_used // ""]) as $busy
     | (.units[] | select(.id == $id)) as $u
+    # A unit bound to a T3 child or a linked machine never goes to a peer.
+    | select(($u | has("env") or (.backend // "" | t3_backend and . != "")) | not)
     | $reg[0].peers[]
     | select(.status == "attached" and ("peer:\(.name)" | IN($busy[]) | not))
     | select(.role as $r | [$u | role_misses($r)] | length == 0)
@@ -262,6 +275,11 @@ render)
     "",
     ([.units[] | .status // "pending"] | group_by(.) | map("\(.[0]): \(length)") | join(", ")),
     "",
+    ([.units[] | select(has("env"))] as $linked
+      | if ($linked | length) == 0 then empty else
+          "Linked machines exchange branches through the remote:",
+          ($linked[] | "- \(.id) on \(.env): fetches orch-base/<task>/\(.id), pushes orch/<task>/\(.id)"),
+          "" end),
     "```mermaid",
     "graph TD",
     (.units[] | "  \(.id | node)[\"\(.id): \(.title | gsub("\""; "'"'"'"))\"]"),

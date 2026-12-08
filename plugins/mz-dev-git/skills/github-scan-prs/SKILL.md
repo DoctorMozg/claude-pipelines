@@ -2,7 +2,7 @@
 name: github-scan-prs
 description: 'Triages open GitHub PRs across repos into a ranked report of what needs attention. Use when the user says "scan PRs", "check PRs", "what PRs need attention", "PR inbox" or "daily PR report". Not for reviewing one specific PR (use github-review-pr).'
 argument-hint: '[owner/repo1, owner/repo2, ...]'
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(gh repo view *), Bash(gh auth status *), Read, Write, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(gh repo view *), Bash(gh auth status *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE *), Read, Write, AskUserQuestion, ToolSearch, mcp__t3-code__schedule_task, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Scan PRs
@@ -57,10 +57,20 @@ If no argument is provided, detect the current repository from `gh repo view --j
 1. The agent scans for PRs where the user is requested for review, mentioned, assigned, or has changes requested on their own PRs, then fans out one `github-pr-info-scorer` haiku agent per PR (in parallel waves of up to 6) to gather metadata, complexity signals, and unanswered-question state.
 1. Every PR returned by the scan is scored into one of three tiers — Tier 1 (directly asked, unanswered), Tier 2 (review or action requested), or Tier 3 (informational) — and ranked within its tier by complexity and age.
 1. After completion, display the path to the triage report at `.mz/reviews/<YYYY_MM_DD>_github_scan_prs_<repo_names><_vN>.md` (append `_v2`, `_v3` etc. if a report with the same base name already exists).
+1. Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render the ranked triage table as a summary page per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step.
+
+### 2. Offer a recurring scan (T3 Code only)
+
+Skip this step unless the scan finished with `Status: complete`. Check `MZ_DEV_PIPE_AUTO_APPROVE` once with `printenv MZ_DEV_PIPE_AUTO_APPROVE`; when it is `1`, skip the step, since an unattended run never creates a schedule. Then call ToolSearch with `select:mcp__t3-code__schedule_task` (see `<PLUGIN_ROOT>/shared/host-t3.md`); when the tool does not load, the host is not T3 and the skill ends with the report.
+
+Ask once with AskUserQuestion: "Run this scan on weekdays at a fixed time?", with options **Yes, schedule it** and **No, thanks**, and ask for the time of day in the same question or a follow-up when the answer is yes. Only an explicit yes creates the task, and any other answer or no answer ends the skill without one. Do not ask again in the same run.
+
+On yes, call `mcp__t3-code__schedule_task` with `title: "Scan PRs"`, `schedule: {type: "fixed_time", timeOfDay: <the chosen time>, weekdays: [1, 2, 3, 4, 5]}` and `prompt` set to this skill's own invocation with the same repository list, such as `/github-scan-prs owner/repo1, owner/repo2`. Report the next run time the call returns. If the call fails, say so once and continue; the report is already written. Record the outcome in `state.md` under `## Notes` as `schedule: created`, `declined` or `failed, <reason>`.
 
 ## Red Flags
 
 - You produced a triage report without scoring every PR the fetcher returned (top-N truncation is a bug here).
+- You created a schedule without an explicit yes, or in an unattended run.
 - You dispatched the `github-pr-reviewer` agent from this skill — deep reviews belong to `/github-review-pr`, not the triage flow.
 - You let a Tier 2 or Tier 3 item outrank a Tier 1 item in the report (tier boundaries are absolute; complexity only orders within a tier).
 

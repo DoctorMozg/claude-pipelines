@@ -188,7 +188,7 @@ On each iteration:
    - Only proceed to verification when STATUS is `DONE` or `DONE_WITH_CONCERNS`.
 1. Re-run verification (4.3).
 
-If `fix_iteration >= MAX_FIX_ITERATIONS` and still failing, escalate via AskUserQuestion:
+If `fix_iteration >= MAX_FIX_ITERATIONS` and still failing, first consult the advisor with a `guidance` request (the diagnosis, the attempts and the still-failing output, per `<PLUGIN_ROOT>/shared/advisor.md`) and put its recommendation first in the options. Then escalate via AskUserQuestion:
 
 ```
 The fix could not be stabilized after <N> iterations.

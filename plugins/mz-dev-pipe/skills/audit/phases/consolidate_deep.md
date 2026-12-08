@@ -31,6 +31,8 @@ For each Wave B finding (blinded_production, blinded_security, blinded_ops):
    - The boosted tier is subject to standard evidence-tier capping in §3.3 — the boost never bypasses the cap ladder
 1. If no match exists → this is a **blind spot** — a gap that context-aware analysis missed
 
+`findings_blinded_cross.md`, when it exists, is processed the same way with `corroborated_by: cross-family`. It boosts no tier and adds no replication count, and an unmatched finding from it is a blind spot capped at `Optional:`, never `Critical:`.
+
 All unmatched Wave B findings are promoted to a dedicated "Blind Spots" section in `findings.md`. They receive a minimum evidence tier of T2 if they cite a specific file:line, T3 otherwise. They are not given severity ranks by Wave B researchers — the consolidation agent assigns severity based on the description, at the evidence-tier-capped maximum.
 
 ## 3.2.5 Question-Review Findings

@@ -166,6 +166,15 @@ Output locations:
 - **Brainstorm to copy**: `/brainstorm <positioning angles>`, then `/copywrite format:landing @brief:<brainstorm report>`.
 - **Research or build to docs**: `/deep-research` (mz-research-pipe) or `/build` (mz-dev-pipe), then `/document type:reference`.
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/brainstorm`, `/expert`, `/document` and `/copywrite` show the panel, brief or research at their approval gate through T3's `send_to_user` tool, in full, instead of as a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- `/naturalize` adds a blind pairwise judge from the other model family, Codex when the run is on Claude and Claude Opus when it is on OpenAI. The judge runs on a rewrite only, after the fix round: two T3 child agents each get the original and the rewrite in a different order, without being told which is which, and say which reads as written by a person and which facts one text has that the other lacks. The report prints the result on a `Judge:` line, and the judge only reports: it changes no text and never blocks. Passing `reviewer-family:claude` skips it. For a different reviewer, add `T3 cross reviewer: <provider>/<model>` to your project's `CLAUDE.md`.
+- `/expert` also renders a one-screen summary page of its final report in the thread, while the markdown report stays the source of truth.
+- Once a provider hits its usage limit, it is skipped until its reset time, recorded in `.mz/t3-providers.md`.
+
 ## Data and network
 
 The plugin runs inside your Claude Code session and has no server of its own. As in any session, your prompts and the files Claude reads go to the model you use. Beyond that:
@@ -175,6 +184,7 @@ The plugin runs inside your Claude Code session and has no server of its own. As
 - **`/naturalize` overwrites your file.** With `@file:<path>`, it saves the original to `.mz/task/<task_name>/input.md`, overwrites the file without asking, and shows a diff. Pasted text changes no file, and neither do `mode:audit` and `mode:profile`, which write only their report or profile and their task files under `.mz/`.
 - **Approval gates.** `/brainstorm`, `/expert`, `/document` and `/copywrite` stop once for Approve or Reject. Other replies are feedback, and a missing answer is never approval. Before the gate they only plan: panel selection, an optional `/expert` codebase scan, or codebase and positioning research. Panelists, drafting and the naturalize pass run after approval.
 - **Web access uses Claude Code's WebSearch and WebFetch.** It happens in `/copywrite` research for `landing`, `pitch` and major `announcement` formats, before the brief gate. `/brainstorm` lenses may also look up data or precedent. `expert-researcher` uses it only with `scope:`, and `/naturalize research:yes` goes through mz-base's `pipeline-web-researcher`. The two writers have the tools, but `/document` and `/copywrite` don't ask for web use. `expert-naturalizer` has no web tools.
+- **Under T3 Code, `/naturalize` can send your text to another provider.** The blind judge gets both the original and the rewrite, so the full text of the file or passage goes to another installed agent, which runs under its own account and provider (OpenAI for Codex). `reviewer-family:claude` turns it off. `/expert` also writes its summary page as `summary.html` in `.mz/task/<task_name>/`, and quota state goes to `.mz/t3-providers.md`. The T3 tools are a local MCP server.
 
 ## Support
 

@@ -6,6 +6,7 @@
 
 - For targets in a code repository, dispatch `pipeline-tooling-detector` with `project_root: <PROJECT_ROOT>` and `output_path: <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md`. Use its project commands to draft the applicable correctness, lint, format and type checks. For a code target, also use it to inform `measure_command` and `change_space`.
 - `target_type: container | llm_hyperparams | build_pipeline | system | generic` → propose defaults from domain knowledge. For any domain outside confident coverage, dispatch `pipeline-researcher` (with `WebFetch` / `WebSearch`) for current best practice before drafting. Mark any field you genuinely cannot propose `<NEEDS USER INPUT: ...>`.
+- Before asking the user to fill a `<NEEDS USER INPUT: ...>` field or confirm a default, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the target, the drafted fields and the key lines of `tooling.md`. Fill what it ANSWERS, and put its recommendation first as "(Recommended)" for the rest. Skip it under `advisor:off`, which is not part of the target.
 - `target_type: system` → keep one end-to-end metric and make `change_space` a list of objects, each tagging `{class, domain, paths}`, so the run can attribute the metric across components and follow the bottleneck as it moves between domains.
 
 Contract template:
@@ -44,7 +45,7 @@ List the project's applicable lint, format, type and test commands under the sam
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: contract]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the contract verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/contract.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the contract verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/contract.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Contract ready for review — optimize

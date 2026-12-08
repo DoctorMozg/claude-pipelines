@@ -17,7 +17,7 @@ Read enough to ask good questions, and never ask what these answer:
 
 ## Step 1.2: Ask
 
-List what the program needs and the goal or source leaves open, and ask it in **one** AskUserQuestion call of at most **MAX_QUESTIONS** questions. This is an input collector, not a gate: no plan message, no Approve or Reject. Each question offers two to four concrete options, the most likely first.
+List what the program needs and the goal or source leaves open, and consult the advisor first per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the goal, the open points and the key lines of the records and code found so far. Settle ANSWERED points into the brief yourself, and ask only USER_DECISION and UNKNOWN ones with its recommendation first as "(Recommended)"; skip the consult under `advisor:off`. Ask what remains in **one** AskUserQuestion call of at most **MAX_QUESTIONS** questions. This is an input collector, not a gate: no plan message, no Approve or Reject. Each question offers two to four concrete options, the most likely first.
 
 | Header        | Ask when                                   | Options                                                                                                                                                                                                                                                |
 | ------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -26,7 +26,7 @@ List what the program needs and the goal or source leaves open, and ask it in **
 | `Constraints` | The code or the text hints at fixed limits | The limits found, such as "stay on Postgres", "one deployable", "no new paid service"; `multiSelect: true`                                                                                                                                             |
 | `Related`     | Step 1.1 found records on the subject      | **Reuse `<records>`**: they cover their decisions · **Supersede them** · **Unrelated**                                                                                                                                                                 |
 
-Nothing open → skip the call and say so in one line. Unattended, no AskUserQuestion, or the call denied → put every open point under `## Assumptions` with the most likely answer; Gate 1 still needs a person, so the run stops there.
+Nothing open → skip the call and say so in one line. Unattended, no AskUserQuestion, or the call denied → put every open point under `## Assumptions` with the most likely answer (the advisor's ANSWERED items count as answers, its USER_DECISION recommendations are not applied); Gate 1 still needs a person, so the run stops there.
 
 ## Step 1.3: Write the brief
 
@@ -85,7 +85,7 @@ Write `<TASK_DIR>/research.md`: `## Code`, then one `## <Kind>: <topic>` section
 
 ## Step 1.5: Questions the research raises
 
-When the research turns up something only the user can settle, such as a platform limit that rules out what the goal assumed, ask it in **one** more AskUserQuestion call of at most **MAX_QUESTIONS**, and add the answers to `brief.md`. Unattended → record each under `## Assumptions` with your default.
+When the research turns up something only the user can settle, such as a platform limit that rules out what the goal assumed, consult the advisor on it first, then ask the rest in **one** more AskUserQuestion call of at most **MAX_QUESTIONS**, and add the answers to `brief.md`. Unattended → record each under `## Assumptions` with your default.
 
 ## Step 1.6: Advance
 

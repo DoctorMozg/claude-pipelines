@@ -91,6 +91,8 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md for test/lint commands.
 | **Static confirmation** | Code analysis confirms the bug but no runtime trigger found. Note it, proceed to Phase 2.                                                                                                                                                                             |
 | **Can't reproduce**     | Escalate via AskUserQuestion with what was tried and found. Ask for more context. Do not proceed with guesswork. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. |
 
+Before escalating a **Can't reproduce** result, or asking the user to clarify the report, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request: the report, what was tried, and the key lines of `investigation.md`. Ask only the questions it marks USER_DECISION or UNKNOWN, with its recommendation first as "(Recommended)". Skip it under `advisor:off`.
+
 Write `<PROJECT_ROOT>/.mz/task/<task_name>/reproduction.md`:
 
 ```markdown

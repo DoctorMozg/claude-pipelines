@@ -305,6 +305,16 @@ def test_changed_unit_contract_invalidates_earlier_review(execution: Execution, 
     assert ready_ids(execution) == []
 
 
+def test_t3_dispatch_fields_do_not_invalidate_earlier_review(execution: Execution) -> None:
+    merged = execution.merge("A_Unit")
+    execution.unit("B_Unit", "A_Unit")
+    execution.review(execution.group())
+    extra = {"backend_used": "t3", "task_id": "tsk-1", "thread_id": "thr-1", "env": "env-1"}
+    cast(Object, merged).update(extra)
+    execution.write_dag()
+    assert ready_ids(execution) == ["B_Unit"]
+
+
 def test_group_is_bounded_to_three_units_and_freezes_snapshot(execution: Execution) -> None:
     for name in ["A_Unit", "B_Unit", "C_Unit", "D_Unit"]:
         execution.merge(name)

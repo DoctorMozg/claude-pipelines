@@ -20,7 +20,7 @@ diff -u <PROJECT_ROOT>/<design doc> <TASK_DIR>/design_draft.md
 
 ## Step 4.2: Surface 1, the plan message
 
-Emit as an ordinary markdown chat message, with the real contents in place of every marker:
+Emit as an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`), with the real contents in place of every marker:
 
 ````
 ## Design doc ready for sign-off: gov-design-sync

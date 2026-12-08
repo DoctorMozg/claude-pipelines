@@ -59,7 +59,7 @@ Terminal status line: STATUS: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKE
 
 - `DONE` — proceed to Phase 2.
 - `DONE_WITH_CONCERNS` — log the concern block to `state.md` under `## Concerns` and proceed.
-- `NEEDS_CONTEXT` — escalate to the user via `AskUserQuestion`, asking the specific question the researcher surfaced. Re-dispatch with the added context.
+- `NEEDS_CONTEXT` — consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request (the brief, the researcher's question and the key lines of its findings; skip under `advisor:off`), then escalate to the user via `AskUserQuestion` only what it marks USER_DECISION or UNKNOWN, with its recommendation first as "(Recommended)". Re-dispatch with the added context.
 - `BLOCKED` — escalate to the user immediately. Do not retry. Offer options: clarify the brief, abort, or skip codebase scan.
 
 ## Step 1.3 — Verify research artifacts

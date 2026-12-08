@@ -1,8 +1,8 @@
 ---
 name: audit
 description: 'Audits code for bugs, security and quality issues, writing a report-only findings file. Use when the user wants code checked for problems and reported without changes ("audit", "find bugs", "security review"). Not for one known bug (use debug).'
-argument-hint: '[depth:standard|deep] [scope:branch|global|working] [optional focus]'
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(git check-ignore *), Bash(mkdir *), Bash(date *), Bash(sort *), Bash(uniq *), Bash(mv *), Bash(printf *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch
+argument-hint: '[depth:standard|deep] [scope:branch|global|working] [reviewer-family:claude] [optional focus]'
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(git check-ignore *), Bash(mkdir *), Bash(date *), Bash(sort *), Bash(uniq *), Bash(mv *), Bash(printf *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, TaskGet, TaskList, TaskStop, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Autonomous Problem-Locator Pipeline (report-only)
@@ -35,6 +35,7 @@ A report-only hunt for problems across multiple files and concern categories, as
 ## Input
 
 - `$ARGUMENTS` — Optional `depth:` modifier (default `standard`), scope hint (`scope:branch`), lens hint (`"security review"`), or combination. If ambiguous, ask. Never guess.
+- `reviewer-family:claude` — with `depth:deep` under T3 Code, skip the extra blinded lens from the other model family (`<PLUGIN_ROOT>/shared/host-t3.md`).
 - `unit:<path>` — worker mode, set by mz-orchestrate for a review unit. The brief's `## Spec` takes the place of `$ARGUMENTS`, and Worker Mode below says what changes.
 
 ## Worker Mode

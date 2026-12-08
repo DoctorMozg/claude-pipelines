@@ -4,7 +4,7 @@ This is the gate the whole plugin exists for. AI-authored decisions get far weak
 
 **NOTE — there is no auto-approve bypass on this gate.** Other pipelines support an unattended `AUTO_APPROVE` mode; this one does not, by design. A recorded human signature is the entire point. No environment variable, no flag, and no "the critics all passed" consensus substitutes for the human choosing **Approve**. If the run is unattended, the pipeline waits here — it does not self-sign.
 
-This gate uses the two-surface plan pattern: the artifact is emitted as an ordinary markdown chat message (the way a plan appears in plan mode), then a short AskUserQuestion selector beneath it.
+This gate uses the two-surface plan pattern: the artifact is emitted as an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`) (the way a plan appears in plan mode), then a short AskUserQuestion selector beneath it.
 
 ## Inputs (from Phase 3)
 
@@ -31,7 +31,7 @@ The discuss phase must have converged (`AGGREGATE: PASS` / `VERDICT: PASS`) or r
 
 ## Step 4.3 — Surface 1: emit the plan message
 
-Emit the artifact, verdict, and provenance as an **ordinary markdown chat message** (not inside a tool call), so the markdown renders fully and survives in scrollback. Emit the **full verbatim contents** you read in Step 4.2 — never substitute a path, a line count, a `<contents of draft.md>` placeholder, or a summary. Structure (each `<verbatim ...>` marker replaced by the bytes you read):
+Emit the artifact, verdict, and provenance as an **ordinary markdown chat message** (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`), so the markdown renders fully and survives in scrollback. Emit the **full verbatim contents** you read in Step 4.2 — never substitute a path, a line count, a `<contents of draft.md>` placeholder, or a summary. Structure (each `<verbatim ...>` marker replaced by the bytes you read):
 
 ```
 ## Decision ready for sign-off — govern

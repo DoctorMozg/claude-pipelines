@@ -238,3 +238,5 @@ Before writing the final report:
 1. **No fabrication**: every claim about code behavior must be traceable to a specific file and line — do not describe behavior you inferred but didn't verify by reading the code.
 
 Write the report to the output path. Set `Status: complete`, `phase_complete: true`, `what_remains: []`. Report to the user: one-paragraph summary of what the report covers, plus the path to the full report.
+
+Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step. Skip it in worker mode too.

@@ -2,7 +2,7 @@
 name: document
 description: 'Writes or polishes technical docs: READMEs, API references, tutorials and how-tos. Use when the user says "write docs for", "document this" or "polish the README", or wants a guide new users can follow. Not for marketing copy (use copywrite).'
 argument-hint: <what to document or polish>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git symbolic-ref *), Bash(git merge-base *), Bash(git diff *), Bash(git ls-files *), Bash(git status *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/text_checks.py *), Read, Write, Edit, Glob, Grep, AskUserQuestion, WebFetch, WebSearch, mcp__t3-code__send_to_user
 ---
 
 # Technical Documentation Pipeline
@@ -83,7 +83,7 @@ See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the canonical scope modes (`br
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: research gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the research verbatim as a normal markdown chat message. Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/research.md` — do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the research verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Emit the full verbatim contents of `<PROJECT_ROOT>/.mz/task/<task_name>/research.md` — do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Research ready for review — document

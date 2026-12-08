@@ -90,13 +90,13 @@ After approval, apply the action from the state matrix:
 
 ## Step 5: Approval gate
 
-**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. This gate uses the two-surface plan pattern: the change is shown as an ordinary markdown chat message, then a short AskUserQuestion selector.
+**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. This gate uses the two-surface plan pattern: the change is shown as an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`), then a short AskUserQuestion selector.
 
 **Pre-read / resolve**: capture the resolved facts in context — the target path, whether the file will be created or modified, the action (`install` / `replace` / `uninstall`), and the exact sentinel block that will be written (install/replace) or removed (uninstall). The policy body is fixed source from `governance-policy.md`; show it so the user sees exactly what enters their `CLAUDE.md`.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: change gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the change as an ordinary markdown chat message (not inside a tool call). Show the verbatim block — never substitute a path or summary:
+**Surface 1 — emit the plan message.** Output the change as an ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`). Show the verbatim block — never substitute a path or summary:
 
 ```
 ## CLAUDE.md change ready for review — gov-init

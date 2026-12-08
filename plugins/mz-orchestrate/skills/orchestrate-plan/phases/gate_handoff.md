@@ -28,7 +28,7 @@ Write `<TASK_DIR>/gate.md`:
 ## Units
 
 ### <id>: <title>
-- kind / skill / backend: <kind> / <skill> / <backend>
+- kind / skill / backend: <kind> / <skill> / <backend>, plus `env: <environmentId>` when the unit has one
 - repo: <repo>
 - owns: <owns>
 - verify: `<verify>`
@@ -56,7 +56,7 @@ Planning so far: <researchers> researchers, the planner and <review_round> revie
 **Pre-read**: Read `<TASK_DIR>/gate.md` and capture its full contents.
 **State**: `Phase: gate`, `phase_complete: false`, and `awaiting approval: plan gate` in `what_remains`.
 
-**Surface 1: emit the plan message.** Output the contents verbatim as a chat message:
+**Surface 1: emit the plan message.** Output the contents verbatim as a chat message (under T3 Code, detected as `<PLUGIN_ROOT>/shared/host-t3.md` says, through `mcp__t3-code__send_to_user`, per `<PLUGIN_ROOT>/shared/approval-gate.md`):
 
 ```text
 ## Plan for review: orchestrate-plan

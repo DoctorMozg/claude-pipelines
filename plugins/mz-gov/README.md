@@ -240,6 +240,14 @@ Check all records together for conflicts, broken links, stale design docs, unrec
 /gov-validate no-code
 ```
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/govern`, `/gov-init`, `/gov-program` and `/gov-design-sync` show their approval gate's artifact in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- `/govern` adds one critic from the other model family to each discuss iteration, Codex when the run is on Claude and Claude Opus when it is on OpenAI. It reads the draft, routing, brief and research and covers the four lenses (considered options, one-way vs two-way door, downstream impact, unstated premises). It is advisory: a finding no lens critic raised counts as `Optional:` at most, and its verdict never enters the panel aggregate. When it fails, the run goes on. Passing `reviewer-family:claude` skips it. For a different reviewer, add `T3 cross reviewer: <provider>/<model>` to your project's `CLAUDE.md`. Once a provider hits its usage limit, it is skipped until its reset time, recorded in `.mz/t3-providers.md`.
+- When `/govern` and `/gov-program` each ask the advisor first when they have questions for you or are unsure how to proceed. Each sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
+
 ## Data and network
 
 **Decision records and provenance.** `govern` writes to your project's `docs/` only after you approve. Phase 4 shows the full draft, the panel verdict and the provenance block, then asks for Approve or Reject. Approve stamps `human_signoff: <user>@<ISO-8601>` and unlocks `gov-artifact-writer`. Reject writes nothing to `docs/`. There's no auto-approve mode, so an unattended run waits at the gate. Before sign-off, your interview answers (`brief.md`), the research, the draft, routing, critic reviews and `provenance.md` (still `human_signoff: pending`) exist only as scratch files under `.mz/task/`. After sign-off, the record is written to `docs/decisions/`, `docs/rfcs/` or `docs/design/` with the provenance fence in its header, and Phase 6 appends a `## Provenance / Links` section to it.
@@ -259,6 +267,9 @@ To remove it, run `/gov-init project --uninstall` or `/gov-init global --uninsta
 `gov-program` uses `pipeline-web-researcher` for `prior-art`, `api` and `options` topics: up to three researchers in its first phase, then the per-decision topics you approve at Gate 1, in waves of at most six. Its queries name the technologies and problems in your goal, and the researcher gets the brief with your answers. `gov-design-sync` does no web research. Code isn't sent to search by any of them.
 
 `gov-validate` does no web research either. Its `pipeline-researcher` dispatch asks only for architectural choices with evidence in the repository, and it is left out with `no-code`.
+
+- **Under T3 Code, `/govern` can send your decision draft to another provider.** The extra critic receives the draft, routing, brief and research files' text and runs under another installed agent's own account and provider (OpenAI for Codex). `reviewer-family:claude` turns it off. The T3 tools are a local MCP server. Quota state goes to `.mz/t3-providers.md`.
+- **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.
 
 ## Support
 

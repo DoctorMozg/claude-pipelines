@@ -2,7 +2,7 @@
 name: vault-connect
 description: 'Proposes typed wikilinks between a note and related vault notes. Use when the user wants a note connected to the vault ("link notes", "suggest wikilinks", "improve link density"). Not for splitting a capture into new notes (use process-notes).'
 argument-hint: <note name or path to find links for>
-allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, Glob, AskUserQuestion
+allowed-tools: Agent, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Grep, Glob, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Vault Connect
@@ -65,7 +65,7 @@ Finding existing vault notes that should link to or from a given note, with type
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: link gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the link proposals verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the link proposals verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Link proposals ready for review — vault-connect

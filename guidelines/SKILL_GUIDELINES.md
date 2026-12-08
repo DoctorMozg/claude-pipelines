@@ -30,7 +30,7 @@ Every approval gate uses the two-surface pattern. It borrows plan mode's loop, i
 
 1. **State first.** Write `state.md` before presenting the gate: the phase, the artifact path, and a `what_remains` entry `awaiting approval: <gate>`. `Status` stays `running` while the gate waits. Idle compaction can run while a gate waits (§7).
 
-1. **Surface 1, the plan message.** A normal chat message, not a tool call, holding the artifact verbatim:
+1. **Surface 1, the plan message.** A normal chat message, not a tool call, holding the artifact verbatim. Under T3 Code, when the detection in `plugins/mz-base/shared/host-t3.md` finds `mcp__t3-code__send_to_user`, emit the message through that tool instead, because text before a tool call can reach the user there as a one-line summary. Over its 4000-character limit, send the footer-bearing summary plus the artifact's path; the full artifact must stay readable at that path:
 
    ```
    ## Plan for review: <skill name>

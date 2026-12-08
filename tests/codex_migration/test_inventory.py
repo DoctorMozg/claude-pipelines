@@ -35,6 +35,7 @@ _EXPECTED_DEPENDENCIES = {
     "mz-dev-git": ("mz-base",),
     "mz-creative": ("mz-base",),
     "mz-gov": ("mz-base",),
+    "mz-design": ("mz-base",),
 }
 
 
@@ -62,7 +63,7 @@ def test_migration_plan_covers_the_canonical_marketplace() -> None:
         "mz-workspace",
     )
     assert sum(len(package.skill_sources) for package in packages) == 54
-    assert sum(len(package.role_sources) for package in packages) == 104
+    assert sum(len(package.role_sources) for package in packages) == 105
     assert {
         package.plan.name
         for package in packages

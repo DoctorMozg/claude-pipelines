@@ -5,6 +5,8 @@ set -euo pipefail
 
 usage() {
   echo "usage: codex.sh <repo> <name> <envelope-file> <out-dir>" >&2
+  echo "       codex.sh brief <envelope-file>" >&2
+  echo "       codex.sh finish <worktree> <envelope-file> <out-dir> <last-message-file>" >&2
   exit 2
 }
 
@@ -13,14 +15,39 @@ fail() {
   exit 1
 }
 
-[ $# -eq 4 ] || usage
-repo=$1 name=$2 envelope=$3 out=$4
-git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || fail "$repo is not a git repository"
+# brief and finish serve a Codex child that T3 starts in its own worktree: brief prints the task
+# text for it, finish takes its final message and does what is left: verify, commit, ORCH-RESULT.
+mode=run
+case ${1:-} in
+brief | finish)
+  mode=$1
+  shift
+  ;;
+esac
+case $mode in
+brief) [ $# -eq 1 ] || usage ;;
+*) [ $# -eq 4 ] || usage ;;
+esac
+if [ "$mode" = brief ]; then
+  envelope=$1
+elif [ "$mode" = finish ]; then
+  wt=$1 envelope=$2 out=$3 last_message=$4
+  [ -d "$wt" ] || fail "no worktree $wt"
+  [ -f "$last_message" ] || fail "no last-message file $last_message"
+else
+  repo=$1 name=$2 envelope=$3 out=$4
+fi
 [ -f "$envelope" ] || fail "no envelope file $envelope"
-[[ $name =~ ^[A-Za-z0-9._-]+$ ]] || fail "worktree name '$name' may hold only letters, digits, '.', '_' and '-'"
-command -v codex >/dev/null || fail "the codex CLI is not on PATH"
 
 field() { sed -n "/^$1: /{s///p;q;}" "$envelope"; }
+if [ "$mode" != run ]; then
+  repo=$(field repo)
+else
+  [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || fail "worktree name '$name' may hold only letters, digits, '.', '_' and '-'"
+  command -v codex >/dev/null || fail "the codex CLI is not on PATH"
+fi
+git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || fail "$repo is not a git repository"
+
 task=$(field task) unit=$(field unit) title=$(field title) kind=$(field kind) skill=$(field skill)
 base=$(field base-commit) branch=$(field branch) owns=$(field owns) verify=$(field verify)
 profile=$(field execution-profile) contract=$(field execution-contract)
@@ -32,8 +59,30 @@ for key in task unit kind skill base branch; do
   [ -n "${!key}" ] || fail "the envelope in $envelope has no ${key/base/base-commit} line"
 done
 
+unit_md() {
+  printf '# Unit %s: %s\n\n- task: %s\n- kind: %s\n- skill: %s\n- owns: %s\n- verify: %s\n- execution-profile: %s\n- execution-contract: %s\n\n## Spec\n\n%s\n' \
+    "$unit" "$title" "$task" "$kind" "$skill" "$owns" "$verify" "$profile" "$contract" "$spec"
+}
+
+if [ "$skill" = direct ]; then
+  prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
+else
+  prompt="Use the $skill skill with the argument unit:.mz/orchestrate/unit.md. Worker mode decides every gate, so never ask a question. Edit only files matching the unit's owns globs and don't commit. End with the skill's final message, whose very last line is its STATUS line."
+fi
+
+if [ "$mode" = brief ]; then
+  # The child gets only this text. T3 prepared its checkout from the orchestrator's commit, not the unit's base.
+  printf 'You run one orchestration unit in the checkout you start in. Do these steps in order.\n\n'
+  printf '1. Run: git checkout -B %s %s\n' "$branch" "$base"
+  printf '2. Create .mz/orchestrate/unit.md with exactly the text between the BEGIN and END lines.\n\nBEGIN unit.md\n'
+  unit_md
+  printf 'END unit.md\n\n3. %s\n' "$prompt"
+  printf '4. Do not commit or push. Your message must also hold one line of its own, worktree: followed by the output of pwd.\n'
+  exit 0
+fi
+
 repo=$(cd "$repo" && git rev-parse --show-toplevel)
-wt=$repo/.claude/worktrees/$name
+[ "$mode" = finish ] || wt=$repo/.claude/worktrees/$name
 mkdir -p "$out"
 
 report_path=none report_text=none decisions_text=none
@@ -53,7 +102,7 @@ result() {
   exit 0
 }
 
-if [ "$skill" != direct ]; then
+if [ "$mode" = run ] && [ "$skill" != direct ]; then
   plugin=${skill%%:*}
   codex plugin list 2>/dev/null | grep -Eq "^${plugin}@[^ ]+ +installed, enabled" ||
     result REFUSED not-run none "" "skill not installed: $plugin is not installed and enabled in Codex"
@@ -98,27 +147,31 @@ approved-unit-v1)
 *) result REFUSED not-run none "" "unknown execution-profile: $profile" ;;
 esac
 
-if ! git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
-  ! git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
-  result FAILED not-run none "" "worktree: $(cat "$out/git.log")"
-fi
-
-mkdir -p "$wt/.mz/orchestrate"
-printf '# Unit %s: %s\n\n- task: %s\n- kind: %s\n- skill: %s\n- owns: %s\n- verify: %s\n- execution-profile: %s\n- execution-contract: %s\n\n## Spec\n\n%s\n' \
-  "$unit" "$title" "$task" "$kind" "$skill" "$owns" "$verify" "$profile" "$contract" "$spec" >"$wt/.mz/orchestrate/unit.md"
-
-if [ "$skill" = direct ]; then
-  prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
+if [ "$mode" = finish ]; then
+  # T3 made the worktree and the child switched it to the unit branch; refuse one that drifted.
+  [ "$(git -C "$wt" symbolic-ref -q --short HEAD)" = "$branch" ] ||
+    result FAILED not-run none "" "worktree $wt is not on branch $branch"
+  git -C "$wt" merge-base --is-ancestor "$base" HEAD ||
+    result FAILED not-run none "" "branch $branch does not contain base-commit $base"
+  code=0
+  cp "$last_message" "$out/last.txt"
+  : >"$out/stderr.log"
 else
-  prompt="Use the $skill skill with the argument unit:.mz/orchestrate/unit.md. Worker mode decides every gate, so never ask a question. Edit only files matching the unit's owns globs and don't commit. End with the skill's final message, whose very last line is its STATUS line."
-fi
+  if ! git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
+    ! git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
+    result FAILED not-run none "" "worktree: $(cat "$out/git.log")"
+  fi
 
-# Extra CLI arguments, such as -m <model>, from the environment.
-read -ra extra <<<"${MZ_ORCHESTRATE_CODEX_ARGS:-}"
-# --ephemeral is left out on purpose: Codex subagents load their context from the session file.
-code=0
-codex exec -C "$wt" -s workspace-write --json -o "$out/last.txt" "${extra[@]}" "$prompt" \
-  </dev/null >"$out/events.jsonl" 2>"$out/stderr.log" || code=$?
+  mkdir -p "$wt/.mz/orchestrate"
+  unit_md >"$wt/.mz/orchestrate/unit.md"
+
+  # Extra CLI arguments, such as -m <model>, from the environment.
+  read -ra extra <<<"${MZ_ORCHESTRATE_CODEX_ARGS:-}"
+  # --ephemeral is left out on purpose: Codex subagents load their context from the session file.
+  code=0
+  codex exec -C "$wt" -s workspace-write --json -o "$out/last.txt" "${extra[@]}" "$prompt" \
+    </dev/null >"$out/events.jsonl" 2>"$out/stderr.log" || code=$?
+fi
 
 final=$(cat "$out/last.txt" 2>/dev/null || true)
 status=$(grep -o '^STATUS: [A-Z_]*' <<<"$final" | tail -n 1 | cut -d' ' -f2 || true)

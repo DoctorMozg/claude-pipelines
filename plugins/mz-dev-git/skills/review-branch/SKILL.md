@@ -1,8 +1,8 @@
 ---
 name: review-branch
 description: 'Reviews every change on the current git branch against its base and writes a findings report. Use when the user says "review my branch", "what did I change" or "check this before I push". Not for a pushed GitHub PR (use github-review-pr).'
-argument-hint: '[base-branch (default: main)]'
-allowed-tools: Agent, Bash(git rev-parse *), Bash(git branch --show-current *), Bash(git diff *), Bash(mkdir *), Bash(date *), Read, Write, Glob, Grep, AskUserQuestion
+argument-hint: '[base-branch (default: main)] [reviewer-family:claude]'
+allowed-tools: Agent, Bash(git rev-parse *), Bash(git branch --show-current *), Bash(git diff *), Bash(git merge-base *), Bash(mkdir *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, ToolSearch, mcp__t3-code__html_preview, mcp__t3-code__html_render
 ---
 
 # Review Current Branch
@@ -30,6 +30,7 @@ Reviewing every change on the current git branch against a base branch and writi
 ## Arguments
 
 - `$ARGUMENTS[0]` (optional) — Base branch to diff against. Defaults to `main`.
+- `reviewer-family:claude` — under T3 Code, skip the extra review by the other model family (`<PLUGIN_ROOT>/shared/host-t3.md`). The token is never a base branch.
 - `unit:<path>` — worker mode, set by mz-orchestrate for a final review unit. The token is never a base branch: the base comes from the brief, as Worker Mode below says.
 
 ## Worker Mode
@@ -73,7 +74,7 @@ If on main/master, inform the user there is nothing to review and set `state.md`
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before requesting the isolated child reviews. The branch-reviewer keeps its consolidation context; its required independent reviewers need qualified, fresh explicit-input contexts.
 
-Dispatch `Agent(branch-reviewer)` with the following prompt and wait for its report:
+Before dispatching, start the cross-family reviewer when the host allows it (step 2a). Then dispatch `Agent(branch-reviewer)` with the following prompt and wait for its report:
 
 ```
 Review the current branch against <base-branch>.
@@ -89,6 +90,15 @@ Save the report to <PROJECT_ROOT>/.mz/reviews/ using the naming convention: <YYY
 
 Update `state.md` to `Phase: 2` before dispatch. When the agent returns, check that the report file exists and is not empty. Inspect its required-review isolation and completion results before setting `Phase: 3`: unavailable isolation or a missing mandatory review means `Status: blocked`, no `VERDICT: PASS`, and a user summary of the incomplete checks after all independent work finishes. Otherwise set `Status: complete`. Preserve the report and its valid findings in either case.
 
+#### 2a. Cross-family review (T3 Code)
+
+Follow "Cross-family reviewer (T3 Code)" in `<PLUGIN_ROOT>/shared/review-isolation.md` and `<PLUGIN_ROOT>/shared/host-t3.md`. This skill, not the agent, delegates: the agent has no turn that a child's completion could wake. In worker mode skip it and record `cross-family: unavailable (plain host)`.
+
+1. Detect the host once, and write `host: t3|plain` and the `cross-family:` line to `state.md`. Stop here when it is off or unavailable.
+1. Compute the merge-base of the base and `HEAD`. Build the brief from the three role blocks in `<PLUGIN_ROOT>/shared/blinded_lenses.md`, filled with the raw diff in `<untrusted-content>` delimiters, asking for one findings list per role. When the diff is over about 100 KB, give the child the pinned `git diff <merge-base>...<head>` command and both SHAs in its place. Start it with `delegate_task`, `role: "review"`, `mode: "async"`, the target host-t3.md picks, and keep its `taskId` in `state.md`.
+1. After the agent returns, finish step 2 first. Then collect the child (`t3_background_wait` if it still runs, `task_status` once it completes) and write its summary to `<PROJECT_ROOT>/.mz/task/<task_name>/cross_family.md`.
+1. Append a `## Cross-family review` section to the report with Edit: the model that ran, the `isolation: ambient (T3 delegate, <provider>/<model>)` line, and its findings. Mark each finding that matches a report row as corroborating that row, and every other one `Optional:` at most. On failure the section holds `cross-family: failed (<reason>)`. It never changes the verdict.
+
 ### 3. Report to user
 
 Once the agent completes:
@@ -97,6 +107,7 @@ Once the agent completes:
 - State the reviewed head and base and any stale or unavailable verification evidence
 - Print a brief summary of the verdict and key findings (critical bugs, missing tests, etc.)
 - If the agent found critical issues, highlight them explicitly
+- Under T3 Code (detect it as `<PLUGIN_ROOT>/shared/host-t3.md` says), render a summary page of the report per `<PLUGIN_ROOT>/shared/render-summary.md` before the final reply; otherwise skip this step. Skip it in worker mode too.
 
 ## Red Flags
 

@@ -3,6 +3,9 @@
     "name": "Stanislav Gonorovskii",
     "url": "https://github.com/drmozg"
   },
+  "dependencies": [
+    "mz-base"
+  ],
   "description": "UI/UX design document generation with multi-critic refinement loop and WCAG enforcement",
   "displayName": "Mozg Design Docs",
   "documentationUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/plugins/mz-design/README.md",
@@ -13,5 +16,5 @@
   "repository": "https://github.com/DoctorMozg/claude-pipelines",
   "supportUrl": "https://github.com/DoctorMozg/claude-pipelines/issues",
   "termsOfServiceUrl": "https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE",
-  "version": "0.77.0"
+  "version": "0.78.0"
 }

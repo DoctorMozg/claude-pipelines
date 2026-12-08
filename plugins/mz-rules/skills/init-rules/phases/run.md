@@ -145,7 +145,7 @@ In rules mode "present" means `<target>/<filename>` exists and its version is th
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: install plan gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the plan as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the plan as a normal markdown chat message (under T3 Code, through `mcp__t3-code__send_to_user`; see host-t3.md in mz-base and this plugin's README):
 
 ```
 ## Install plan ready for review — init-rules

@@ -2,7 +2,7 @@
 name: vault-triage
 description: 'Triages inbox fleeting notes with promote, merge, discard or defer decisions. Use when the user wants the inbox cleared fast ("triage inbox", "fleeting review", "clear inbox", "batch decide"). Not for resurfacing permanent notes (use vault-review).'
 argument-hint: '[vault path]'
-allowed-tools: Agent, Read, Write, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(rm *), Bash(sha256sum *), Bash(shasum *), Glob, AskUserQuestion
+allowed-tools: Agent, Read, Write, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(rm *), Bash(sha256sum *), Bash(shasum *), Glob, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Vault Triage
@@ -66,7 +66,7 @@ Clearing a backlog of fleeting inbox notes in small fast batches, such as after 
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: triage gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message — each note's title, preview, proposed decision, and rationale:
+**Surface 1 — emit the plan message.** Output the artifact verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`) — each note's title, preview, proposed decision, and rationale:
 
 ```
 ## Triage batch ready for review — vault-triage

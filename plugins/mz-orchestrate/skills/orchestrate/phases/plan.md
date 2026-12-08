@@ -101,7 +101,7 @@ Source: <source path> (<source_kind>)
 ## Units
 
 ### <id>: <title>
-- kind / skill / backend: <kind> / <skill> / <backend>
+- kind / skill / backend: <kind> / <skill> / <backend>, plus `env: <environmentId>` when the unit has one
 - repo: <repo>
 - owns: <owns>
 - verify: `<verify>`

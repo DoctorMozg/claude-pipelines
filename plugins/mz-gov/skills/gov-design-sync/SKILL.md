@@ -2,7 +2,7 @@
 name: gov-design-sync
 description: 'Rebuilds a design doc from its ADRs after they were added, changed or superseded, then rewrites it on sign-off. Use when the user says "sync the design doc", "the ADRs changed" or "update the design from its ADRs". Not for one decision (use govern).'
 argument-hint: <docs/design/NNNN-slug.md>
-allowed-tools: Agent(gov-provenance-recorder), Agent(gov-design-composer), Agent(gov-coverage-auditor), Agent(gov-coverage-prober), Agent(gov-coverage-answerer), Agent(gov-critic-consistency), Agent(gov-artifact-writer), AskUserQuestion, Read, Write, Edit, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(diff *), Glob, Grep
+allowed-tools: Agent(gov-provenance-recorder), Agent(gov-design-composer), Agent(gov-coverage-auditor), Agent(gov-coverage-prober), Agent(gov-coverage-answerer), Agent(gov-critic-consistency), Agent(gov-artifact-writer), AskUserQuestion, Read, Write, Edit, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Bash(printf *), Bash(diff *), Glob, Grep, mcp__t3-code__send_to_user
 ---
 
 # Gov Design Sync: Rebuild a Design Doc from Its ADRs

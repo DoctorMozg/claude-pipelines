@@ -13,7 +13,7 @@ This orchestrator presents the gate; no subagent does. Read every draft, the des
 
 ## Step 6.2: Surface 1, the plan message
 
-One ordinary markdown chat message, with real contents in place of every marker:
+One ordinary markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`), with real contents in place of every marker:
 
 ```
 ## Program ready for sign-off: gov-program

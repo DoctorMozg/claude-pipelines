@@ -2,7 +2,7 @@
 name: lessons-promote
 description: 'Turns lessons seen again and again into project rules in CLAUDE.md or .claude/rules/, one approval per lesson. Use when the session hint names promotion candidates or the user asks to "promote lessons". Not for saving a lesson (use memory-note).'
 argument-hint: '[lesson ids such as L-0042 L-0017; default: lessons seen 3+ times]'
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/lessons-promote.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/lessons-promote.sh *), Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Read, Write, Edit, Glob, Grep, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Lessons Promote
@@ -69,7 +69,7 @@ Phases 1 to 3 run once per lesson, in the order the script printed them.
 
 Write `state.md` first, with `Phase: 2` and `Current: <id>`.
 
-**Surface 1 — emit the plan message.** Output the full proposal as a normal markdown chat message. Do not substitute a path, summary, or placeholder. Structure:
+**Surface 1 — emit the plan message.** Output the full proposal as a normal markdown chat message (under T3 Code, through `mcp__t3-code__send_to_user`; see host-t3.md in mz-base and this plugin's README). Do not substitute a path, summary, or placeholder. Structure:
 
 ```
 ## Lesson promotion ready for review — lessons-promote (<k> of <total>)

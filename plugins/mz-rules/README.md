@@ -69,6 +69,12 @@ Each rule is a focused guideline installed as a `.md` file in your rules directo
 | **delegation**               | opt-in, mz-base           | Which specialised agent gets web research, wide searches and docs writing                  |
 | **delegation-naturalize**    | opt-in, mz-creative       | `/naturalize` on prose docs after `technical-writer` changes them                          |
 
+## T3 Code
+
+Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
+
+- `/init-rules` shows its plan in full through T3's `send_to_user` tool instead of a plain chat message. The Approve/Reject selector is unchanged, and a message over 4000 characters goes out as a short summary plus the plan's path.
+
 ## Data and network
 
 Nothing is sent to the author. The plugin has no telemetry, hooks, MCP servers or network calls. `/init-rules` runs inside your Claude Code session, so files it reads go to the model under your own account ([PRIVACY.md](https://github.com/DoctorMozg/claude-pipelines/blob/master/PRIVACY.md)).

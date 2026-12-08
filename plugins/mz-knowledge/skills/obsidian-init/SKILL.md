@@ -2,7 +2,7 @@
 name: obsidian-init
 description: 'Bootstraps an Obsidian vault with CLAUDE.md, folders and schema. Use when the user wants a vault set up ("init vault", "bootstrap obsidian", "setup knowledge base", "create vault structure"). Not for a code repo''s coding rules (use init-rules).'
 argument-hint: <vault path> [--minimal]
-allowed-tools: Read, Write, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Grep, Glob, AskUserQuestion
+allowed-tools: Read, Write, Bash(git rev-parse *), Bash(mkdir *), Bash(date *), Grep, Glob, AskUserQuestion, mcp__t3-code__send_to_user
 ---
 
 # Obsidian Init
@@ -77,7 +77,7 @@ Build the plan from interview answers (or defaults). Write the scaffold plan to 
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: scaffold plan gate]`; `Status` stays `running`.
 
-**Surface 1 — emit the plan message.** Output the scaffold plan verbatim as a normal markdown chat message:
+**Surface 1 — emit the plan message.** Output the scaffold plan verbatim as a normal markdown chat message (on T3 Code, per `<PLUGIN_ROOT>/shared/approval-gate.md` and `host-t3.md`):
 
 ```
 ## Scaffold plan ready for review — obsidian-init
