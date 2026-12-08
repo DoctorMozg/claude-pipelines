@@ -43,7 +43,9 @@ Pick the first row that works.
 | Plain Claude Code, or a T3 failure | the `pipeline-advisor` agent (model: **fable**), dispatched typed, never as a fork                                              |
 | Plain Codex                        | the same role on GPT-6.2 Astra where the host lets the model be chosen, else the `pipeline-advisor` role on the run's own model |
 
-Record `advisor: <route>` in `state.md` once per run, such as `advisor: t3 claude-fable-5-2`, `advisor: agent fable`, `advisor: unavailable (<reason>)`. When no route works, the skill asks the user as it did before; a missing advisor never blocks a run.
+**Fable refused.** When the host doesn't offer Fable, the dispatch fails on the model, or a user or project instruction rules Fable out for this consult, dispatch the same `pipeline-advisor` agent with `model: opus` instead of going without. A rule that keeps Fable or Astra off long tasks doesn't rule out the advisor, because a consult is short by design: one packet, at most eight turns.
+
+Record `advisor: <route>` in `state.md` once per run, such as `advisor: t3 claude-fable-5-2`, `advisor: agent fable`, `advisor: agent opus (fable refused: <reason>)`, `advisor: unavailable (<reason>)`. `unavailable` means no route worked, Opus included. Then the skill asks the user as it did before; a missing advisor never blocks a run.
 
 The advisor is not an isolated reviewer: it may see the task, the questions and the packet's excerpts. It never gets the parent conversation, and its answers never stand in for a mandatory review.
 
@@ -67,4 +69,4 @@ When the run is unattended or runs as an orchestrate worker, nobody can be asked
 
 ## Failure
 
-A refused call, a child that fails or is cancelled, an empty reply or a reply with no `STATUS:` line gives `advisor: failed (<reason>)` in `state.md` and the final report. The skill goes on without an advisor for that consult. It never replaces the advisor with a same-context guess, and never retries the same consult.
+A dispatch refused because of its model goes to Opus as "Fable refused" says, once. Any other refused call, a child that fails or is cancelled, an empty reply or a reply with no `STATUS:` line gives `advisor: failed (<reason>)` in `state.md` and the final report. The skill goes on without an advisor for that consult. It never replaces the advisor with a same-context guess, and never retries the same consult.
