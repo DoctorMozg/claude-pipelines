@@ -1,0 +1,1 @@
+- [mzeval importer grader types](reference_mzeval_importer_grader_types.md) — pin ac92a08: no `judge`/pairwise; `llm`/`baseline` map to a Claude-family checklist judge

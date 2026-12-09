@@ -4,6 +4,8 @@
 
 Find out which repositories a change may affect before opening a patch. Mozg Workspace builds a dependency graph for independent Git checkouts in a shared directory. Ask what a repo depends on, who uses it, or how two repos connect. Each edge points to the files that support it, so you can verify a result before using it to plan work.
 
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-workspace.gif" alt="/workspace-init finds four checkouts, /workspace-scan draws package, api and kafka edges with the files that prove each one, and /workspace-query path traces web to billing-api" width="100%"></p>
+
 ## Install
 
 ```bash

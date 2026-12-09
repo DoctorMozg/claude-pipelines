@@ -60,7 +60,7 @@ Grouped reviews after merges run with optional isolation by default. Fresh code 
 
 ## Flow
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into their shipment's branch, then each shipment is reviewed and opened as a PR" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-orchestrate.gif" alt="/orchestrate: you approve the DAG once, units run on their own workers and wait for the units they depend on, each one merges into the shipment, and the reviewed shipment opens as one PR" width="100%"></p>
 
 ```mermaid
 flowchart TD

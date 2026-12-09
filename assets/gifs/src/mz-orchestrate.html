@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   README GIF: /orchestrate. The DAG is approved once, units run in their own worktrees on different
-  workers, finished units merge into their shipment's branch, the shipment is reviewed and opens as a PR.
+  workers (a timeline: a unit starts only when what it waits on has merged), each finished unit merges
+  into the shipment branch, the shipment is reviewed and opens as a PR.
   Gold marks the one event: the approval gate, then the bead that carries the shipment to its PR.
   Render: ./render.sh mz-orchestrate   Duration: 14 s + hold.
 -->
@@ -14,46 +15,53 @@
 <link rel="stylesheet" href="video.css">
 <link rel="stylesheet" href="gif.css">
 <style>
+  .abs { position: absolute; }
   .row { position: absolute; inset-inline-start: 0; display: flex; align-items: center; gap: 16px; block-size: 80px; }
-  .row .g-code { color: var(--ink); }
   .row .num { font-family: var(--font-display); font-weight: 700; font-size: 40px; inline-size: 32px; color: var(--ink-dim); }
-  .unit { block-size: 80px; padding: 0 16px; display: flex; align-items: center; gap: 12px; overflow: hidden; white-space: nowrap; }
-  .unit .g-icon { inline-size: 40px; block-size: 40px; }
-  .unit span { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.06em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
-  .gate { inset-inline-start: 1040px; inset-block-start: 180px; inline-size: 640px; display: flex; flex-direction: column; gap: 12px; }
-  .tick { position: absolute; }
+  .unit { block-size: 80px; box-sizing: border-box; padding: 0; overflow: hidden; }
+  .unit .fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--rule); }
+  .unit .lab { position: relative; display: flex; align-items: center; gap: 12px; block-size: 100%; padding: 0 16px; white-space: nowrap; }
+  .unit .lab span, .ship span.name { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.06em;
+    font-variation-settings: "wdth" 88; text-transform: uppercase; }
+  .ship { inset-inline-start: 300px; inset-block-start: 500px; inline-size: 1100px; block-size: 96px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+  .ship .g-code { font-size: 32px; }
+  .ship .count { margin-inline-start: auto; }
+  .gate { inset-inline-start: 560px; inset-block-start: 150px; inline-size: 640px; display: flex; flex-direction: column; gap: 12px; }
+  .axis { inset-inline-start: 300px; inset-block-start: 0; }
 </style>
 </head>
 <body class="v-card">
 <div class="g-stage">
   <div class="g-body" id="body">
     <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
-      <path id="trunk" d="M580 56 H1760" stroke="var(--idle)" stroke-width="3" fill="none"/>
-      <path id="ship" d="M580 136 H1760" stroke="var(--ink)" stroke-width="4" fill="none"/>
-      <path id="fork" d="M596 56 V136" stroke="var(--ink)" stroke-width="3" fill="none"/>
-      <path id="wt1" d="M612 136 V272" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
-      <path id="wt4" d="M612 136 V602" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
-      <path id="m1" d="M880 272 V136" stroke="var(--ink)" stroke-width="3" fill="none"/>
-      <path id="m2" d="M1180 382 V136" stroke="var(--ink)" stroke-width="3" fill="none"/>
-      <path id="m4" d="M1120 602 V136" stroke="var(--ink)" stroke-width="3" fill="none"/>
-      <path id="m3" d="M1440 492 V136" stroke="var(--ink)" stroke-width="3" fill="none"/>
-      <path id="pr" d="M1480 136 H1740" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <path id="pr" d="M1400 548 H1500 V680 H1540" stroke="var(--signal)" stroke-width="6" fill="none"/>
       <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
     </svg>
 
-    <div class="row" style="top:16px"><span class="g-label">your branch</span></div>
-    <div class="row" style="top:96px"><span class="g-code">orchestrate/&lt;task&gt;/api</span></div>
-    <div class="row" id="r1" style="top:232px"><span class="num">1</span><span class="g-pin">build</span></div>
-    <div class="row" id="r2" style="top:342px"><span class="num">2</span><span class="g-pin">build</span></div>
-    <div class="row" id="r3" style="top:452px"><span class="num">3</span><span class="g-pin">docs</span></div>
-    <div class="row" id="r4" style="top:562px"><span class="num">4</span><span class="g-pin">debug</span></div>
+    <span class="g-label abs axis" id="axis">worker timeline</span>
+    <div class="row" id="r1" style="top:60px"><span class="num">1</span><span class="g-pin">build</span></div>
+    <div class="row" id="r2" style="top:160px"><span class="num">2</span><span class="g-pin">build</span></div>
+    <div class="row" id="r3" style="top:260px"><span class="num">3</span><span class="g-pin">docs</span></div>
+    <div class="row" id="r4" style="top:360px"><span class="num">4</span><span class="g-pin">debug</span></div>
 
-    <div class="g-box unit" id="u1" style="left:620px;top:232px"><i data-icon="bot"></i><span>subagent</span></div>
-    <div class="g-box unit" id="u2" style="left:920px;top:342px"><i data-icon="bot"></i><span>subagent</span></div>
-    <div class="g-box unit" id="u3" style="left:1220px;top:452px"><i data-icon="bot"></i><span>codex</span></div>
-    <div class="g-box unit" id="u4" style="left:620px;top:562px"><i data-icon="user"></i><span>session</span></div>
-    <span class="g-status idle tick" id="w2" style="left:620px;top:366px">waits on 1</span>
-    <span class="g-status idle tick" id="w3" style="left:620px;top:476px">waits on 2</span>
+    <div class="g-box unit" id="u1" style="left:320px;top:60px;width:340px"><div class="fill"></div><div class="lab"><i data-icon="bot"></i><span>subagent</span></div></div>
+    <div class="g-box unit" id="u4" style="left:340px;top:360px;width:580px"><div class="fill"></div><div class="lab"><i data-icon="user"></i><span>session</span></div></div>
+    <div class="g-box unit" id="u2" style="left:680px;top:160px;width:360px"><div class="fill"></div><div class="lab"><i data-icon="bot"></i><span>subagent</span></div></div>
+    <div class="g-box unit" id="u3" style="left:1060px;top:260px;width:300px"><div class="fill"></div><div class="lab"><i data-icon="bot"></i><span>codex</span></div></div>
+    <span class="g-status idle abs" id="w2" style="left:320px;top:180px">waits on 1</span>
+    <span class="g-status idle abs" id="w3" style="left:320px;top:280px">waits on 2</span>
+    <span class="g-status ok abs" id="k1" style="left:1440px;top:80px">merged</span>
+    <span class="g-status ok abs" id="k2" style="left:1440px;top:180px">merged</span>
+    <span class="g-status ok abs" id="k3" style="left:1440px;top:280px">merged</span>
+    <span class="g-status ok abs" id="k4" style="left:1440px;top:380px">merged</span>
+
+    <div class="row" id="rs" style="top:508px"><span class="g-pin">shipment</span></div>
+    <div class="g-box ship abs" id="ship">
+      <i data-icon="git-merge"></i><span class="g-code">orchestrate/&lt;task&gt;/api</span>
+      <span class="g-status idle count" id="count">0 / 4 merged</span>
+      <span class="g-status ok count" id="rev" style="display:none"><i data-icon="shield-check"></i>suite + review</span>
+    </div>
 
     <div class="g-box gate" id="gate">
       <span class="g-label">Plan · 4 units · 1 shipment</span>
@@ -62,10 +70,7 @@
       <span class="g-status ok" id="gate-ok" style="position:absolute;right:24px;bottom:20px">Approved</span>
     </div>
 
-    <div class="g-box tick" id="review" style="left:1300px;top:180px;display:flex;gap:16px;align-items:center">
-      <i data-icon="shield-check"></i><span class="g-status ok">Suite + review</span>
-    </div>
-    <div class="g-verdict tick" id="prv" style="left:1360px;top:640px">PR #142 opened</div>
+    <div class="g-verdict abs" id="prv" style="left:1544px;top:652px">PR #142</div>
   </div>
 </div>
 <script src="/__ffkit/ffkit-page.js"></script>
@@ -73,12 +78,12 @@
 <script src="gif.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-// Each unit grows from its start to its end x while it runs, then shows its status edge.
+// A unit's box sits on its time window; its fill grows while the worker runs. 2 waits on 1, 3 waits on 2.
 const UNITS = [
-  { id: "u1", x0: 620, x1: 880, t0: 3.6, t1: 5.6, merge: "m1" },
-  { id: "u4", x0: 620, x1: 1120, t0: 3.8, t1: 7.4, merge: "m4" },
-  { id: "u2", x0: 920, x1: 1180, t0: 6.0, t1: 8.2, merge: "m2" },
-  { id: "u3", x0: 1220, x1: 1440, t0: 8.4, t1: 10.0, merge: "m3" },
+  { id: "u1", t0: 3.6, t1: 5.6, mark: "k1" },
+  { id: "u4", t0: 3.8, t1: 7.4, mark: "k4" },
+  { id: "u2", t0: 5.8, t1: 8.0, mark: "k2" },
+  { id: "u3", t0: 8.2, t1: 9.8, mark: "k3" },
 ];
 G.start({
   cmd: "/orchestrate PLAN.md",
@@ -86,8 +91,8 @@ G.start({
   steps: [
     { at: 0, caption: "The plan compiles into units with dependencies" },
     { at: 3.4, caption: "Each unit runs in its own worktree on its own worker" },
-    { at: 6.0, caption: "Dependents wait; finished units merge into the shipment" },
-    { at: 10.4, caption: "The merged shipment passes its suite and a review" },
+    { at: 5.6, caption: "Dependents wait; finished units merge into the shipment" },
+    { at: 10.2, caption: "The merged shipment passes its suite and a review" },
     { at: 12.0, caption: "Then it opens as one pull request" },
   ],
   setup() {},
@@ -97,29 +102,32 @@ G.start({
     const gateIn = show($("gate"), t, 1.4);
     const approved = seg(t, 2.8, DUR.dash);
     $("gate").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
-    $("gate").style.opacity = gateIn * (1 - seg(t, 3.4, DUR.word));
+    $("gate").style.opacity = gateIn * (1 - seg(t, 3.3, DUR.dash));
     $("gate-wait").style.opacity = 1 - approved;
     $("gate-ok").style.opacity = approved;
-    ["r1", "r2", "r3", "r4"].forEach((id, i) => show($(id), t, 0.6 + i * DUR.dash));
-    draw($("fork"), seg(t, 3.4, DUR.word, EASE.track));
-    draw($("wt1"), seg(t, 3.4, DUR.word, EASE.track));
-    draw($("wt4"), seg(t, 3.6, DUR.word, EASE.track));
-    // Steps 2-3: units run, then merge up into the shipment branch.
+    ["r1", "r2", "r3", "r4", "rs"].forEach((id, i) => show($(id), t, 0.6 + i * DUR.dash));
+    show($("axis"), t, 3.4);
+    show($("ship"), t, 3.6);
+    // Steps 2-3: units run on their workers, then merge into the shipment.
+    let merged = 0;
     for (const u of UNITS) {
       const box = $(u.id);
-      const k = seg(t, u.t0, u.t1 - u.t0, EASE.linear);
-      box.style.opacity = t >= u.t0 ? 1 : 0;
-      box.style.width = `${Math.max(64, (u.x1 - u.x0) * k)}px`;
+      box.style.opacity = seg(t, u.t0, DUR.dash);
+      box.querySelector(".fill").style.width = `${100 * seg(t, u.t0, u.t1 - u.t0, EASE.linear)}%`;
       const done = t >= u.t1;
       box.classList.toggle("is-ok", done);
-      draw($(u.merge), seg(t, u.t1, DUR.word, EASE.track));
+      $(u.mark).style.opacity = seg(t, u.t1, DUR.dash);
+      if (done) merged += 1;
     }
-    $("w2").style.opacity = t > 3.6 && t < 6.0 ? 1 : 0;
-    $("w3").style.opacity = t > 3.6 && t < 8.4 ? 1 : 0;
-    // Steps 4-5: review on the merged branch, then the gold trace carries it to the PR.
-    show($("review"), t, 10.6);
-    const kpr = seg(t, 12.0, DUR.phrase, EASE.track);
-    const pt = draw($("pr"), kpr);
+    $("w2").style.opacity = t > 3.6 && t < 5.8 ? 1 : 0;
+    $("w3").style.opacity = t > 3.6 && t < 8.2 ? 1 : 0;
+    $("count").textContent = `${merged} / 4 merged`;
+    // Steps 4-5: the suite and review run on the merged branch, then the gold trace carries it to the PR.
+    const reviewed = t >= 10.4;
+    $("count").style.display = reviewed ? "none" : "";
+    $("rev").style.display = reviewed ? "" : "none";
+    $("ship").classList.toggle("is-ok", reviewed);
+    const pt = draw($("pr"), seg(t, 12.0, DUR.phrase, EASE.track));
     $("bead").setAttribute("cx", pt.x);
     $("bead").setAttribute("cy", pt.y);
     $("bead").style.opacity = t >= 12.0 ? 1 : 0;

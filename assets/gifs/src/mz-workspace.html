@@ -1,0 +1,121 @@
+<!doctype html>
+<!--
+  README GIF: mz-workspace. /workspace-init finds the checkouts in a folder, /workspace-scan reads their
+  manifests, source and Compose files (teal: what it reads) and draws dependency edges, each edge keeps the
+  files that prove it, and /workspace-query path follows the graph from web to billing-api.
+  Gold marks the one trace that carries the answer.
+  Render: ./render.sh mz-workspace   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-workspace GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .repo { inline-size: 420px; block-size: 120px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+  .repo .g-icon { inline-size: 44px; block-size: 44px; }
+  .repo .who { display: flex; flex-direction: column; }
+  .repo .g-code { font-size: 34px; line-height: 40px; color: var(--ink); }
+  .repo .path { font-family: var(--font-code); font-size: 24px; line-height: 32px; color: var(--ink-dim); }
+  .repo.src { border-inline-start: 8px solid var(--read); }
+  .ev { font-family: var(--font-code); font-size: 24px; line-height: 32px; color: var(--read-text); }
+  .chip { padding: 6px 20px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/>
+        </marker>
+      </defs>
+      <path id="e1" d="M440 220 H680" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="e2" d="M1100 220 H1320" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="e3" d="M1100 520 H1530 V284" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="gp" d="M440 220 H1320" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <span class="g-box chip g-code abs" id="inv" style="left:0;top:0">.mz/workspace.json</span>
+
+    <div class="g-box repo abs" id="web" style="left:20px;top:160px"><i data-icon="folder"></i><div class="who"><span class="g-code">web</span><span class="path">apps/web</span></div></div>
+    <div class="g-box repo abs" id="sdk" style="left:680px;top:160px"><i data-icon="folder"></i><div class="who"><span class="g-code">billing-sdk</span><span class="path">packages/billing-sdk</span></div></div>
+    <div class="g-box repo abs" id="api" style="left:1320px;top:160px"><i data-icon="folder"></i><div class="who"><span class="g-code">billing-api</span><span class="path">services/billing-api</span></div></div>
+    <div class="g-box repo abs" id="wrk" style="left:680px;top:460px"><i data-icon="folder"></i><div class="who"><span class="g-code">notify-worker</span><span class="path">services/notify</span></div></div>
+
+    <span class="g-pin abs" id="k1" style="left:460px;top:126px">package</span>
+    <span class="g-pin abs" id="k2" style="left:1140px;top:126px">api</span>
+    <span class="g-pin abs" id="k3" style="left:1140px;top:426px">kafka</span>
+    <span class="ev abs" id="v1" style="left:452px;top:240px">pyproject.toml</span>
+    <span class="ev abs" id="v2" style="left:1112px;top:240px">client.py</span>
+    <span class="ev abs" id="v2b" style="left:1112px;top:272px">compose.yaml</span>
+    <span class="ev abs" id="v3" style="left:1140px;top:540px">events.py</span>
+
+    <span class="g-status ok abs" id="fresh" style="left:20px;top:620px">snapshot fresh</span>
+    <div class="g-verdict abs" id="ans" style="left:860px;top:636px">web → billing-sdk → billing-api</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0, text: "/workspace-init" },
+  { at: 3.4, text: "/workspace-scan" },
+  { at: 9.4, text: "/workspace-query path web billing-api" },
+];
+G.start({
+  cmd: "/workspace-init",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Init finds every checkout in the folder" },
+    { at: 3.4, caption: "Scan reads manifests, source and Compose files" },
+    { at: 6.6, caption: "Every edge keeps the files that prove it" },
+    { at: 9.4, caption: "Query follows the graph from web to billing-api" },
+    { at: 12.0, caption: "The answer names the path and its evidence" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at);
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at + (cur.at ? 0 : 0.3), 0.04);
+    s.g.cursor.style.opacity = typing ? 1 : 0;
+
+    // /workspace-init: the inventory, then the checkouts it found.
+    show($("inv"), t, 0.9);
+    ["web", "sdk", "api", "wrk"].forEach((id, i) => show($(id), t, 1.4 + i * 0.35));
+    // /workspace-scan: each checkout is read, then the edges draw with their kind.
+    const reading = t >= 3.8 && t < 6.4;
+    ["web", "sdk", "api", "wrk"].forEach((id) => $(id).classList.toggle("src", reading));
+    // A marker ignores the dash reveal, so the arrowhead is attached only once its edge is drawn.
+    [["e1", 4.4], ["e2", 5.0], ["e3", 5.6]].forEach(([id, at]) => {
+      const k = seg(t, at, DUR.word, EASE.track);
+      draw($(id), k);
+      if (k >= 1) $(id).setAttribute("marker-end", "url(#arr)");
+      else $(id).removeAttribute("marker-end");
+    });
+    show($("k1"), t, 4.8);
+    show($("k2"), t, 5.4);
+    show($("k3"), t, 6.0);
+    // Evidence: the files behind each edge.
+    ["v1", "v2", "v2b", "v3"].forEach((id, i) => show($(id), t, 6.8 + i * 0.35));
+    show($("fresh"), t, 8.4);
+    // /workspace-query path: the gold trace carries the answer along the graph.
+    const pt = draw($("gp"), seg(t, 10.6, DUR.phrase, EASE.track));
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 10.6 ? 1 : 0;
+    ["web", "sdk", "api"].forEach((id) => $(id).classList.toggle("is-ok", t >= 12.0));
+    show($("ans"), t, 12.0);
+  },
+});
+</script>
+</body>
+</html>

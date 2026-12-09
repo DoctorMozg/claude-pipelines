@@ -338,7 +338,7 @@ ______________________________________________________________________
 
 Plans a goal with `/orchestrate-plan`, or takes a plan you have already settled, and runs it as parallel units, each in its own git worktree, on subagents, fresh sessions (`claude --bg` or `claude -p`), Claude sessions you attach as workers, and Codex for the units you name. You approve the unit graph once, and each unit then runs through the mozg skill that fits it (`build`, `debug`, `polish`, `document` or a review), is merged into its shipment's `orchestrate/<task>/<shipment>` branch and verified on the merged tree. A shipment is a self-contained capability that ends as one PR, stacked on another shipment's PR or standing alone. Each gets its own suite, review and gate, and under the default `delivery: pr` its branch is pushed and the PR opened with naturalized text. Pass `local` to keep everything on your machine and fast-forward your branch per shipment instead. Plans can span several repositories.
 
-<p align="center"><img src="assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into their shipment's branch, then each shipment is reviewed and opened as a PR" width="100%"></p>
+<p align="center"><img src="assets/gifs/mz-orchestrate.gif" alt="/orchestrate: you approve the DAG once, units run on their own workers and wait for the units they depend on, each one merges into the shipment, and the reviewed shipment opens as one PR" width="100%"></p>
 
 | Skill                  | Command                             | What it does                                                                                                                |
 | ---------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -356,6 +356,8 @@ ______________________________________________________________________
 ### [Mozg Workspace](plugins/mz-workspace/) (`mz-workspace`)
 
 Use `/workspace-init` to register sibling Git checkouts and add agent guidance. Use `/workspace-scan` to build a dependency snapshot, then `/workspace-query` to find dependencies, consumers, and paths with file evidence.
+
+<p align="center"><img src="assets/gifs/mz-workspace.gif" alt="/workspace-init finds four checkouts, /workspace-scan draws package, api and kafka edges with the files that prove each one, and /workspace-query path traces web to billing-api" width="100%"></p>
 
 ______________________________________________________________________
 
