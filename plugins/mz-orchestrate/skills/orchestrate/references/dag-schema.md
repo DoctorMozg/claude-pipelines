@@ -5,6 +5,7 @@
 ## Contents
 
 - Top level
+- Shipments
 - Unit fields
 - Writing a good unit
 - Example
@@ -16,6 +17,8 @@
   "task": "2026_11_22_orchestrate_billing_v2",
   "project": "/home/me/work/app",
   "source": {"path": ".mz/task/2026_11_22_orchestrate_billing_v2/source_plan.md", "kind": "build-plan"},
+  "delivery": "pr",
+  "shipments": [],
   "units": []
 }
 ```
@@ -23,27 +26,59 @@
 - `project`: the orchestrating repository, absolute.
 - `task`: the task that wrote the DAG, the orchestration itself or the `/orchestrate-plan` task it came from.
 - `source.kind`: `markdown`, `build-plan`, `adr`, `design`, `conversation` or `orchestrate-plan`.
+- `delivery`: required. `pr` pushes each shipment's branch and opens a pull request for it; `local` keeps everything on the machine and lands each shipment into the start branch.
+- `shipments`: required, at least one. The pieces of work that each ship as one pull request; see "Shipments".
+
+## Shipments
+
+A shipment is a group of units that ships together, as one pull request under `delivery: pr` or one landing under `local`. Every unit belongs to exactly one shipment. A small plan is one shipment.
+
+**A shipment is self-contained.** Merged alone, or onto its already-merged parent, it is a complete working capability: its code, tests, wiring and docs are all in it. Never split one feature across shipments to make them smaller, and never leave a half-built feature, a stub, a feature flag or a TODO for a later shipment to finish. Split only between capabilities that each work on their own.
+
+**Size.** A shipment holds at most 5 `change` units, and 2 or 3 is the target. A feature that needs more stays one shipment and says why in `oversize_reason`; `dag.sh lint` rejects more than 5 change units without it. Review and context units don't count toward the cap.
+
+**Stacking.** `parent` names the shipment this one builds on, or is `null`. A shipment has at most one parent, the parent is in the same repo, and the parents form a forest with no cycle. A child's branch starts from its parent's branch and its pull request targets that branch; a root shipment starts from the start branch. Stack only on a real dependency, since a stacked shipment can't merge before its parent.
+
+**Siblings stay apart.** Two shipments where neither is an ancestor of the other are siblings, including two separate trees in one repo. They merge independently, so they share nothing except the literal paths both list in `shared`: at most 3 relative paths, with no `*`, `?` or `[`, such as a lockfile or a registry file that both have to touch. `dag.sh lint` rejects an `owns` overlap between change units of sibling shipments unless the overlapping path is such a literal in both lists. Units in the same shipment or in stacked shipments keep the ordinary rule: units that can run in parallel may not own overlapping paths.
+
+**Dependencies stay inside the stack.** A unit depends on a `change` unit only in its own shipment or in an ancestor shipment. `context` and `review` dependencies may cross shipments, since only their report crosses.
+
+| Field                                                                          | Set by             | Value                                                                                                                                            |
+| ------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                                                           | compiler           | same shape as a unit id, such as `S1_Auth_Model`; unique, and never equal to a unit id                                                           |
+| `title`                                                                        | compiler           | a few words                                                                                                                                      |
+| `repo`                                                                         | compiler           | absolute path of the repository; every unit of the shipment works in it                                                                          |
+| `parent`                                                                       | compiler           | the id of the shipment this one is stacked on, or `null`                                                                                         |
+| `shared`                                                                       | compiler           | literal relative paths that sibling shipments may both own; at most 3, default `[]`                                                              |
+| `standalone`                                                                   | compiler           | required, non-empty: one or two sentences on why the shipment works merged alone                                                                 |
+| `oversize_reason`                                                              | compiler           | optional: why the shipment needs more than 5 change units                                                                                        |
+| `status`                                                                       | `dag.sh`           | `pending` (the default), `running`, `done`, `verified`, `open`, `landed`, `merged`, `skipped` or `blocked`                                       |
+| `branch`, `base_branch`, `pr_number`, `pr_url`, `landed`, `diff_lines`, `note` | `dag.sh ship-mark` | set as the shipment moves through its flow: its branch and the branch it is based on, the pull request, the landing commit, the size of its diff |
+
+`dag.sh DAG ship-mark <shipment> <status> [key=value ...]` writes the status and any of those keys; `pr_number` and `diff_lines` must be whole numbers. `dag.sh DAG ship-list [status]` prints the shipment ids in tree order, each parent before its children and siblings in array order. `dag.sh DAG render` groups the units under their shipments, and `dag.sh DAG summary` counts shipments by status.
 
 ## Unit fields
 
-| Field                                                                                                        | Set by        | Value                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                                                                                                         | compiler      | the plan's reference for the unit and a short name, such as `WU-2_Invoice_Api` or `Q8a1a_Calendar_Facts`; see "Naming a unit"              |
-| `title`                                                                                                      | compiler      | a few words                                                                                                                                |
-| `kind`                                                                                                       | compiler      | `change` (commits on its own branch), `review` (read-only, returns findings) or `context` (read-only, returns a report its dependents get) |
-| `repo`                                                                                                       | compiler      | absolute path of the repository the unit works in                                                                                          |
-| `skill`                                                                                                      | compiler      | a skill from the run's `skills.md` catalog, or `direct`                                                                                    |
-| `spec`                                                                                                       | compiler      | the self-contained brief the worker gets, in markdown                                                                                      |
-| `owns`                                                                                                       | compiler      | path globs, relative to `repo`, that the unit may create or change, its tests included; `[]` for a review unit                             |
-| `depends_on`                                                                                                 | compiler      | ids of units whose merged work this one needs                                                                                              |
-| `verify`                                                                                                     | compiler      | a shell command run in the unit's worktree that proves the unit; required for `change`                                                     |
-| `backend`                                                                                                    | compiler      | `auto`, `subagent`, `session`, `codex`, `t3`, `t3:<providerInstanceId>/<model>` or `peer:<name>`                                           |
-| `env`                                                                                                        | compiler      | optional: the T3 `environmentId` of a linked machine the unit runs on; `change` units only, backend `auto` or `t3`, `repo` the project     |
-| `exclusive`                                                                                                  | compiler      | `true` runs the unit alone, with no other unit beside it; required for `mz-dev-pipe:optimize`, and set on a checkpoint fix unit            |
-| `status`                                                                                                     | `dag.sh`      | `pending`, `running`, `done`, `merged`, `blocked`, `failed` or `skipped`                                                                   |
-| `attempts`                                                                                                   | `dag.sh`      | how many times the unit was dispatched                                                                                                     |
-| `base_commit`, `branch`, `head_commit`, `worktree`, `backend_used`, `task_id`, `thread_id`, `result`, `note` | `dag.sh mark` | set while the unit runs                                                                                                                    |
-| `started_at`, `ended_at`                                                                                     | `dag.sh mark` | epoch seconds when the last attempt started and stopped running; `dag.sh summary` estimates the time left from them                        |
+| Field                                                                                                        | Set by        | Value                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                                                         | compiler      | the plan's reference for the unit and a short name, such as `WU-2_Invoice_Api` or `Q8a1a_Calendar_Facts`; see "Naming a unit"                      |
+| `title`                                                                                                      | compiler      | a few words                                                                                                                                        |
+| `kind`                                                                                                       | compiler      | `change` (commits on its own branch), `review` (read-only, returns findings) or `context` (read-only, returns a report its dependents get)         |
+| `repo`                                                                                                       | compiler      | absolute path of the repository the unit works in                                                                                                  |
+| `skill`                                                                                                      | compiler      | a skill from the run's `skills.md` catalog, or `direct`                                                                                            |
+| `spec`                                                                                                       | compiler      | the self-contained brief the worker gets, in markdown                                                                                              |
+| `owns`                                                                                                       | compiler      | path globs, relative to `repo`, that the unit may create or change, its tests included; `[]` for a review unit                                     |
+| `depends_on`                                                                                                 | compiler      | ids of units whose merged work this one needs                                                                                                      |
+| `verify`                                                                                                     | compiler      | a shell command run in the unit's worktree that proves the unit; required for `change`                                                             |
+| `backend`                                                                                                    | compiler      | `auto`, `subagent`, `session`, `codex`, `t3`, `t3:<providerInstanceId>/<model>` or `peer:<name>`                                                   |
+| `env`                                                                                                        | compiler      | optional: the T3 `environmentId` of a linked machine the unit runs on; `change` units only, backend `auto` or `t3`, `repo` the project             |
+| `exclusive`                                                                                                  | compiler      | `true` runs the unit alone, with no other unit beside it; required for `mz-dev-pipe:optimize`, and set on a checkpoint fix unit                    |
+| `shipment`                                                                                                   | compiler      | required: the id of the shipment the unit belongs to; the shipment's `repo` must equal the unit's `repo`                                           |
+| `estimate_minutes`                                                                                           | compiler      | required, a positive number: the compiler's guess of how long the unit takes; `dag.sh summary` uses it until a unit has finished and been measured |
+| `status`                                                                                                     | `dag.sh`      | `pending`, `running`, `done`, `merged`, `blocked`, `failed` or `skipped`                                                                           |
+| `attempts`                                                                                                   | `dag.sh`      | how many times the unit was dispatched                                                                                                             |
+| `base_commit`, `branch`, `head_commit`, `worktree`, `backend_used`, `task_id`, `thread_id`, `result`, `note` | `dag.sh mark` | set while the unit runs                                                                                                                            |
+| `started_at`, `ended_at`                                                                                     | `dag.sh mark` | epoch seconds when the last attempt started and stopped running; `dag.sh summary` estimates the time left from them                                |
 
 A `review` or `context` unit counts as satisfied for its dependents once it is `done`; a `change` unit once it is `merged`. When a unit is dispatched, the report of each `context` unit it depends on is pasted into its spec under `## Context from <id>`, so a context unit is useful only with a dependent, and `dag.sh lint` rejects one without.
 
@@ -52,7 +87,7 @@ A `review` or `context` unit counts as satisfied for its dependents once it is `
 - **Naming a unit.** The id names the unit's branch, its worktree and every status line, so it says what the unit is: the plan's own reference for it, then `_` and two or three words in title case, such as `WU-2_Invoice_Api`, `Q3a_Vector_Lookup` or `Q8a1a_Calendar_Facts`. A plan without references numbers its units `U1`, `U2`, …. The reference holds letters, digits and `-`; the words hold letters and digits; the whole id is at most 32 characters. `dag.sh lint` rejects any other shape.
 - **One outcome per unit.** Keep one independently verifiable outcome in a unit, including its implementation, tests and required wiring. About 10 files and 400 changed lines are review prompts for worker context and reviewability. A cohesive unit may exceed both. Split only when you can name a concrete boundary, such as independently usable work, a dependency that needs an intermediate result, or a risky interface that needs its own verification. Record the reason for each split in the planning notes.
 - **The spec stands alone.** The worker sees only `spec`, never the plan. Include the goal, the decisions from the plan that bind this unit, the files and interfaces it touches, what its dependencies provide (names, signatures, paths), acceptance criteria, and what is out of scope.
-- **`owns` is exact.** List every path the unit changes, including tests, fixtures and shared files such as a router, a registry, a manifest or a lockfile. Two units that could run at the same time may not own overlapping paths in one repo: `dag.sh lint` rejects that, and the fix is a `depends_on` edge or a split. Globs overlap when one's literal prefix starts with the other's, so `src/api/*` and `src/api/v2.py` clash but `src/api/*` and `src/apiv2/*` don't.
+- **`owns` is exact.** List every path the unit changes, including tests, fixtures and shared files such as a router, a registry, a manifest or a lockfile. Two units of one shipment, or of stacked shipments, that could run at the same time may not own overlapping paths: `dag.sh lint` rejects that, and the fix is a `depends_on` edge or a split. Units of sibling shipments follow the stricter rule in "Shipments". Globs overlap when one's literal prefix starts with the other's, so `src/api/*` and `src/api/v2.py` clash but `src/api/*` and `src/apiv2/*` don't.
 - **Open decisions block.** When the plan leaves a choice open that this unit can't make, the spec names the question and the options and tells the worker to stop with `STATUS: BLOCKED` before writing code. Workers have no other way to ask; `NEEDS_CONTEXT` is not a worker status.
 - **`depends_on` follows real needs.** Add an edge when a unit imports, calls, migrates or tests what another unit creates, or when both must touch one shared file. Don't chain units that are independent; parallelism is the point.
 - **`verify` proves this unit.** Default to a targeted command that covers the acceptance criteria and affected integration behavior, such as `uv run pytest tests/test_invoice.py -q` or `npm test -- invoice`. Use the repository's documented test runner and record which checks cover the outcome in the spec. Require the full suite when targeted coverage is uncertain, a shared or high-risk change has broad effects, or the source plan or repository requires it. The command runs non-interactively on the unit branch and again on its staged integration merge. Checkpoints and final verification use the full suite. `true` is only for a `review` unit.
@@ -63,6 +98,8 @@ A `review` or `context` unit counts as satisfied for its dependents once it is `
 - **`backend` stays `auto`** unless the plan or the user names where a unit runs. `codex` is set only when they name Codex for that unit; its skill must be a mozg plugin skill or `direct`, since Codex runs it from its own install. The scheduler routes `auto` units to an attached peer whose role fits, then to a subagent for the project repository, then to a fresh session. `subagent` works only in `project`. `peer:<name>` needs a peer in `peers.json` whose role covers the unit.
 
 ## Example
+
+A unit:
 
 ```json
 {
@@ -76,6 +113,22 @@ A `review` or `context` unit counts as satisfied for its dependents once it is `
   "depends_on": ["WU-1_Invoice_Model"],
   "verify": "uv run pytest tests/api/test_invoices.py -q",
   "backend": "auto",
+  "shipment": "S2_Invoice_Api",
+  "estimate_minutes": 25,
+  "status": "pending"
+}
+```
+
+Its shipment, stacked on the one that holds `WU-1_Invoice_Model`:
+
+```json
+{
+  "id": "S2_Invoice_Api",
+  "title": "Invoice API",
+  "repo": "/home/me/work/app",
+  "parent": "S1_Invoice_Model",
+  "shared": [],
+  "standalone": "POST /invoices works end to end on the merged Invoice model, with tests and API docs.",
   "status": "pending"
 }
 ```

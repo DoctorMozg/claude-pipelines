@@ -177,7 +177,7 @@ def scope(execution: Execution, request: Object) -> Object:
 
 def test_final_review_resume_is_wired_to_controller_and_reviewer() -> None:
     plugins = Path(__file__).resolve().parents[2] / "plugins"
-    final = (plugins / "mz-orchestrate/skills/orchestrate/phases/final.md").read_text()
+    final = (plugins / "mz-orchestrate/skills/orchestrate/phases/ship.md").read_text()
     reviewer = (plugins / "mz-dev-git/agents/branch-reviewer.md").read_text()
     blind = (plugins / "mz-dev-git/references/branch_review_wave_b.md").read_text()
     assert "original start commit as `Base branch:`, even at the same head" in final

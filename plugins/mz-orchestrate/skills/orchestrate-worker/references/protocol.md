@@ -63,7 +63,7 @@ title: <title>
 kind: change|review|context
 skill: <plugin:skill>|direct
 repo: <absolute repo path>
-base-commit: <sha on the integration branch>
+base-commit: <sha on the shipment's integration branch>
 branch: orch/<task>/<id>
 owns: <globs>
 verify: <command>

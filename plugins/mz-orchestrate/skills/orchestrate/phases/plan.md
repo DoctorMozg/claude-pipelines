@@ -40,6 +40,7 @@ Peer registry: <REGISTRY, or "none">
 Project: <PROJECT_ROOT>
 Repositories: <repos, one per line>
 Task: <task_name>
+Delivery: <local when the run's `delivery` state value is `local`, otherwise pr>
 dag.sh: <PLUGIN_ROOT>/scripts/dag.sh
 
 Write the DAG to <TASK_DIR>/dag.json and your notes to <TASK_DIR>/compile_notes.md.
@@ -92,7 +93,19 @@ Build `<TASK_DIR>/gate.md`:
 
 Source: <source path> (<source_kind>)
 
-<output of dag.sh <TASK_DIR>/dag.json render>
+Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull request; for `local`: nothing is pushed and each shipment lands into the start branch in tree order>. Reply `local` or `pr` to switch.
+
+<output of dag.sh <TASK_DIR>/dag.json render, which groups the units under the shipment tree>
+
+## Shipments
+
+<one block per shipment, in `dag.sh <TASK_DIR>/dag.json ship-list` order>
+### <id>: <title>
+- repo / parent: <repo> / <parent, or none (starts from the start branch)>
+- works alone because: <standalone>
+- oversize reason: <oversize_reason, only when set>
+- shared with siblings: <shared, only when not empty>
+- units: <ids and their summed estimate_minutes>
 
 ## Verification scope
 
@@ -125,6 +138,8 @@ Source: <source path> (<source_kind>)
 <units per skill>. Each build, debug and polish unit runs that skill's full pipeline of agents; rough cost per unit on small units: build about $2.50, debug about $1, polish about $0.50, review about $1, direct about $0.20.
 ```
 
+**View page.** Run `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --out <TASK_DIR>/dag.html`. Under `host: t3` show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Otherwise print the absolute path of `<TASK_DIR>/dag.html` in the gate message. A failed script or render skips the page and never blocks the gate.
+
 **Pre-read**: Read `<TASK_DIR>/gate.md` and capture its full contents.
 **State**: `Phase: gate`, `phase_complete: false`, and `awaiting approval: DAG gate` in `what_remains`.
 
@@ -147,6 +162,7 @@ Emit the full contents, never a path, summary or placeholder.
 
 - **Approve** → add `- DAG approved: <TASK_DIR>/dag.json (<N> units), <UTC date>` under `## Decisions` in state, clear `awaiting approval`, set `phase_complete: true`, and go on to Phase 2 as SKILL.md says.
 - **Reject** → set `Status: aborted_by_user` and stop.
+- **`local` or `pr`** as the whole answer switches the delivery mode only. Set `delivery` in state, resume the compiler (or dispatch it again with the Step 3 prompt) with `Revision: set delivery to <mode> and change nothing else`, run lint, rebuild `gate.md` and `dag.html`, and return to Surface 1. No review round runs, since nothing else changed.
 - **Any other answer** is feedback. Resume the compiler with the feedback verbatim (or dispatch it again with the Step 3 prompt plus `Revision: apply this feedback from the user: <feedback>`), run lint, run the review loop from round 1, rebuild `gate.md`, and return to Surface 1 with the whole message. When the feedback corrects a mistake rather than a preference, add a `(correction)` line under `## Lessons`. Loop until Approve.
 - **No answer** → set `Status: blocked` with `awaiting approval: DAG gate`, and stop. A missing answer is never approval.
 

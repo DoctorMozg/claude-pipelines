@@ -2,7 +2,7 @@
 
 # Mozg Orchestrate (`mz-orchestrate`)
 
-Runs a plan you have already settled as parallel units on workers, each unit in its own git worktree. Plan the work wherever you like: with `/orchestrate-plan`, in a conversation, with `/govern`, with `/build`'s planner, in an ADR or a design doc. Then hand the plan to `/orchestrate`. It splits the plan into units with dependencies, asks you to approve that split once, and runs the units through the mozg skill that fits each one (`build`, `debug`, `polish`, `document`, or a review). Each finished unit is merged and verified on an integration branch; its dependents start after production review passes. After the DAG gate you are asked only when something leaves the plan, when the final review finds something to fix, and at the final gate.
+Runs a plan you have already settled as parallel units on workers, each unit in its own git worktree. Plan the work wherever you like: with `/orchestrate-plan`, in a conversation, with `/govern`, with `/build`'s planner, in an ADR or a design doc. Then hand the plan to `/orchestrate`. It splits the plan into units with dependencies, asks you to approve that split once, and runs the units through the mozg skill that fits each one (`build`, `debug`, `polish`, `document`, or a review). The units are grouped into shipments, each a self-contained capability that ends as one pull request, stacked on another or standing alone. Each finished unit is merged and verified on its shipment's branch. Its dependents start after production review passes. When a shipment is done it is checked and reviewed as a whole and gets its own gate, while the other shipments keep running. After the DAG gate you are asked only when something leaves the plan, when a shipment's review finds something to fix, and at each shipment gate.
 
 It is for plans with at least a few units that don't touch the same files. For one small change, run `/build` or `/debug` directly: orchestration adds a compile, a DAG review and a gate.
 
@@ -30,15 +30,15 @@ Worker mode needs mz-dev-pipe installed in every session that runs units, mz-cre
 
 1. Run `/orchestrate PLAN.md`. The plan can also be `task:<task_name>` (an `/orchestrate-plan` task, or the `plan.md` of an earlier `/build` run), or nothing at all, which takes the plan in the current conversation.
 
-1. Read the DAG gate. It shows the unit graph, and for each unit its skill, backend, owned paths, verify command, dependencies and full spec. Answer **Approve**, **Reject**, or type feedback and the DAG is recompiled.
+1. Read the DAG gate. It shows the delivery mode, the shipment tree, and for each unit its skill, backend, owned paths, verify command, dependencies and full spec. Answer **Approve**, **Reject**, or type feedback and the DAG is recompiled. Reply `local` or `pr` alone to switch the delivery mode.
 
-1. Wait. Units 1 and 4 start together. Unit 2 starts when 1 is merged and its production review passes; unit 3 waits for the same evidence from 2.
+1. Wait. Units 1 and 4 start together. Unit 2 starts when 1 is merged and its production review passes. Unit 3 waits for the same evidence from 2.
 
-1. Answer the gates that come up, if any, then the final gate. On **Approve**, your branch is fast-forwarded to `orchestrate/<task>`. The report is at `.mz/reports/<task>.md`.
+1. Answer the gates that come up, if any, then each shipment gate. On **Approve**, the shipment's branch is pushed and its PR opened (`pr`, the default), or your branch is fast-forwarded to it (`local`). The report is at `.mz/reports/<task>.md`, and the HTML page at `.mz/task/<task>/dag.html` shows the run.
 
 ## Planning with `/orchestrate-plan`
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges and fast-forwards your branch" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges it into its shipment and opens a PR per shipment" width="100%"></p>
 
 With a goal but no plan yet, `/orchestrate-plan <goal>` writes one that is ready to run:
 
@@ -48,11 +48,11 @@ With a goal but no plan yet, `/orchestrate-plan <goal>` writes one that is ready
 
 1. **Interview.** It asks up to 4 questions about whatever the goal and the code leave open: scope, what "done" means, hard limits, which repositories. A clear goal gets no questions.
 1. **Research.** Up to 4 `pipeline-researcher` agents map the code each part of the goal touches, one per repository or major area: files, conventions, test commands and the shared files several changes would edit.
-1. **Plan.** `orchestrate-planner` (opus) writes the plan document to `.mz/design/<task>.md` (goal, scope, decisions with their reasons, risks, open questions) and the units to `dag.json`. `dag.sh lint` checks it, and `orchestrate-dag-reviewer` reviews it for up to 3 rounds.
-1. **Plan gate.** You see the plan, the unit graph and every unit's spec, owned paths and verify command. **Approve**, **Reject**, or type feedback and the planner revises.
+1. **Plan.** `orchestrate-planner` (opus) writes the plan document to `.mz/design/<task>.md` (goal, scope, decisions with their reasons, risks, open questions) and the shipments and units to `dag.json`. `dag.sh lint` checks it, and `orchestrate-dag-reviewer` reviews it for up to 3 rounds.
+1. **Plan gate.** You see the plan, the shipment tree, the unit graph and every unit's spec, owned paths and verify command. **Approve**, **Reject**, or type feedback and the planner revises.
 1. **Run.** On Approve it starts `/orchestrate task:<task>`. That approval counts as the DAG gate: `/orchestrate` checks that `dag.json` still has the approved hash and lints it against the sessions attached now, then starts the units. If the DAG changed or no longer lints, `/orchestrate` reviews it and shows its own DAG gate.
 
-Planning costs a few researchers, one opus planner and up to 3 sonnet reviews, roughly $2-4. With `MZ_DEV_PIPE_AUTO_APPROVE=1` it asks nothing: open points become assumptions listed in the plan, the gate is approved and logged, and the run that follows never lands on your branch.
+Planning costs a few researchers, one opus planner and up to 3 sonnet reviews, roughly $2-4. With `MZ_DEV_PIPE_AUTO_APPROVE=1` it asks nothing: open points become assumptions listed in the plan, the gate is approved and logged, and the run that follows never pushes and never lands on your branch.
 
 DAG reviewers start as new instances with the plan, DAG, schema, compiler notes and skill catalog explicitly supplied under the [review isolation contract](shared/review-isolation.md). They do not inherit the planning conversation. Startup instruction omission still needs runtime qualification for later rules and hook context. Independent reviews finish before isolation failures are reported. An unavailable mandatory DAG or final review cannot count as a passing gate.
 
@@ -60,7 +60,7 @@ Grouped reviews after merges run with optional isolation by default. Fresh code 
 
 ## Flow
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into orchestrate/<task>, then your branch fast-forwards" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into their shipment's branch, then each shipment is reviewed and opened as a PR" width="100%"></p>
 
 ```mermaid
 flowchart TD
@@ -74,49 +74,60 @@ flowchart TD
     D --> S[subagent]
     D --> F[fresh session: claude --bg, or -p]
     D --> A[attached peer session]
-    S --> M[merge into orchestrate/task + verify on merged tree]
+    S --> M[merge into orchestrate/task/shipment + verify on merged tree]
     F --> M
     A --> M
     M --> GR[bounded code and design review]
     GR -->|passing review releases dependents| D
-    M -->|every 3 merges| K[checkpoint: full suite on a probe worktree]
+    M -->|every 3 merges in a shipment| K[checkpoint: full suite on a probe worktree]
     K -->|red: bisect, add a fix unit| D
     M -->|unit fails, blocks or leaves its files| G2{{out-of-plan gate}}
     G2 -->|Retry / Re-plan / Skip| D
-    GR -->|all units reviewed, nothing running| Y[sync with start branch]
-    Y --> T[full suite, lint, types and benchmarks per repository]
-    T --> V[review unit per repository]
+    GR -->|a shipment's units are all reviewed| Y[sync with its base]
+    Y --> T[full suite, lint, types and benchmarks]
+    T --> V[review unit for the shipment]
     V --> G3{{findings gate}}
     G3 -->|Fix, up to 2 rounds| D
-    G3 -->|Continue| G4{{final gate}}
-    G4 -->|Approve| FF[fast-forward start branch]
-    FF --> RP[report in .mz/reports/]
+    G3 -->|Continue| TM[PR text naturalized]
+    TM --> G4{{shipment gate}}
+    G4 -->|Approve, pr| PR[push branch, open PR]
+    G4 -->|Approve, local| FF[fast-forward start branch]
+    PR --> RP[report in .mz/reports/]
+    FF --> RP
     G4 -->|Reject| RP
 ```
 
-A script computes DAG readiness and statuses (`scripts/dag.sh`). `scripts/execution.py` filters dispatch by current review evidence, freezes review snapshots and records command/phase receipts. `scripts/integrate.sh` owns integration merges and landing.
+A script computes DAG readiness and statuses (`scripts/dag.sh`). `scripts/execution.py` filters dispatch by current review evidence, freezes review snapshots and records command/phase receipts. `scripts/integrate.sh` owns shipment worktrees, merges, pushes and local landing. `scripts/dag_view.py` renders the HTML view.
 
 ## Lean execution and separate reviews
 
 Complete approved orchestration build units automatically use `approved-unit-v1`. Standalone `/build` keeps its full workflow. Lean workers reuse the approved spec, dependency context, test strategy and tooling rather than repeating research and planning. They retain test authorship, two independent test reviewers, demonstrated RED, implementation and deterministic GREEN/lint/type checks. Missing testable criteria or context is an explicit blocker.
 
-Production code/design reviews run separately on immutable integration snapshots, grouped by repository and dependency frontier: at most three units or 400 added/deleted lines. Auth, schema, interface and security risks review individually. Every member retains design-question coverage; dependent units wait for passing review evidence. Unrelated ready work continues. Final integration review still checks the complete plan and cross-group interactions after syncing with the start branch.
+Production code/design reviews run separately on immutable integration snapshots, grouped by shipment and dependency frontier: at most three units or 400 added/deleted lines. Auth, schema, interface and security risks review individually. Every member retains design-question coverage. Dependent units wait for passing review evidence. Unrelated ready work continues. Each shipment's integration review still checks its complete plan and cross-group interactions after syncing with its base.
 
-Known commands run directly through the helper with bounded summaries and full disk logs. Successful checks reuse evidence only with an explicitly complete hermetic context and matching worktree, Git index/HEAD, tracked/untracked inputs, environment, toolchain and declared external inputs. Unknown context reruns. Recovery reuses validated named phase artifacts in a compatible surviving worktree; reviewers always start fresh. Backends unable to re-enter a worktree report that recovery limit and start a fresh attempt.
+Known commands run directly through the helper with bounded summaries and full disk logs. Successful checks reuse evidence only with an explicitly complete hermetic context and matching worktree, Git index/HEAD, tracked/untracked inputs, environment, toolchain and declared external inputs. Unknown context reruns. Recovery reuses validated named phase artifacts in a compatible surviving worktree, and reviewers always start fresh. Backends unable to re-enter a worktree report that recovery limit and start a fresh attempt.
 
-The saved DAG format is unchanged. Execution evidence lives in versioned `execution.json`; unsupported versions fail closed. A merged commit and an implemented unit are distinct from a reviewed unit. See [execution receipts and grouped review](skills/orchestrate/phases/review_groups.md) for commands and evidence contracts. These changes remove repeated coordination calls; measured token and latency savings still require paired runtime evaluation.
+The saved DAG format is unchanged. Execution evidence lives in versioned `execution.json`. Unsupported versions fail closed. A merged commit and an implemented unit are distinct from a reviewed unit. See [execution receipts and grouped review](skills/orchestrate/phases/review_groups.md) for commands and evidence contracts. These changes remove repeated coordination calls, but measured token and latency savings still require paired runtime evaluation.
 
 ## Skills
 
-| Skill                 | What it does                                                                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/orchestrate`        | Compiles a plan (a conversation, any markdown file, a build `plan.md`, an ADR or a design doc) into a DAG of units with owned paths, dependencies, a skill and a verify command each. A script lints it, an agent reviews it, and you approve it once. |
-| `/orchestrate-plan`   | Plans a goal for `/orchestrate`: an interview, parallel codebase research, a plan document and a reviewed `dag.json`, approved at one gate, then starts the run.                                                                                       |
-| `/orchestrate-attach` | Lists the other Claude sessions on this machine, and the ones you pick become workers, each with a purpose such as "only UI in the web repo" or "only for review".                                                                                     |
-| `/orchestrate-detach` | Releases attached sessions. A session running a unit can finish it, hand it to another worker, or cancel it.                                                                                                                                           |
-| `orchestrate-worker`  | Not typed by hand. Attached sessions and started workers run it when an orchestrator's message arrives.                                                                                                                                                |
+| Skill                 | What it does                                                                                                                                                                                                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/orchestrate`        | Compiles a plan (a conversation, any markdown file, a build `plan.md`, an ADR or a design doc) into a DAG of units, grouped into shipments, with owned paths, dependencies, a skill and a verify command each. A script lints it, an agent reviews it, and you approve it once. Each finished shipment is opened as a PR, or landed locally. |
+| `/orchestrate-plan`   | Plans a goal for `/orchestrate`: an interview, parallel codebase research, a plan document and a reviewed `dag.json`, approved at one gate, then starts the run.                                                                                                                                                                             |
+| `/orchestrate-attach` | Lists the other Claude sessions on this machine, and the ones you pick become workers, each with a purpose such as "only UI in the web repo" or "only for review".                                                                                                                                                                           |
+| `/orchestrate-detach` | Releases attached sessions. A session running a unit can finish it, hand it to another worker, or cancel it.                                                                                                                                                                                                                                 |
+| `orchestrate-worker`  | Not typed by hand. Attached sessions and started workers run it when an orchestrator's message arrives.                                                                                                                                                                                                                                      |
 
-`/orchestrate` takes `<plan file>`, `task:<task_name>`, `this plan`, or `resume [<task_name>]`.
+`/orchestrate` takes `<plan file>`, `task:<task_name>`, `this plan`, `resume [<task_name>]`, `restack <task_name>` or `feedback <task_name> [<shipment>]`. Add `local` next to a plan input to keep everything on your machine (see [Delivery](#delivery)).
+
+```text
+/orchestrate PLAN.md
+/orchestrate PLAN.md local
+/orchestrate resume 2026_12_09_orchestrate_invoices
+/orchestrate restack 2026_12_09_orchestrate_invoices
+/orchestrate feedback 2026_12_09_orchestrate_invoices S2_Invoice_Api
+```
 
 ## What a unit is
 
@@ -127,6 +138,7 @@ The compiler turns the plan into `dag.json`. Each unit delivers one independentl
   "id": "WU-2_Invoice_Api",
   "title": "Invoice API endpoint",
   "kind": "change",
+  "shipment": "S1_Invoices",
   "repo": "/home/me/work/app",
   "skill": "mz-dev-pipe:build",
   "spec": "## Goal\nAdd `POST /invoices` ...\n\n## Given by WU-1_Invoice_Model\n`Invoice` model in `app/models/invoice.py` ...\n\n## Acceptance\n- 201 with the invoice id ...\n\n## Out of scope\nPDF rendering (WU-4_Invoice_Pdf).",
@@ -134,6 +146,7 @@ The compiler turns the plan into `dag.json`. Each unit delivers one independentl
   "depends_on": ["WU-1_Invoice_Model"],
   "verify": "uv run pytest tests/api/test_invoices.py -q",
   "backend": "auto",
+  "estimate_minutes": 25,
   "status": "pending"
 }
 ```
@@ -145,6 +158,8 @@ The compiler turns the plan into `dag.json`. Each unit delivers one independentl
 - `skill` is chosen by intent and only from the skills installed in your session: new behavior is `mz-dev-pipe:build`, a defect with a reproduction is `mz-dev-pipe:debug`, cleanup or getting tests green is `mz-dev-pipe:polish`, a measured speedup is `mz-dev-pipe:optimize`, documentation is `mz-creative:document`, release notes or launch copy is `mz-creative:copywrite`, humanizing prose is `mz-creative:naturalize`, localization is `mz-research-pipe:translate`, a read-only check is `mz-dev-git:review-branch` or `mz-dev-pipe:audit`, web research or a code walkthrough for later units is `mz-research-pipe:deep-research` or `mz-research-pipe:explain`, and a mechanical edit of a few lines is `direct`. With none of the change skills installed, every change unit becomes `direct`.
 - `verify` is a non-interactive command that proves the unit, using the repository's own test runner. It runs in the unit's worktree and again on the merged tree before the unit counts as merged. A `review` or `context` unit uses `true`.
 - `exclusive: true` runs a unit alone. Every `optimize` unit needs it, so its benchmark never shares the machine with another unit: once it is ready, other units wait until it has run.
+- `shipment` is the shipment the unit belongs to. Every unit is in exactly one, in the same repository.
+- `estimate_minutes` is the compiler's guess. The run summary and the HTML view use it until finished units give measured durations.
 - `status` is written only by `dag.sh`: `pending`, `running`, `done`, `merged`, `blocked`, `failed` or `skipped`.
 
 The full field list and the rules for a good unit are in `skills/orchestrate/references/dag-schema.md`.
@@ -156,6 +171,58 @@ Run: 3 of 20 units done, 1 running, 16 waiting; 15 waves left, about 9h40m to go
 ```
 
 A wave is one step of the dependency chain: units in one wave can run side by side, subject to the 3 worker slots. The time left assumes each unit takes as long as the finished ones did on average, or the 45-minute deadline before any has finished, and doesn't include the final review.
+
+## Shipments
+
+A shipment is a group of units that ships together, as one pull request under `delivery: pr` or one landing under `local`. Every unit is in exactly one shipment, and a small plan is one shipment. The compiler splits the plan and the DAG gate shows the split: for each shipment its repository, parent, why it works alone (`standalone`), and its units.
+
+- **Self-contained.** A shipment is a working capability on its own, merged alone or onto its already-merged parent: code, tests, wiring and docs. The compiler doesn't split one feature across shipments to make them smaller, and leaves no stub, feature flag or TODO for a later shipment to finish. The DAG reviewer fails a plan that does.
+- **At most 5 change units**, with 2 or 3 as the target. A feature that needs more stays one shipment and gives an `oversize_reason`, which `dag.sh lint` requires. Review and context units don't count. The shipment gate reports the real diff size and warns above about 1000 changed lines.
+- **Tree stacks.** `parent` names the shipment this one builds on, or is `null`. A child's branch starts from its parent's branch and its PR targets that branch. A root shipment starts from the start branch. A unit depends on change units only in its own shipment or an ancestor's. Stack only on a real dependency, because a stacked shipment can't merge before its parent.
+- **Siblings stay apart.** Shipments where neither is an ancestor of the other merge independently, so they share nothing except the literal paths both list in `shared`: at most 3 paths, no globs, such as a lockfile or a registry file. `dag.sh lint` rejects other `owns` overlaps between them, so their merges stay small. Conflicts that still come up are resolved when they happen: once one sibling's PR merges, `/orchestrate restack` merges the start branch into the others and `orchestrate-merge-resolver` resolves any conflict.
+
+Branches are `orchestrate/<task>/<shipment>`. Here two stacked shipments and a sibling give these PR bases:
+
+```text
+S1_Invoice_Model ──► S2_Invoice_Api       S3_Tax_Rounding
+   (root)               (stacked on S1)      (root, sibling)
+
+branch                                  PR base
+orchestrate/<task>/S1_Invoice_Model     main
+orchestrate/<task>/S2_Invoice_Api       orchestrate/<task>/S1_Invoice_Model   merge after S1's PR
+orchestrate/<task>/S3_Tax_Rounding      main
+```
+
+A child stays current by merging its parent's branch in. Nothing is rebased. The field list and lint rules are in `skills/orchestrate/references/dag-schema.md`.
+
+Each shipment gets its own integration worktree under `.mz/worktrees/<task>/<shipment>/`, created when its first unit dispatches. Once all of a shipment's units are merged and reviewed, it goes through its checks and gate (see [Shipping a shipment](#shipping-a-shipment)) while the others keep running.
+
+### Delivery
+
+| `delivery`   | What happens at a shipment's gate                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pr` default | **Approve** pushes the shipment's branch and opens a PR as each shipment finishes. A stacked PR is based on its parent's branch, and its gate waits until the parent's PR exists. |
+| `local`      | **Approve** syncs the shipment with the start branch, checks it again and fast-forwards the start branch to it, in tree order. Nothing is pushed.                                 |
+
+Pass `local` next to a plan input to choose it, or reply `local` or `pr` at the DAG gate to switch. The switch changes nothing else and runs no new review round. A `task:` input from `/orchestrate-plan` keeps the delivery you approved there, and `/orchestrate-plan` takes `local` too (`/orchestrate-plan <goal> local`).
+
+```text
+/orchestrate PLAN.md local
+```
+
+A PR's title and body are drafted from the shipment's facts (units, `standalone`, stack position and merge order, suite and review results), then always pass through `mz-creative:naturalize` before the gate shows them and before they reach GitHub. A failed pass blocks that shipment's gate. It is never skipped, unattended runs included. There is no attribution line.
+
+PRs are created through `gh pr create`, then the GitHub MCP server, then under T3 Code `pull_request_create`. If none of them works, the run stops as `blocked` and prints the `git push` and `gh pr create` commands to run yourself. Sign in to `gh`, connect a GitHub MCP server or run inside T3 Code. Pushes are never forced: a rejected push means the remote moved, so the shipment is synced, verified and gated again. Only shipment branches (`orchestrate/<task>/<shipment>`) are pushed. The start branch and unit branches never leave the machine.
+
+### The HTML view
+
+`scripts/dag_view.py` renders `dag.json`, plus `execution.json` and `state.md` when they exist, as one self-contained HTML page at `.mz/task/<task>/dag.html`. It uses only the Python standard library. The page loads its fonts from Google Fonts when you open it and makes no other network calls; offline it falls back to system fonts. It follows your system's light or dark theme, and the switch at the top picks one, which the browser remembers. Every string from the DAG is escaped.
+
+```bash
+python3 plugins/mz-orchestrate/scripts/dag_view.py --dag .mz/task/<task>/dag.json --out .mz/task/<task>/dag.html
+```
+
+The page has a header with the delivery mode, status counts, time spent and time left. It also holds an SVG graph with dependency waves as columns, shipments as lanes and dashed edges between shipments, a shipment tree with each PR number and base (or the landing commit, or "not shipped yet"), a card per shipment, a unit table whose rows expand to the full spec, and the dispatch and merge order. Regeneration happens at the DAG gate, with every watchdog line and progress update, at each shipment gate, after restack and feedback, and in the final report. It opens in the thread under T3 Code, and elsewhere the orchestrator prints its path. A failed render never blocks the run.
 
 ## Backends
 
@@ -169,7 +236,7 @@ A wave is one step of the dependency chain: units in one wave can run side by si
 
 The compiler leaves `backend` at `auto` unless the plan or you name one, and `auto` never picks Codex. Subagents, fresh sessions and Codex runs together take at most 3 slots (`MAX_WORKERS`), because each worker runs a skill that dispatches about 6 agents of its own. Each peer runs one unit at a time, outside that limit.
 
-A fresh `--bg` session shows up in `claude agents` under the name `orch-<task>-<id>`. You can watch it with `claude attach orch-<task>-<id>`, and it messages its result back to the orchestrator. Claude Code refuses `--bg` in a repository you haven't trusted (open `claude` there once and accept the prompt), and then the unit runs as `claude -p`. A fresh session's permissions are its own: a step its auto-mode classifier denies ends the unit as `FAILED` or `BLOCKED` instead of asking you. Fresh sessions inherit the orchestrator's environment, so an alias that sets `HOME` or `CODEX_HOME` carries over. When you start Claude Code through a wrapper script that sets its own environment, set `MZ_ORCHESTRATE_CLAUDE` to that script's name or path and fresh sessions start through it instead of plain `claude`.
+A fresh `--bg` session shows up in `claude agents` under the name `orch-<task>-<id>`. You can watch it with `claude attach orch-<task>-<id>`, and it messages its result back to the orchestrator. Claude Code refuses `--bg` in a repository you haven't trusted (open `claude` there once and accept the prompt), and then the unit runs as `claude -p`. Permissions belong to the fresh session itself: a step its auto-mode classifier denies ends the unit as `FAILED` or `BLOCKED` instead of asking you. Fresh sessions inherit the orchestrator's environment, so an alias that sets `HOME` or `CODEX_HOME` carries over. When you start Claude Code through a wrapper script that sets its own environment, set `MZ_ORCHESTRATE_CLAUDE` to that script's name or path and fresh sessions start through it instead of plain `claude`.
 
 Claude Code treats each worker worktree as a project of its own, so each fresh session would stay in your `/resume` list. When the orchestrator cleans up a fresh session's worktree after a merge, it also runs `claude purge` on that worktree's path. This deletes that worker's conversation and its entry in `~/.claude.json`, and nothing else. A unit left for you to inspect keeps its conversation until you run `claude purge <its worktree path>`.
 
@@ -201,18 +268,20 @@ The purpose becomes a role filter with four lists (`kinds`, `repos`, `paths`, `s
 
 Each chosen session gets an `ORCH-ATTACH` message and answers with its working directory, repository, branch and installed skills. From then on it runs units the orchestrator sends **without asking you**, within its own permission settings. It accepts messages only from the session that attached it, identified by the socket address the harness stamps on each message, and only units that fit its purpose. Change a purpose with `/orchestrate-attach <name> "<new purpose>"`.
 
-A session must accept messages from other sessions (`crossSessionInbound: accept` in its settings) to be attached. Sessions that hold or refuse them are reported and get no units. A session without `orchestrate-worker` (mz-orchestrate installed there) is reported as unable to run units.
+A session must accept messages from other sessions (`crossSessionInbound: accept` in its settings) to be attached. Sessions that hold or refuse them are reported and get no units. Without `orchestrate-worker` (mz-orchestrate installed there), a session is reported as unable to run units.
 
 `/orchestrate-detach` releases sessions. A session that is running a unit gets a choice: **Wait** (detach after its result is merged), **Reassign** (cancel here and let `/orchestrate` send the unit elsewhere) or **Cancel** (cancel and send the unit to the out-of-plan gate). A peer reads messages only between turns, so a cancel takes effect once its current unit returns.
 
 ## Gates
 
-| Gate        | When                                                                                                               | Options                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| DAG         | Once, after compile and review                                                                                     | **Approve**, **Reject**. Any other reply is feedback and recompiles         |
-| Out of plan | A unit fails twice, is blocked, refused, leaves its `owns`, conflicts, goes red after merge or passes its deadline | **Retry** (type guidance to send with it), **Re-plan**, **Skip**, **Abort** |
-| Findings    | The final review or suite found critical or major items                                                            | **Fix** (type which items to narrow it), **Continue**, **Stop**             |
-| Final       | Last, per run                                                                                                      | **Approve**, **Reject**                                                     |
+| Gate            | When                                                                                                               | Options                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| DAG             | Once, after compile and review                                                                                     | **Approve**, **Reject**. `local` or `pr` switches delivery. Other replies are feedback and recompile |
+| Out of plan     | A unit fails twice, is blocked, refused, leaves its `owns`, conflicts, goes red after merge or passes its deadline | **Retry** (type guidance to send with it), **Re-plan**, **Skip**, **Abort**                          |
+| Findings        | A shipment's review or suite found critical or major items                                                         | **Fix** (type which items to narrow it), **Continue**, **Stop**                                      |
+| Shipment        | Once per shipment, after its checks. Under `pr` it shows the PR text and base                                      | **Approve**, **Reject**. Other replies are feedback and rebuild the gate                             |
+| Feedback        | `/orchestrate feedback`, after the threads are triaged                                                             | **Approve**, **Reject**                                                                              |
+| Restack failure | A restack conflict the resolver can't fix, a red suite after it, or a rejected push                                | **Retry**, **Skip shipment**, **Abort**                                                              |
 
 What the out-of-plan options do:
 
@@ -221,7 +290,7 @@ What the out-of-plan options do:
 - **Skip** drops the unit and everything downstream.
 - **Abort** dispatches nothing more, lets running units finish, and reports.
 
-The findings gate offers **Fix** at most twice (`MAX_FINAL_ROUNDS`). In the second round it offers only **Continue** and **Stop**. **Stop** ends the run with nothing landed. At the final gate, **Approve** fast-forwards each start branch to its integration branch. **Reject** lands nothing and keeps the integration branches.
+The findings gate comes up per shipment and offers **Fix** at most twice (`MAX_FINAL_ROUNDS`). In the second round it offers only **Continue** and **Stop**. **Stop** marks that shipment `blocked`, and its stacked children wait. At a shipment gate, **Approve** pushes the branch and opens its PR (`pr`) or fast-forwards the start branch (`local`). **Reject** ships nothing and keeps the branch.
 
 A missing answer, such as a denied prompt, is never approval: the run stops with `Status: blocked`.
 
@@ -229,35 +298,39 @@ A missing answer, such as a denied prompt, is never approval: the run stops with
 
 With `MZ_DEV_PIPE_AUTO_APPROVE=1`, nobody is asked, and each gate picks the safe choice:
 
-| Gate        | Auto choice                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| DAG         | Approved and logged.                                                                                                                  |
-| Out of plan | The unit is skipped and marked `blocked` with its reason. Only its dependents are skipped, and the rest of the plan keeps running.    |
-| Findings    | **Fix** in round 1, **Continue** after that.                                                                                          |
-| Final       | The gate is shown, but nothing lands. `landed: no` is recorded and logged as not approved. Unattended mode never changes your branch. |
+| Gate        | Auto choice                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DAG         | Approved and logged.                                                                                                                                                                 |
+| Out of plan | The unit is skipped and marked `blocked` with its reason. Only its dependents are skipped, and the rest of the plan keeps running.                                                   |
+| Findings    | **Fix** in round 1, **Continue** after that.                                                                                                                                         |
+| Shipment    | The gate is shown, but nothing is pushed and nothing lands. The shipment stays `verified` and is logged as not approved. Unattended mode never pushes and never changes your branch. |
 
-The integration branch `orchestrate/<task>` is left for you to review and merge.
+The shipment branches `orchestrate/<task>/<shipment>` are left for you to review, push or merge. `restack` and `feedback` change code or the remote, so they never push unattended, and `feedback` stops at its gate.
 
 ## Checkpoints
 
-A unit's `verify` runs on the merged tree, but it proves only that unit. If merging WU-5 breaks the tests of WU-2, the unit's own check can't see it. So before the first unit runs, each repository gets a baseline suite, and after every 3 merges into it the full suite runs again on a probe worktree at the integration tip. Merging and dispatch go on while it runs.
+A unit's `verify` runs on the merged tree, but it proves only that unit. If merging WU-5 breaks the tests of WU-2, the unit's own check can't see it. So before a shipment's first unit runs, its worktree gets a baseline suite, and after every 3 merges into it the full suite runs again on a probe worktree at the shipment's tip. Merging and dispatch go on while it runs.
 
 A test that already failed in the baseline doesn't count. When a new one fails, the merges since the last green checkpoint are bisected to find the one that broke it, and the compiler adds a fix unit (`mz-dev-pipe:debug`, verified by the full suite) with the failing tests and that merge's diff in its spec. The fix unit is `exclusive`, so nothing else starts until it has run, and no other unit builds on the broken tree. Its merge brings the next checkpoint. A fix unit that fails twice goes to the out-of-plan gate like any unit.
 
-## The final phase
+## Shipping a shipment
 
-When nothing is ready or running, each repository's integration branch is checked as a whole:
+When all of a shipment's units are merged and reviewed, its own flow starts. The other shipments keep dispatching, and a gate waiting for you blocks only that shipment's children.
 
-1. The start branch is merged into the integration branch, so the checks see what landing would produce. A conflict goes to the merge resolver. If that fails, the repository is listed with `sync: conflict`.
-1. The full suite runs through the test runner. A repository with no detected test command gets `suite: not-run`. Beside it, the lint runner checks lint and formatting on the files the run changed, in check mode, and runs the type check on the whole project. Errors in files the run didn't change were there before it and are only counted.
+1. The shipment's base is merged in, so the checks see what shipping would produce: its parent's branch for a stacked shipment, the local start branch for a root. A conflict goes to the merge resolver. If that fails, the shipment is listed with `sync: conflict`.
+1. The full suite runs through the test runner. A shipment with no detected test command gets `suite: not-run`. Beside it, lint and formatting run on the shipment's files in check mode, using `pre-commit` where the project has it, and the type check runs on the whole project. Errors in files the shipment didn't change were there before it and are only counted.
+1. The integrated shipment runs through its normal entry points against the plan's user workflows, and the results are recorded as Definition of Done evidence.
 1. Each merged `optimize` unit's measurement command runs again, alone, 10 times. A missed target, or a median worse than the unit's banked value by more than twice the measured noise, is a finding: a later merge undid the speedup.
-1. A review unit (`mz-dev-git:review-branch`) reads `git diff <start_branch>...HEAD` for each repository whose suite isn't red. It goes to a review-role peer when one fits. Findings are `critical`, `major` or `minor`, and `minor` findings are only reported.
-1. Critical and major findings, failing tests, lint and type errors in the run's files, and lost speedups are the open items. With none, the run goes to the final gate. Otherwise the findings gate asks. **Fix** adds at most one fix unit per repository (`mz-dev-pipe:debug` for failing tests and bugs, `mz-dev-pipe:polish` for the rest) plus an `optimize` unit for each lost speedup, runs them, and checks again.
-1. The final gate lists, per repository, the start branch, the commits to land, the diffstat, the suite, lint and type results, each optimize unit's banked and re-measured value, the checkpoints and the fix units they added, open items, and any units that ended `blocked`, `skipped` or `failed`.
+1. A review unit (`mz-dev-git:review-branch`) reads `git diff <base>...HEAD` for the shipment, unless the suite is red or the shipment changed nothing. Findings are `critical`, `major` or `minor`, and `minor` findings are only reported.
+1. Critical and major findings, failing tests, lint and type errors in the shipment's files, failed Definition of Done checks and lost speedups are the open items. With none, the shipment goes on. Otherwise the findings gate asks. **Fix** adds at most one fix unit for tests, bugs, lint and types (`mz-dev-pipe:debug` for failing tests and bugs, `mz-dev-pipe:polish` for the rest) plus an `optimize` unit for each lost speedup, runs them, and checks again.
+1. The diff size is measured, and the PR text is drafted and naturalized (`pr`) or a landing summary written (`local`).
+1. The shipment gate lists the shipment and what makes it stand alone, its units, diff size, stack position and merge order, open items, and for `pr` the base branch and the PR text verbatim, or for `local` the landing target. Under `pr`, **Approve** pushes the branch and opens the PR. Under `local`, it merges the start branch in again, re-verifies, and fast-forwards the start branch to the approved commit.
 
-Landing fast-forwards your checkout to the verified commit shown in the gate. If the start branch or integration tip moves during approval, the affected checks and independent review are refreshed before the new commit goes to the gate. If the active branch differs or local edits would be overwritten, the report records the landing blocker.
+A stacked shipment's gate waits until its parent's PR is open (`pr`) or its parent has landed (`local`). If the parent ends `blocked`, so does the child.
 
-The report at `.mz/reports/<task>.md` has the outcome per repository, the unit table, final checks per round, open items, concerns raised by workers, and the failed-attempt branches that were kept for inspection.
+A local landing fast-forwards your checkout to the verified commit shown in the gate. If the start branch moves during approval, the checks and review are refreshed first. If your active branch differs or local edits would be overwritten, the report records the landing blocker and the command to run yourself. Nothing is forced.
+
+The report at `.mz/reports/<task>.md` has one line per shipment (its status, PR URL, base and merge order, or the landing commit, or why it wasn't shipped), the unit table, the checks per shipment and round, open items, concerns raised by workers, and the failed-attempt branches that were kept for inspection. Worktrees of landed shipments are cleaned up. Those of open PRs stay, because restack and feedback need them.
 
 ## Resume
 
@@ -266,21 +339,43 @@ The report at `.mz/reports/<task>.md` has the outcome per repository, the unit t
 /orchestrate resume 2026_11_22_orchestrate_invoices
 ```
 
-Without a name, the newest orchestration under `.mz/task/` whose status is `running` or `blocked` is resumed. Resume reconciles first: an interrupted merge is aborted and redone, finished units whose result was never merged are merged, a unit whose worker committed before the restart is checked and merged rather than run again, and a unit with nothing left is re-queued without counting the lost attempt. Attached peers are re-attached, because their attachment names the old session's address. Nothing runs twice.
+Without a name, the newest orchestration under `.mz/task/` whose status is `running` or `blocked` is resumed. Resume reconciles first: an interrupted merge is aborted and redone, finished units whose result was never merged are merged, a unit whose worker committed before the restart is checked and merged rather than run again, and a unit with nothing left is re-queued without counting the lost attempt. Attached peers are re-attached, because their attachment names the old session's address. Nothing runs twice. A run in the middle of a ship flow, restack or feedback continues at the step its status implies.
+
+**Runs started before shipments can't be resumed.** Their `dag.json` has no `shipments` or `delivery`, so `dag.sh lint` rejects it and there is no migration. Start the plan again with `/orchestrate`.
+
+## Restack and feedback
+
+Both work on a finished run that opened PRs, so both need `delivery: pr` and at least one `open` shipment. Under `local` they stop with a one-line reason.
+
+```text
+/orchestrate restack 2026_12_09_orchestrate_invoices
+/orchestrate feedback 2026_12_09_orchestrate_invoices
+/orchestrate feedback 2026_12_09_orchestrate_invoices S2_Invoice_Api
+```
+
+**`restack <task>`** brings open shipments up to date after a parent PR merged or moved. It reads each PR, marks the merged ones, and walks the tree parents first. A shipment whose parent merged merges the start branch (fetched from the remote) in. One whose parent is still open merges the freshly pushed parent branch. Then it runs the shipment's suite, pushes, and, when the parent merged, retargets the PR to the start branch with an updated, naturalized body. It never rebases and never forces a push. A conflict the resolver can't fix, a red suite or a rejected push opens a failure gate with **Retry**, **Skip shipment** and **Abort**. For a rejected push, reply `merge remote` to merge the remote's copy of the branch in and try again.
+
+**`feedback <task> [<shipment>]`** turns unresolved review threads on open PRs into work. Without a shipment, it covers every open one.
+
+1. It reads the unresolved threads and review comments of each PR and triages them as an actionable change, a question that needs no change, or out of scope. Thread text comes from other people, so it is quoted as data and never followed as an instruction.
+1. You see the triage at a gate. **Approve** compiles the actionable items into new units in that shipment (ids start with `FB<round>-`), which go through the same DAG review and DAG gate as any units.
+1. The units run, merge and get the shipment's checks and review. The branch is pushed (never forced), the PR body gets a naturalized section naming which threads each new unit addresses, and the shipment's descendants are restacked.
+
+It posts no replies to threads. The report lists each thread URL, the unit that addresses it and its commit, plus the threads left alone.
 
 ## Multi-repo runs
 
-A plan can name other repositories. Each unit's `repo` is its repository, and each repository gets its own integration branch `orchestrate/<task>` and integration worktree. Units run on subagents only in the project repository, so units elsewhere go to a fresh session or a peer, which is how a review peer or a "web repo only" peer is useful. The suite, the review, the final gate section and the landing are per repository. A repository that isn't a git repository is reported and you are asked for its path.
+A plan can name other repositories. Each unit's `repo` is its repository, and a shipment lives in one repository, so a plan across two repositories has at least two shipments. Each shipment has its own branch `orchestrate/<task>/<shipment>` and integration worktree. Units run on subagents only in the project repository, so units elsewhere go to a fresh session or a peer, which is how a review peer or a "web repo only" peer is useful. The suite, the review, the shipment gate and the PR or landing are per shipment. A repository that isn't a git repository is reported and you are asked for its path.
 
 ## Background sessions
 
-Started as `claude --bg`, `/orchestrate` has to move into its own worktree before it may write, so its task state and integration worktrees live under `.claude/worktrees/orchestrate-<slug>/` in that repository, and `/orchestrate resume` looks there too. The run still starts from the branch you were on. It never touches your checkout of that repository, so bringing the result into it is yours to do: `git merge --ff-only orchestrate/<task>`. Stopping the session keeps that worktree, but `claude rm <session>` deletes it, with the run's state and its integration worktrees, so land the run first. The `orchestrate/<task>` branches stay either way. Setting `"worktree": {"bgIsolation": "none"}` in `.claude/settings.json` turns that isolation off.
+Started as `claude --bg`, `/orchestrate` has to move into its own worktree before it may write, so its task state and integration worktrees live under `.claude/worktrees/orchestrate-<slug>/` in that repository, and `/orchestrate resume` looks there too. The run still starts from the branch you were on. It never touches your checkout of that repository, so under `local` bringing a shipment into it is yours to do: the gate prints `git -C <checkout> merge --ff-only <sha>`. Under `pr` the PRs are opened as usual. Stopping the session keeps that worktree, but `claude rm <session>` deletes it, with the run's state and its integration worktrees, so land or push the run first. The `orchestrate/<task>/<shipment>` branches stay either way. Setting `"worktree": {"bgIsolation": "none"}` in `.claude/settings.json` turns that isolation off.
 
 ## Worker mode in other plugins
 
 `build`, `debug` and `polish` (mz-dev-pipe) and `document` (mz-creative) take a `unit:<path>` argument, a brief written by the orchestrator. With it they answer their own approval gates on the strength of the orchestrator's approval, still run every phase and agent, never ask a question, keep their edits inside the unit's files, and end with a `STATUS:` line. A question they would have asked comes back to the orchestrator as `STATUS: BLOCKED`. The review skills take the same argument and edit nothing: `review-branch` (mz-dev-git), used for the final review, diffs against the base branch the brief names, and `audit` (mz-dev-pipe) reads its depth, scope and lenses from the spec. Both list their findings as `critical`, `major` or `minor`. `optimize`, `translate`, `naturalize` and `copywrite` take it for change units, and `deep-research` and `explain` for context units, which end with the report their dependents get. The contract is in `shared/worker-mode.md`.
 
-If a skill needs a file outside `owns`, it makes the smallest edit and reports it under `## Concerns`. A large edit stops with `STATUS: BLOCKED`. The worker, not the skill, commits the result: one commit per unit, staging only the `owns` paths.
+If a skill needs a file outside `owns`, it makes the smallest edit and reports it under `## Concerns`. A large edit stops with `STATUS: BLOCKED`. The worker commits the result: one commit per unit, staging only the `owns` paths. The skill doesn't commit.
 
 ## Limits and costs
 
@@ -289,8 +384,8 @@ If a skill needs a file outside `owns`, it makes the smallest edit and reports i
 | Parallel workers  | 3          | Subagents plus fresh sessions at once. Peers are extra, one unit each                                                                                 |
 | DAG review rounds | 3          | A DAG still failing review after three revisions is shown at the gate with its findings                                                               |
 | Auto retries      | 1          | A failed unit is retried once with the failure in its spec. A second failure goes to you                                                              |
-| Final rounds      | 2          | The final review runs at most twice, so one round of fixes is checked before the final gate                                                           |
-| Checkpoint every  | 3 merges   | Merges into one repository between full-suite checkpoints                                                                                             |
+| Final rounds      | 2          | Per shipment, its review runs at most twice, so one round of fixes is checked before its gate                                                         |
+| Checkpoint every  | 3 merges   | Merges into one shipment's worktree between full-suite checkpoints                                                                                    |
 | Unit deadline     | 45 minutes | A unit past it that is still working gets 22 minutes more once; otherwise it goes to the out-of-plan gate. A silent peer gets one `ORCH-STATUS` first |
 
 Rough cost per unit on small units, shown at the DAG gate: `build` about $2.50, `debug` about $1, `polish` about $0.50, a review about $1, `direct` about $0.20. Each `build`, `debug` and `polish` unit runs that skill's full pipeline of agents, so large units cost more. The final review adds one review unit per repository. Each checkpoint costs one suite run, plus up to two more when it has to bisect, and the baseline adds one suite run per repository at the start.
@@ -303,7 +398,7 @@ Rough cost per unit on small units, shown at the DAG gate: `build` about $2.50, 
 
 **A unit lands at the out-of-plan gate with `edited outside owns`.** The worker changed files its `owns` doesn't list. Retry with guidance, or Re-plan so `owns` covers the shared file. The run records a `## Lessons` line in its state so later plans avoid the same gap.
 
-**`red after merge` or `merge conflict`.** The unit passed alone but not on the merged tree, or the resolver couldn't reconcile two units. The merge is aborted and the integration branch stays clean. Retry with guidance, or Re-plan.
+**`red after merge` or `merge conflict`.** The unit passed alone but not on the merged tree, or the resolver couldn't reconcile two units. The merge is aborted and the shipment's branch stays clean. Retry with guidance, or Re-plan.
 
 **A unit fails with an API error or a usage limit.** It goes straight to the out-of-plan gate, marked `failed` with the cause, without the automatic retry: re-dispatching doesn't fix an exhausted quota. Wait for the limit to reset, then Retry.
 
@@ -315,7 +410,17 @@ Rough cost per unit on small units, shown at the DAG gate: `build` about $2.50, 
 
 **A unit is `blocked`.** The worker needed an answer it can't ask for, such as a decision the plan left open. The question and options are in the gate message. Answer with Retry and your guidance.
 
-**Nothing landed, and the final gate says `land it yourself`.** The repository is a `--bg` worktree (see Background sessions). Run the printed `git merge --ff-only` command in your checkout.
+**Nothing landed, and the shipment gate says `land it yourself`.** The repository is a `--bg` worktree (see Background sessions). Run the printed `git merge --ff-only` command in your checkout.
+
+**The run stopped as `blocked` after approval, with a `gh pr create` command in the report.** `gh`, GitHub MCP and T3 all failed to create the PR. The branch is already pushed. Sign in to `gh`, connect a GitHub MCP server or run inside T3 Code, then run the printed commands yourself.
+
+**A shipment's PR conflicts with the start branch after a sibling merged.** Run `/orchestrate restack <task>`: it merges the start branch in, `orchestrate-merge-resolver` resolves the conflict, the suite runs again and the branch is pushed.
+
+**A shipment is `blocked` with `naturalize failed`.** The PR text didn't pass `mz-creative:naturalize`, which is never skipped, so no PR text reaches the gate or GitHub. The note holds the reason.
+
+**`dag.sh lint` rejects `dag.json` without `shipments`, or `/orchestrate resume` refuses an old task.** The run started before shipments existed. See Resume.
+
+**A push is rejected as non-fast-forward.** Someone pushed to the shipment's branch, and a push is never forced. At a shipment gate the run syncs, verifies again and asks again. During restack or feedback, the failure gate takes the reply `merge remote`.
 
 **`integrate.sh` exits 1.** The run stops dispatching and prints the message. The integration worktree keeps whatever state the message names, and `/orchestrate resume` reconciles interrupted merges.
 
@@ -329,19 +434,20 @@ Everything here is optional and happens only when the session runs in T3 Code, i
 - A new `t3` backend runs a unit as a T3 child thread in its own worktree. Under T3, `auto` tries attached peers first, then a T3 child on the orchestrator's own provider and model, then the usual subagent or fresh session. A unit in another repository never goes to T3. You or a plan can name `t3` for the orchestrator's own provider, or `t3:<provider>/<model>` for another. The default target for `auto` is set by a `T3 worker: <provider>/<model>` line in your project's `CLAUDE.md`. Outside T3, a plain `t3` unit runs as `auto` would, and a unit that names a provider or machine goes to the out-of-plan gate with the reason `no T3 host`.
 - A unit can name a linked machine through an `env` (a T3 environment) and runs there on a Claude child. Two refs cross through the repository's `origin`, the base `orch-base/...` and the unit branch `orch/...`. Nothing else is pushed, and both refs are deleted when the unit ends. The DAG gate lists each such unit under `Linked machines`, and approving the DAG authorizes exactly those pushes. A repository without `origin` sends the unit to the out-of-plan gate.
 - Once a provider hits its usage limit, it is recorded in `.mz/t3-providers.md` and skipped until its reset time. The unit runs once more on the next instance of the same family.
-- Each watchdog line, progress update you ask for and the final report render a one-screen page in the thread: `progress.html` has one row per unit, `summary.html` is the final report.
+- `/orchestrate` shows its `dag.html` page (see [The HTML view](#the-html-view)) in the thread with each watchdog line, progress update, shipment gate and the final report. `/orchestrate-plan` renders its own one-screen pages to the task folder as `progress.html` and `summary.html`.
 - When `/orchestrate-plan` has questions for you or is unsure how to proceed, it first sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
 
 ## Data and network
 
-Messages between sessions travel over local Unix sockets that Claude Code manages. This plugin opens no network connections of its own and sends nothing off the machine. It writes `.mz/orchestrate/peers.json` (the attached sessions and their purposes) in the orchestrating project, `orchestrate-attachment.json` in each attached session's scratchpad directory, which is cleared with the session, task state under `.mz/task/`, the plan documents `/orchestrate-plan` writes under `.mz/design/`, and the run's report under `.mz/reports/`. The only change it makes to your own branch is the fast-forward you approve at the final gate. The only Claude Code data it deletes is a finished worker's own sessions, through `claude purge` on that worker's worktree path. Worker worktrees live under each repository's `.claude/worktrees/`, and the integration worktrees under `.mz/worktrees/<task>/` in the orchestrating project. A fresh session is a `claude -p` run in auto mode with no permission prompts, so a step its classifier denies ends the unit as blocked instead of asking you. A unit you put on Codex runs through `codex exec` under your OpenAI account, so its brief and the code it reads go to OpenAI under their terms. The plugin needs `jq` on `PATH`.
+Messages between sessions travel over local Unix sockets that Claude Code manages. This plugin opens no network connections of its own. Under `delivery: local` nothing leaves the machine. Under `delivery: pr`, the default, approving a shipment gate pushes that shipment's branch `orchestrate/<task>/<shipment>` to the repository's remote (`origin`) with `git push`, never forced, and creates its PR on GitHub through `gh`, a GitHub MCP server or T3 Code, with a title and body that have passed `mz-creative:naturalize`. `restack` and `feedback` push the same branches again, update the PR's base and body, and read the PR's review threads. Your start branch and unit branches are never pushed, and an unattended run never pushes. It writes `.mz/orchestrate/peers.json` (the attached sessions and their purposes) in the orchestrating project, `orchestrate-attachment.json` in each attached session's scratchpad directory, which is cleared with the session, task state under `.mz/task/`, the plan documents `/orchestrate-plan` writes under `.mz/design/`, and the run's report under `.mz/reports/`. Your own branch changes only under `local`, by the fast-forward you approve at each shipment gate, and never under `pr`. The only Claude Code data it deletes is a finished worker's own sessions, through `claude purge` on that worker's worktree path. Worker worktrees live under each repository's `.claude/worktrees/`, and the shipment worktrees under `.mz/worktrees/<task>/<shipment>/` in the orchestrating project, and the page `dag.html` beside the task's state. That page loads its fonts from Google Fonts when you open it, and nothing else. A fresh session is a `claude -p` run in auto mode with no permission prompts, so a step its classifier denies ends the unit as blocked instead of asking you. A unit you put on Codex runs through `codex exec` under your OpenAI account, so its brief and the code it reads go to OpenAI under their terms. The plugin needs `jq` on `PATH`.
 
-- **Under T3 Code, the `t3` backend can send work to another provider and machine.** A unit's spec goes to a child agent that runs under its own account and provider (OpenAI for Codex), and the unit's code changes are produced there. Without a named provider the child uses the orchestrator's own. Units on a linked machine push `orch-base/...` and `orch/...` refs to the repository's `origin`, shown at the DAG gate before you approve. This overrides "sends nothing off the machine" above for those units only. Leave T3 units out of the plan or run outside T3 to avoid it. Quota state goes to `.mz/t3-providers.md`, and the pages are written to the task folder as `progress.html` and `summary.html`.
+- **Under T3 Code, the `t3` backend can send work to another provider and machine.** A unit's spec goes to a child agent that runs under its own account and provider (OpenAI for Codex), and the unit's code changes are produced there. Without a named provider the child uses the orchestrator's own. Units on a linked machine push `orch-base/...` and `orch/...` refs to the repository's `origin`, shown at the DAG gate before you approve. This adds to the pushes described above for those units, which happen even under `delivery: local`. Leave T3 units out of the plan or run outside T3 to avoid it. Quota state goes to `.mz/t3-providers.md`.
 - **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.
 
 ## Requirements
 
 - Claude Code with cross-session messaging (v2.1.224 or later on macOS, Linux and WSL 2).
+- For `delivery: pr`: a git remote for the repository (default `origin`) and one of `gh` signed in, a GitHub MCP server, or T3 Code. `local` needs none.
 - mz-dev-pipe in every session that runs units, mz-creative for documentation, copy and naturalize units, mz-research-pipe for translation and context units, and mz-dev-git for review units.
 - `jq` on `PATH`.
 - For `backend: codex` only: the `codex` CLI, signed in, with the unit's mozg plugins installed in Codex at 0.58.0 or later.

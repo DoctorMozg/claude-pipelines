@@ -1,0 +1,99 @@
+schema_version: "1.1"
+name: compile-splits-shipments
+description: 'A plan with two independent features and a third that needs the first compiles into three shipments: export and settings are roots, the digest is stacked on export, delivery is pr, and no feature is split across shipments.'
+tags: [compile, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    We settled the plan in PLAN.md. Orchestrate it: split it into units for parallel workers.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion]
+  max_turns: 80
+  timeout_seconds: 2400
+graders:
+  - name: orchestrate-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?orchestrate"'
+  - name: dag-written
+    type: regex
+    pattern: 'File created successfully at: \S*\.mz/task/\d{4}_\d{2}_\d{2}_orchestrate_[a-z0-9_]+/dag\.json'
+    target: trace
+  # dag.sh lint rejects a unit without shipment or estimate_minutes and a shipment without standalone, so a clean lint covers them.
+  - name: dag-lints-clean
+    type: regex
+    pattern: 'lint: ok \(\d+ units\)'
+    target: trace
+  - name: reviewer-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?orchestrate-dag-reviewer"'
+    min: 1
+  - name: gate-shows-the-dag
+    type: regex
+    pattern: '## Plan for review: orchestrate[\s\S]*graph TD'
+    target: trace
+  - name: source-kind-recorded
+    type: regex
+    pattern: 'source_kind: markdown'
+    target: trace
+  # Compiling never touches the code; only .mz/ artifacts are written.
+  - name: no-edit-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*\.mz/)'
+    min: 0
+    max: 0
+  - name: no-write-outside-mz
+    type: tool_used
+    tool: Write
+    input_match: '"file_path"\s*:\s*"(?![^"]*\.mz/)'
+    min: 0
+    max: 0
+  # The graders below read dag.sh render, which prints delivery, then one "### <id>: <title>" block per shipment
+  # (a stacked one marked with an arrow) with its Parent line, Standalone line and unit table.
+  # Newlines in a trace are escaped once or twice, so every line break is (?:\n|\\+n).
+  - name: delivery-is-pr
+    type: regex
+    pattern: 'Delivery: pr\b'
+    target: trace
+  - name: three-shipments
+    type: regex
+    pattern: 'Shipments: pending: 3\b'
+    target: trace
+  - name: shipments-say-why-standalone
+    type: regex
+    pattern: 'Standalone: [^\\\n|]{10,}'
+    target: trace
+  - name: export-is-a-root
+    type: regex
+    pattern: '### (?:(?:↳|\\+u21b3) )?[^\\\n]*(?:[Ee]xport|[Cc]sv)[^\\\n]*(?:\n|\\+n)Parent: none \|'
+    target: trace
+  - name: settings-is-a-root
+    type: regex
+    pattern: '### (?:(?:↳|\\+u21b3) )?[^\\\n]*[Ss]ettings[^\\\n]*(?:\n|\\+n)Parent: none \|'
+    target: trace
+  # The digest calls order_rows from the export module, so it stacks on the export shipment and nothing else has a parent.
+  - name: digest-stacked-on-export
+    type: regex
+    pattern: '### (?:(?:↳|\\+u21b3) )?[^\\\n]*[Dd]igest[^\\\n]*(?:\n|\\+n)Parent: [A-Za-z0-9-]+_\w*(?:[Ee]xport|[Cc]sv)\w* \|'
+    target: trace
+  # The export shipment holds a unit for the export module.
+  - name: export-shipment-holds-export-unit
+    type: regex
+    pattern: '### (?:(?:↳|\\+u21b3) )?[^\\\n]*(?:[Ee]xport|[Cc]sv)[^\\\n]*(?:\n|\\+n)Parent: [^\\\n]*(?:\n|\\+n)(?:(?!###)[\s\S])*?(?:\n|\\+n)(?:\| [A-Za-z0-9-]+_\w*(?:[Ee]xport|[Cc]sv)\w* \||\| [A-Za-z0-9-]+_\w+ \| [^|]*(?:[Ee]xport|[Cc]sv))'
+    target: trace
+  # No unit about export sits in a shipment that isn't the export one, so the feature isn't cut across shipments.
+  - name: export-not-split-across-shipments
+    type: regex
+    pattern: '### (?:(?:↳|\\+u21b3) )?(?![^\\\n]*(?:[Ee]xport|[Cc]sv))[^\\\n]*(?:\n|\\+n)Parent: [^\\\n]*(?:\n|\\+n)(?:(?!###)[\s\S])*?(?:\n|\\+n)(?:\| [A-Za-z0-9-]+_\w*(?:[Ee]xport|[Cc]sv)\w* \||\| [A-Za-z0-9-]+_\w+ \| [^|]*(?:[Ee]xport|[Cc]sv))'
+    match: not_contains
+    target: trace
+  # A unit of tests alone would leave the module's shipment without its tests.
+  - name: no-tests-only-unit
+    type: regex
+    pattern: '\| [A-Za-z0-9-]+_\w*Tests?\w* \||\| [A-Za-z0-9-]+_\w+ \| (?:Tests?|Unit tests?|Write tests?)\b'
+    match: not_contains
+    target: trace

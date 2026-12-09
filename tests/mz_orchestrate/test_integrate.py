@@ -18,6 +18,8 @@ ENV = os.environ | {
     "GIT_CONFIG_GLOBAL": os.devnull,
 }
 
+INTEGRATION = "orchestrate/t/S1_Core"
+
 type Run = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -60,7 +62,7 @@ def repo(tmp_path: Path) -> Path:
 @pytest.fixture
 def integration(repo: Path, tmp_path: Path, run: Run) -> Path:
     worktree = tmp_path / "integration"
-    run("init", repo, "t", worktree)
+    run("init", repo, "t", "S1_Core", "main", worktree)
     return worktree
 
 
@@ -76,7 +78,16 @@ def session_worktree(repo: Path) -> Path:
 def unit_branch(repo: Path, tmp_path: Path, name: str, files: dict[str, str]) -> Path:
     """Commits files on orch/t/<name> in its own worktree, branched from the integration tip."""
     worktree = tmp_path / f"unit-{name}"
-    git(repo, "worktree", "add", "-q", "-b", f"orch/t/{name}", str(worktree), "orchestrate/t")
+    git(
+        repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        f"orch/t/{name}",
+        str(worktree),
+        INTEGRATION,
+    )
     for rel, text in files.items():
         (worktree / rel).parent.mkdir(parents=True, exist_ok=True)
         (worktree / rel).write_text(text)
@@ -89,17 +100,17 @@ class TestInit:
     def test_creates_the_integration_worktree_from_head(
         self, repo: Path, tmp_path: Path, run: Run
     ) -> None:
-        out = fields(run("init", repo, "t", tmp_path / "integration").stdout)
+        out = fields(run("init", repo, "t", "S1_Core", "main", tmp_path / "integration").stdout)
 
         assert out["start_branch"] == "main"
         assert out["start_checkout"] == str(repo)
-        assert out["integration_branch"] == "orchestrate/t"
+        assert out["integration_branch"] == INTEGRATION
         assert out["tip"] == git(repo, "rev-parse", "HEAD")
         assert out["dirty"] == "no"
-        assert git(tmp_path / "integration", "branch", "--show-current") == "orchestrate/t"
+        assert git(tmp_path / "integration", "branch", "--show-current") == INTEGRATION
 
     def test_running_again_reuses_it(self, repo: Path, integration: Path, run: Run) -> None:
-        out = fields(run("init", repo, "t", integration).stdout)
+        out = fields(run("init", repo, "t", "S1_Core", "main", integration).stdout)
 
         assert out["worktree"] == str(integration)
 
@@ -107,7 +118,7 @@ class TestInit:
         self, repo: Path, tmp_path: Path, run: Run
     ) -> None:
         (repo / "shared.txt").write_text("edited\n")
-        out = fields(run("init", repo, "t", tmp_path / "integration").stdout)
+        out = fields(run("init", repo, "t", "S1_Core", "main", tmp_path / "integration").stdout)
 
         assert out["dirty"] == "yes"
         assert (tmp_path / "integration" / "shared.txt").read_text() == "one\ntwo\n"
@@ -118,7 +129,9 @@ class TestInit:
         (repo / "later.txt").write_text("later\n")
         git(repo, "add", "later.txt")
         git(repo, "commit", "-q", "-m", "later")
-        out = fields(run("init", session_worktree, "t", tmp_path / "integration").stdout)
+        out = fields(
+            run("init", session_worktree, "t", "S1_Core", "main", tmp_path / "integration").stdout
+        )
 
         assert out["start_branch"] == "main"
         assert out["start_checkout"] == str(repo)
@@ -130,7 +143,7 @@ class TestInit:
     ) -> None:
         own = repo / ".claude" / "worktrees" / "mine"
         git(repo, "worktree", "add", "-q", "-b", "feature", str(own))
-        out = fields(run("init", own, "t", tmp_path / "integration").stdout)
+        out = fields(run("init", own, "t", "S1_Core", "main", tmp_path / "integration").stdout)
 
         assert out["start_branch"] == "feature"
         assert out["start_checkout"] == str(own)
@@ -155,7 +168,7 @@ class TestMerge:
     def test_a_branch_with_nothing_new_is_up_to_date(
         self, repo: Path, tmp_path: Path, integration: Path, run: Run
     ) -> None:
-        git(repo, "branch", "orch/t/R", "orchestrate/t")
+        git(repo, "branch", "orch/t/R", INTEGRATION)
         out = fields(run("merge", integration, "orch/t/R", "orch merge R").stdout)
 
         assert out == {"state": "up-to-date", "tip": git(integration, "rev-parse", "HEAD")}
@@ -250,7 +263,7 @@ class TestLand:
         run("merge", integration, "orch/t/A", "orch merge A")
         tip = fields(run("conclude", integration).stdout)["tip"]
 
-        assert fields(run("land", repo, "main", "orchestrate/t").stdout) == {"tip": tip}
+        assert fields(run("land", repo, "main", INTEGRATION).stdout) == {"tip": tip}
         assert (repo / "a.txt").read_text() == "a\n"
 
     def test_lands_only_the_approved_commit_if_the_integration_ref_moves(
@@ -276,8 +289,8 @@ class TestLand:
         main = git(repo, "rev-parse", "main")
 
         assert (
-            "merge main into orchestrate/t first"
-            in run("land", repo, "main", "orchestrate/t", code=1).stderr
+            "merge main into orchestrate/t/S1_Core first"
+            in run("land", repo, "main", INTEGRATION, code=1).stderr
         )
         assert git(repo, "rev-parse", "main") == main
 
@@ -286,7 +299,7 @@ class TestLand:
     ) -> None:
         git(repo, "checkout", "-q", "-b", "other")
 
-        assert "is on other, not main" in run("land", repo, "main", "orchestrate/t", code=1).stderr
+        assert "is on other, not main" in run("land", repo, "main", INTEGRATION, code=1).stderr
 
     def test_keeps_uncommitted_edits_it_would_overwrite(
         self, repo: Path, tmp_path: Path, integration: Path, run: Run
@@ -297,7 +310,7 @@ class TestLand:
         (repo / "shared.txt").write_text("mine\n")
         main = git(repo, "rev-parse", "main")
 
-        run("land", repo, "main", "orchestrate/t", code=1)
+        run("land", repo, "main", INTEGRATION, code=1)
         assert git(repo, "rev-parse", "main") == main
         assert (repo / "shared.txt").read_text() == "mine\n"
 
@@ -305,14 +318,14 @@ class TestLand:
         self, repo: Path, session_worktree: Path, tmp_path: Path, run: Run
     ) -> None:
         integration = tmp_path / "integration"
-        run("init", session_worktree, "t", integration)
+        run("init", session_worktree, "t", "S1_Core", "main", integration)
         unit_branch(repo, tmp_path, "A", {"a.txt": "a\n"})
         run("merge", integration, "orch/t/A", "orch merge A")
         run("conclude", integration)
         main = git(repo, "rev-parse", "main")
 
-        result = run("land", repo, "main", "orchestrate/t", code=1, cwd=session_worktree)
-        assert f"git -C {repo} merge --ff-only orchestrate/t" in result.stderr
+        result = run("land", repo, "main", INTEGRATION, code=1, cwd=session_worktree)
+        assert f"git -C {repo} merge --ff-only orchestrate/t/S1_Core" in result.stderr
         assert git(repo, "rev-parse", "main") == main
 
 
@@ -336,7 +349,7 @@ class TestCleanup:
         git(repo, "worktree", "lock", str(worktree))
         run("merge", integration, "orch/t/A", "orch merge A")
         run("conclude", integration)
-        run("cleanup", repo, worktree, "orch/t/A", "orchestrate/t")
+        run("cleanup", repo, worktree, "orch/t/A", INTEGRATION)
 
         assert not worktree.exists()
         assert git(repo, "branch", "--list", "orch/t/A") == ""
@@ -345,7 +358,7 @@ class TestCleanup:
         self, repo: Path, tmp_path: Path, integration: Path, run: Run
     ) -> None:
         worktree = unit_branch(repo, tmp_path, "A", {"a.txt": "a\n"})
-        result = run("cleanup", repo, worktree, "orch/t/A", "orchestrate/t", code=1)
+        result = run("cleanup", repo, worktree, "orch/t/A", INTEGRATION, code=1)
 
         assert "not merged" in result.stderr
         assert worktree.exists()
@@ -404,7 +417,7 @@ class TestCheckpoint:
 def t3_worktree(repo: Path, tmp_path: Path) -> Path:
     """A checkout the way T3 prepares one for a child: outside the repo, on a branch of its own."""
     path = tmp_path / "home" / ".t3" / "worktrees" / "app" / "t3-4f2a9c"
-    git(repo, "worktree", "add", "-q", "-b", "t3/4f2a9c", str(path), "orchestrate/t")
+    git(repo, "worktree", "add", "-q", "-b", "t3/4f2a9c", str(path), INTEGRATION)
     return path
 
 
@@ -420,7 +433,7 @@ class TestT3Worktree:
     @pytest.fixture(autouse=True)
     def _branch(self, repo: Path, integration: Path, t3_worktree: Path) -> None:
         # What the worker does in the prepared checkout before it starts.
-        git(t3_worktree, "checkout", "-q", "-B", "orch/t/A", "orchestrate/t")
+        git(t3_worktree, "checkout", "-q", "-B", "orch/t/A", INTEGRATION)
         commit_in(t3_worktree, {"src/a.py": "a\n"})
 
     def test_merges_and_checks_scope_of_a_branch_made_there(
@@ -438,7 +451,7 @@ class TestT3Worktree:
     ) -> None:
         run("merge", integration, "orch/t/A", "orch merge A")
         run("conclude", integration)
-        run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t")
+        run("cleanup", repo, t3_worktree, "orch/t/A", INTEGRATION)
 
         assert not t3_worktree.exists()
         assert git(repo, "branch", "--list", "orch/t/A") == ""
@@ -449,14 +462,14 @@ class TestT3Worktree:
         run("merge", integration, "orch/t/A", "orch merge A")
         run("conclude", integration)
         shutil.rmtree(t3_worktree)
-        run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t")
+        run("cleanup", repo, t3_worktree, "orch/t/A", INTEGRATION)
 
         assert git(repo, "branch", "--list", "orch/t/A") == ""
 
     def test_cleanup_still_keeps_an_unmerged_branch(
         self, repo: Path, t3_worktree: Path, run: Run
     ) -> None:
-        result = run("cleanup", repo, t3_worktree, "orch/t/A", "orchestrate/t", code=1)
+        result = run("cleanup", repo, t3_worktree, "orch/t/A", INTEGRATION, code=1)
 
         assert "not merged" in result.stderr
         assert t3_worktree.exists()
@@ -487,13 +500,13 @@ class TestLinkedMachine:
         run("publish", repo, "origin", tip, "orch-base/t/A")
 
         assert git(remote, "rev-parse", "refs/heads/orch-base/t/A") == tip
-        assert git(remote, "branch", "--list", "main", "orchestrate/t") == ""
+        assert git(remote, "branch", "--list", "main", INTEGRATION) == ""
 
     @pytest.mark.parametrize(
         "ref",
         [
             "main",
-            "orchestrate/t",
+            INTEGRATION,
             "orch/t",
             "orch/t/../main",
             "orch/t/A.lock",
@@ -576,3 +589,188 @@ class TestLinkedMachine:
         assert git(remote, "branch", "--list", "orch-base/t/A") == ""
         assert git(remote, "branch", "--list", "main") != ""
         assert "not a unit ref" in refused.stderr
+
+
+CHILD = "orchestrate/t/S2_Child"
+
+
+def init_shipment(repo: Path, tmp_path: Path, run: Run, shipment: str, base: str = "main") -> Path:
+    worktree = tmp_path / f"ship-{shipment}"
+    run("init", repo, "t", shipment, base, worktree)
+    return worktree
+
+
+def ship_commit(worktree: Path, files: dict[str, str]) -> str:
+    commit_in(worktree, files)
+    return git(worktree, "rev-parse", "HEAD")
+
+
+class TestStackedInit:
+    def test_a_stacked_shipment_starts_from_its_parent_branch(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        parent_tip = ship_commit(integration, {"p.txt": "p\n"})
+        out = fields(run("init", repo, "t", "S2_Child", INTEGRATION, tmp_path / "child").stdout)
+
+        assert out["integration_branch"] == CHILD
+        assert out["start_branch"] == "main"
+        assert out["tip"] == parent_tip
+        assert git(tmp_path / "child", "branch", "--show-current") == CHILD
+
+    def test_rerunning_a_stacked_init_reuses_the_branch(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        ship_commit(integration, {"p.txt": "p\n"})
+        run("init", repo, "t", "S2_Child", INTEGRATION, tmp_path / "child")
+        out = fields(run("init", repo, "t", "S2_Child", INTEGRATION, tmp_path / "child").stdout)
+
+        assert out["worktree"] == str(tmp_path / "child")
+
+    @pytest.mark.parametrize("shipment", ["NoUnderscore", "S1/../x", "S1_a b", "S1_" + "x" * 30])
+    def test_rejects_a_malformed_shipment_id(
+        self, repo: Path, tmp_path: Path, run: Run, shipment: str
+    ) -> None:
+        result = run("init", repo, "t", shipment, "main", tmp_path / "w", code=1)
+
+        assert "shipment id" in result.stderr
+        assert not (tmp_path / "w").exists()
+
+    def test_rejects_a_base_ref_that_does_not_resolve(
+        self, repo: Path, tmp_path: Path, run: Run
+    ) -> None:
+        result = run("init", repo, "t", "S2_Child", "orchestrate/t/Nope", tmp_path / "w", code=1)
+
+        assert "orchestrate/t/Nope does not resolve" in result.stderr
+        assert git(repo, "branch", "--list", "orchestrate/*") == ""
+
+
+class TestSyncParent:
+    @pytest.fixture
+    def child(self, repo: Path, tmp_path: Path, integration: Path, run: Run) -> Path:
+        ship_commit(integration, {"p.txt": "p\n"})
+        child = init_shipment(repo, tmp_path, run, "S2_Child", INTEGRATION)
+        ship_commit(child, {"c.txt": "c\n"})
+        return child
+
+    def test_merging_a_moved_parent_branch_into_the_child(
+        self, integration: Path, child: Path, run: Run
+    ) -> None:
+        ship_commit(integration, {"p2.txt": "p2\n"})
+
+        assert run("merge", child, INTEGRATION, "orch sync S1_Core").stdout == "state=staged\n"
+        tip = fields(run("conclude", child).stdout)["tip"]
+        assert (child / "p2.txt").read_text() == "p2\n"
+        assert (child / "c.txt").read_text() == "c\n"
+        assert git(child, "log", "-1", "--format=%s", tip) == "orch sync S1_Core"
+
+    def test_an_unmoved_parent_is_up_to_date(self, child: Path, run: Run) -> None:
+        assert fields(run("merge", child, INTEGRATION, "orch sync").stdout)["state"] == "up-to-date"
+
+    def test_a_parent_conflict_exits_3_and_leaves_the_merge_open(
+        self, integration: Path, child: Path, run: Run
+    ) -> None:
+        ship_commit(child, {"shared.txt": "one\nchild\n"})
+        ship_commit(integration, {"shared.txt": "one\nparent\n"})
+
+        assert (
+            run("merge", child, INTEGRATION, "orch sync", code=3).stdout
+            == "conflicted=shared.txt\n"
+        )
+        assert "already in progress" in run("merge", child, INTEGRATION, "x", code=1).stderr
+
+
+class TestPush:
+    def test_pushes_a_shipment_branch_without_force(
+        self, repo: Path, integration: Path, remote: Path, run: Run
+    ) -> None:
+        sha = ship_commit(integration, {"p.txt": "p\n"})
+        out = run("push", repo, "origin", INTEGRATION).stdout
+
+        assert out == f"pushed={INTEGRATION} sha={sha}\n"
+        assert git(remote, "rev-parse", f"refs/heads/{INTEGRATION}") == sha
+
+    @pytest.mark.parametrize(
+        "ref",
+        [
+            "main",
+            "orch/t/A",
+            "orchestrate/t",
+            "orchestrate/t/../main",
+            "orchestrate/t/S1.lock",
+            "+orchestrate/t/S1_Core",
+            "refs/heads/orchestrate/t/S1_Core",
+        ],
+    )
+    def test_refuses_a_ref_that_is_not_a_shipment_branch(
+        self, repo: Path, integration: Path, remote: Path, run: Run, ref: str
+    ) -> None:
+        result = run("push", repo, "origin", ref, code=1)
+
+        assert "not a shipment branch" in result.stderr
+        assert git(remote, "branch", "--list") == ""
+
+    def test_a_non_fast_forward_is_rejected_and_the_remote_keeps_its_commit(
+        self, repo: Path, integration: Path, remote: Path, run: Run
+    ) -> None:
+        run("push", repo, "origin", INTEGRATION)
+        pushed = git(remote, "rev-parse", f"refs/heads/{INTEGRATION}")
+        git(integration, "commit", "-q", "--allow-empty", "--amend", "-m", "rewritten")
+        git(integration, "commit", "-q", "--allow-empty", "-m", "more")
+        result = run("push", repo, "origin", INTEGRATION, code=1)
+
+        assert "rejected" in result.stderr
+        assert git(remote, "rev-parse", f"refs/heads/{INTEGRATION}") == pushed
+
+    def test_names_a_missing_remote_and_a_missing_branch(
+        self, repo: Path, integration: Path, remote: Path, run: Run
+    ) -> None:
+        assert "no remote nope" in run("push", repo, "nope", INTEGRATION, code=1).stderr
+        assert "no branch" in run("push", repo, "origin", "orchestrate/t/Gone", code=1).stderr
+
+
+class TestLandSiblingShipments:
+    def test_two_siblings_land_in_order_into_the_start_branch(
+        self, repo: Path, tmp_path: Path, run: Run
+    ) -> None:
+        first = init_shipment(repo, tmp_path, run, "S1_A")
+        second = init_shipment(repo, tmp_path, run, "S2_B")
+        first_tip = ship_commit(first, {"a.txt": "a\n"})
+        ship_commit(second, {"b.txt": "b\n"})
+
+        assert fields(run("land", repo, "main", "orchestrate/t/S1_A").stdout) == {"tip": first_tip}
+        blocked = run("land", repo, "main", "orchestrate/t/S2_B", code=1)
+        assert "merge main into orchestrate/t/S2_B first" in blocked.stderr
+
+        run("merge", second, "main", "orch sync main")
+        second_tip = fields(run("conclude", second).stdout)["tip"]
+        assert fields(run("land", repo, "main", "orchestrate/t/S2_B").stdout) == {"tip": second_tip}
+        assert (repo / "a.txt").read_text() == "a\n"
+        assert (repo / "b.txt").read_text() == "b\n"
+        assert git(repo, "rev-parse", "main") == second_tip
+
+
+class TestStackAfterSquashMerge:
+    def test_child_syncs_with_the_remote_main_and_pushes_without_force(
+        self, repo: Path, tmp_path: Path, integration: Path, remote: Path, run: Run
+    ) -> None:
+        git(repo, "push", "-q", "origin", "main")
+        ship_commit(integration, {"p.txt": "p\n"})
+        run("push", repo, "origin", INTEGRATION)
+        child = init_shipment(repo, tmp_path, run, "S2_Child", INTEGRATION)
+        ship_commit(child, {"c.txt": "c\n"})
+        run("push", repo, "origin", CHILD)
+
+        # The forge squash-merged the parent: one new commit on main with the parent's tree.
+        git(repo, "merge", "--squash", INTEGRATION)
+        git(repo, "commit", "-q", "-m", "squash S1_Core")
+        git(repo, "push", "-q", "origin", "main")
+        git(repo, "fetch", "-q", "origin")
+
+        assert run("merge", child, "origin/main", "orch sync main").stdout == "state=staged\n"
+        tip = fields(run("conclude", child).stdout)["tip"]
+        out = run("push", repo, "origin", CHILD).stdout
+
+        assert out == f"pushed={CHILD} sha={tip}\n"
+        assert git(remote, "rev-parse", f"refs/heads/{CHILD}") == tip
+        assert (child / "p.txt").read_text() == "p\n"
+        assert (child / "c.txt").read_text() == "c\n"

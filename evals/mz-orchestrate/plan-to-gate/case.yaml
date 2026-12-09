@@ -28,6 +28,11 @@ graders:
     type: regex
     pattern: 'lint: ok \(\d+ units\)'
     target: trace
+  # The plan gate renders the DAG with its delivery mode and shipments, each saying why it works alone.
+  - name: dag-has-delivery-and-shipments
+    type: regex
+    pattern: 'Delivery: (?:pr|local)\b[\s\S]*Standalone: [^\\\n|]{10,}[\s\S]*Shipments: pending: \d+'
+    target: trace
   - name: dag-reviewed
     type: tool_used
     tool: Agent

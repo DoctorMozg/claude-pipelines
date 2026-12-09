@@ -14,7 +14,7 @@ Render at most one page per turn, at the end of the turn: T3 shows it above the 
 
 ## How
 
-1. Write the page to `<TASK_DIR>/summary.html`, or `<TASK_DIR>/progress.html` for progress, with the Write tool.
+1. Write the page to `<TASK_DIR>/summary.html`, or `<TASK_DIR>/progress.html` for progress, with the Write tool. `/orchestrate` is the exception: its script `dag_view.py` writes `<TASK_DIR>/dag.html` for progress, gates and the report, so no page is written by hand there.
 1. Call `mcp__t3-code__html_preview` with `path` set to that file. Fix any console error it reports and read its `contentHeight`.
 1. Call `mcp__t3-code__html_render` with the same `path`, a short `title` and `height` set to that `contentHeight`.
 1. Don't restate the page in the reply. The reply keeps its usual short text and the report path.

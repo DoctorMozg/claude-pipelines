@@ -14,6 +14,8 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> mark <unit> <status> [key=value ...]
        dag.sh <dag.json> skip <unit>
        dag.sh <dag.json> requeue <unit>
+       dag.sh <dag.json> ship-mark <shipment> <status> [key=value ...]
+       dag.sh <dag.json> ship-list [status]
        dag.sh <dag.json> render
        dag.sh <dag.json> verification [execution.json]
        dag.sh <dag.json> summary <unit-deadline-minutes> <max-workers>
@@ -41,6 +43,8 @@ jq -e 'type == "object" and (.units | type == "array")' "$dag" >/dev/null 2>&1 |
 
 statuses='pending running done merged blocked failed skipped'
 mark_keys='base_commit branch head_commit worktree worktree_branch backend_used task_id thread_id deadline extended result note'
+ship_statuses='pending running done verified open landed merged skipped blocked'
+ship_keys='branch base_branch pr_number pr_url landed diff_lines note'
 
 # Shared jq definitions. A glob's literal prefix is everything before its first wildcard; two
 # globs may overlap when one prefix starts with the other, which errs toward reporting a clash.
@@ -55,6 +59,20 @@ def overlaps($a; $b): ($a | prefix) as $p | ($b | prefix) as $q | ($p | startswi
 def under($g; $role): ($g | prefix) as $p | any($role[]; . as $r | $p | startswith($r | prefix));
 def t3_backend: (. // "auto") | . == "t3" or test("^t3:[^/[:space:]]+/[^/[:space:]]+$");
 def owns_list: if (.owns | type) == "array" then .owns else [] end;
+# Shipment parents as an id -> parent map; the walk stops at a root, an unknown parent or a cycle.
+def parents:
+  reduce ((.shipments | if type == "array" then .[] else empty end) | select(type == "object" and (.id | type) == "string")) as $s
+    ({}; .[$s.id] = $s.parent);
+def ancestors($p; $id):
+  {cur: $p[$id], seen: []}
+  | until(. as $x | ($x.cur | type) != "string" or ($x.seen | index($x.cur)) != null or ($p | has($x.cur) | not);
+          .seen += [.cur] | .cur = $p[.cur])
+  | .seen;
+def related($p; $a; $b): $a == $b or ($b | IN(ancestors($p; $a)[])) or ($a | IN(ancestors($p; $b)[]));
+def shared_of($sby; $id): ($sby[$id].shared // []) | if type == "array" then . else [] end;
+# Shipments in tree order: each parent before its children, siblings by array position.
+def ship_walk($all; $p; $d):
+  $all[] | select((.parent // null) == $p) | (.id as $id | {s: ., depth: $d}, ship_walk($all; $id; $d + 1));
 def satisfied: (.status // "pending") as $s | $s == "merged" or ($s == "done" and .kind != "change");
 def role_misses($r):
   . as $u
@@ -83,6 +101,13 @@ require_unit() {
   }
 }
 
+require_ship() {
+  jq -e --arg id "$1" 'any((.shipments // [])[]; .id == $id)' "$dag" >/dev/null || {
+    echo "dag.sh: no shipment '$1' in $dag" >&2
+    exit 1
+  }
+}
+
 lint() {
   local peers=${1:-}
   local peers_json='{"peers":[]}'
@@ -98,7 +123,47 @@ lint() {
     deps as $d
     | .units as $root_units
     | [.units[].id] as $ids
+    | parents as $par
+    | [(.shipments | if type == "array" then .[] else empty end) | select(type == "object")] as $ships
+    | ([$ships[] | select((.id | type) == "string") | .id]) as $sids
+    | (reduce $ships[] as $s ({}; if ($s.id | type) == "string" then .[$s.id] = $s else . end)) as $sby
+    | (reduce .units[] as $u ({}; .[$u.id | tostring] = $u)) as $by
     | (if (.task // "") == "" then "dag: missing task" else empty end),
+      (if (.delivery // "") | IN("pr", "local") then empty else "dag: delivery must be pr or local" end),
+      (if (.shipments | type) == "array" and (.shipments | length) > 0 then empty
+       else "dag: shipments must be an array with at least one shipment" end),
+      ($ships | to_entries[] | .key as $i | .value as $s
+        | if ($s.id | type) != "string" then "shipments[\($i)]: missing id"
+          else $s.id as $sid
+            | (if ($sid | test("^[A-Za-z0-9-]+(_[A-Za-z0-9]+)+$") and length <= 32) then empty
+               else "\($sid): shipment id must be a plan reference and a name, like S1_Auth_Model: letters, digits and - then _Words, at most 32 characters" end),
+              (if ($sid | IN($ids[])) then "\($sid): shipment id collides with a unit id" else empty end),
+              (if (($s.title | type) == "string" and $s.title != "") then empty else "\($sid): missing title" end),
+              (if (($s.repo | type) == "string" and ($s.repo | startswith("/"))) then empty else "\($sid): repo must be an absolute path" end),
+              (if ($s.standalone | type) == "string" and ($s.standalone | gsub("\\s"; "")) != "" then empty
+               else "\($sid): standalone must say why the shipment works merged alone" end),
+              (if ($s | has("oversize_reason")) and ($s.oversize_reason | type) != "string" then "\($sid): oversize_reason must be a string" else empty end),
+              (if ($s.parent // null) == null then empty
+               elif ($s.parent | type) != "string" then "\($sid): parent must be null or a shipment id"
+               elif ($s.parent | IN($sids[]) | not) then "\($sid): parent \($s.parent) is not a shipment"
+               elif $sby[$s.parent].repo != $s.repo then "\($sid): parent \($s.parent) is in another repo"
+               else empty end),
+              (($s.shared // []) as $sh
+                | if ($sh | type) != "array" then "\($sid): shared must be an array of paths"
+                  else (if ($sh | length) > 3 then "\($sid): shared lists \($sh | length) paths, at most 3" else empty end),
+                    ($sh[] | select((type == "string" and . != "" and (startswith("/") | not) and (test("[*?\\[]") | not)) | not)
+                      | "\($sid): shared entry \(tojson) must be a literal relative path, with no *, ? or [")
+                  end)
+          end),
+      ($sids | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\(.): duplicate shipment id"),
+      ([$sids[] | . as $sid | select($sid | IN(ancestors($par; $sid)[]))] | select(length > 0)
+        | "shipment parents form a cycle through: \(join(", "))"),
+      ($ships[] | select((.id | type) == "string") | .id as $sid
+        | [$root_units[] | select(.shipment == $sid)] as $mine
+        | (if ($mine | length) == 0 then "\($sid): shipment has no units" else empty end),
+          (([$mine[] | select(.kind == "change")] | length) as $n
+            | if $n > 5 and (((.oversize_reason // "") | type) != "string" or ((.oversize_reason // "") | gsub("\\s"; "")) == "")
+              then "\($sid): \($n) change units, more than 5, and no oversize_reason" else empty end)),
       (if ((.project // "") | startswith("/")) then empty else "dag: project must be an absolute path" end),
       ($ids | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\(.): duplicate id"),
       # The id names branches, worktrees and every status line, so it has to say what the unit is.
@@ -116,6 +181,12 @@ lint() {
            # A benchmark shares the machine with every unit running beside it.
            (if $u.skill == "mz-dev-pipe:optimize" and $u.exclusive != true
              then "\($id): an optimize unit needs exclusive: true" else empty end),
+           (if ($u.shipment | type) != "string" or $u.shipment == "" then "\($id): missing shipment"
+            elif ($sby | has($u.shipment) | not) then "\($id): unknown shipment \($u.shipment)"
+            elif $sby[$u.shipment].repo != $u.repo then "\($id): repo \($u.repo) differs from the repo of shipment \($u.shipment), \($sby[$u.shipment].repo)"
+            else empty end),
+           (if ($u.estimate_minutes | type) == "number" and $u.estimate_minutes > 0 then empty
+            else "\($id): estimate_minutes must be a positive number" end),
            (($u.depends_on // [])[] | select(IN($ids[]) | not) | "\($id): depends on unknown unit \(.)"),
            (($u.depends_on // [])[] | select(. == $id) | "\($id): depends on itself"),
            (($u.backend // "auto") as $b
@@ -138,14 +209,33 @@ lint() {
           [$left[] | select(. as $i | all($d[$i][]; . as $x | ($x | IN($done[])) or ($d | has($x) | not)))] as $free
           | if ($free | length) == 0 then $left else peel($left - $free; $done + $free) end;
         peel($ids; []) | select(length > 0) | "cycle through: \(join(", "))"),
+      # Sibling shipments merge separately, so the order of their units settles nothing: only a literal
+      # path both list in shared may overlap. Units of one stack keep the parallel-overlap rule.
       ( [.units[] | select(.kind == "change")] as $c
         | range(0; $c | length) as $i | range($i + 1; $c | length) as $j
         | $c[$i] as $a | $c[$j] as $b
         | select($a.repo == $b.repo)
-        | select((any(closure($d; $a.id)[]; . == $b.id) or any(closure($d; $b.id)[]; . == $a.id)) | not)
-        | [($a | owns_list)[] as $g | ($b | owns_list)[] as $h | select(overlaps($g; $h)) | "\($g) ~ \($h)"]
-        | select(length > 0)
-        | "\($a.id), \($b.id): can run in parallel but both own \(join("; ")); add a depends_on or split the paths"),
+        | (($a.shipment | type) == "string" and ($b.shipment | type) == "string"
+           and ($sby | has($a.shipment)) and ($sby | has($b.shipment))
+           and (related($par; $a.shipment; $b.shipment) | not)) as $siblings
+        | if $siblings then
+            [($a | owns_list)[] as $g | ($b | owns_list)[] as $h | select(overlaps($g; $h))
+             | select(($g == $h and ($g | prefix) == $g
+                       and (shared_of($sby; $a.shipment) | index($g)) != null
+                       and (shared_of($sby; $b.shipment) | index($g)) != null) | not)
+             | "\($g) ~ \($h)"]
+            | select(length > 0)
+            | "\($a.id), \($b.id): in sibling shipments \($a.shipment) and \($b.shipment) but both own \(join("; ")); only a literal path listed in the shared field of both shipments may overlap"
+          else
+            select((any(closure($d; $a.id)[]; . == $b.id) or any(closure($d; $b.id)[]; . == $a.id)) | not)
+            | [($a | owns_list)[] as $g | ($b | owns_list)[] as $h | select(overlaps($g; $h)) | "\($g) ~ \($h)"]
+            | select(length > 0)
+            | "\($a.id), \($b.id): can run in parallel but both own \(join("; ")); add a depends_on or split the paths"
+          end),
+      ( .units[] | . as $a | select(($a.shipment | type) == "string") | ($a.depends_on // [])[] | strings
+        | $by[.] as $b | select($b != null and $b.kind == "change" and ($b.shipment | type) == "string")
+        | select($b.shipment != $a.shipment and ($b.shipment | IN(ancestors($par; $a.shipment)[]) | not))
+        | "\($a.id): depends on \($b.id) of shipment \($b.shipment), which is neither \($a.shipment) nor one of its ancestors"),
       ( .units[] | . as $u | select(($u.backend // "") | startswith("peer:"))
         | ($u.backend | ltrimstr("peer:")) as $name
         | ($reg.peers | map(select(.name == $name)) | first) as $p
@@ -264,27 +354,104 @@ skip)
     | .units |= map(if .id | IN($drop[]) then .status = "skipped" else . end)'
   jq -r --arg id "$1" '.units[] | select(.status == "skipped") | .id' "$dag"
   ;;
+ship-mark)
+  [ $# -ge 2 ] || usage
+  id=$1
+  status=$2
+  shift 2
+  case " $ship_statuses " in *" $status "*) ;; *)
+    echo "dag.sh: unknown shipment status '$status' (one of: $ship_statuses)" >&2
+    exit 2
+    ;;
+  esac
+  require_ship "$id"
+  fields='{}'
+  for pair in "$@"; do
+    key=${pair%%=*}
+    [ "$key" != "$pair" ] || usage
+    case " $ship_keys " in *" $key "*) ;; *)
+      echo "dag.sh: ship-mark cannot set '$key' (one of: $ship_keys)" >&2
+      exit 2
+      ;;
+    esac
+    value=${pair#*=}
+    case $key in pr_number | diff_lines)
+      [[ $value =~ ^[0-9]+$ ]] || {
+        echo "dag.sh: ship-mark needs a whole number for $key, got '$value'" >&2
+        exit 2
+      }
+      fields=$(jq -c --arg k "$key" --argjson v "$value" '.[$k] = $v' <<<"$fields")
+      continue
+      ;;
+    esac
+    fields=$(jq -c --arg k "$key" --arg v "$value" '.[$k] = $v' <<<"$fields")
+  done
+  update --arg id "$id" --arg s "$status" --argjson f "$fields" '
+    .shipments |= map(if .id == $id then . + $f | .status = $s else . end)'
+  ;;
+ship-list)
+  [ $# -le 1 ] || usage
+  filter=${1:-}
+  if [ -n "$filter" ]; then
+    case " $ship_statuses " in *" $filter "*) ;; *)
+      echo "dag.sh: unknown shipment status '$filter' (one of: $ship_statuses)" >&2
+      exit 2
+      ;;
+    esac
+  fi
+  jq -r --arg s "$filter" "$lib"'
+    [ship_walk(.shipments // []; null; 0).s]
+    | .[] | select($s == "" or (.status // "pending") == $s) | .id' "$dag"
+  ;;
 render)
   [ $# -eq 0 ] || usage
-  jq -r '
+  jq -r "$lib"'
     def node: gsub("[^A-Za-z0-9_]"; "_");
     def cell: tostring | gsub("\\|"; "\\|") | gsub("\n"; " ");
-    "| Unit | Title | Kind | Skill | Repo | Backend | Depends on | Status |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
-    (.units[] | "| \(.id) | \(.title | cell) | \(.kind) | \(.skill) | \(.repo | split("/") | last) | \(.backend // "auto") | \((.depends_on // []) | join(", ") | if . == "" then "-" else . end) | \(.status // "pending") |"),
-    "",
-    ([.units[] | .status // "pending"] | group_by(.) | map("\(.[0]): \(length)") | join(", ")),
-    "",
-    ([.units[] | select(has("env"))] as $linked
-      | if ($linked | length) == 0 then empty else
-          "Linked machines exchange branches through the remote:",
-          ($linked[] | "- \(.id) on \(.env): fetches orch-base/<task>/\(.id), pushes orch/<task>/\(.id)"),
-          "" end),
-    "```mermaid",
-    "graph TD",
-    (.units[] | "  \(.id | node)[\"\(.id): \(.title | gsub("\""; "'"'"'"))\"]"),
-    (.units[] | .id as $id | (.depends_on // [])[] | "  \(node) --> \($id | node)"),
-    "```"' "$dag"
+    def line: tostring | gsub("\n"; " ");
+    def table($us):
+      "| Unit | Title | Kind | Skill | Repo | Backend | Depends on | Status |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      ($us[] | "| \(.id) | \(.title | cell) | \(.kind) | \(.skill) | \(.repo | split("/") | last) | \(.backend // "auto") | \((.depends_on // []) | join(", ") | if . == "" then "-" else . end) | \(.status // "pending") |");
+    def pr: if .pr_url then " | PR: \(if .pr_number then "#\(.pr_number) " else "" end)\(.pr_url)" else "" end;
+    def graph_node: "[\"\(.id): \(.title | gsub("\""; "'"'"'"))\"]";
+    # Stacked shipments nest inside their parent, so the picture shows what builds on what.
+    def clusters($all; $units; $p; $ind):
+      $all[] | select((.parent // null) == $p) | .id as $id
+      | "\($ind)subgraph ship_\($id | node)[\"\($id): \(.title | gsub("\""; "'"'"'"))\"]",
+        ($units[] | select(.shipment == $id) | "\($ind)  \(.id | node)\(graph_node)"),
+        clusters($all; $units; $id; $ind + "  "),
+        "\($ind)end";
+    (.shipments // []) as $ships
+    | .units as $units
+    | [$ships[].id] as $sids
+    | ([$units[] | select(.shipment as $s | $sids | index($s) | not)]) as $loose
+    | (if .delivery then "Delivery: \(.delivery)", "" else empty end),
+      (ship_walk($ships; null; 0)
+        | .s as $s
+        | "### \(if .depth > 0 then "↳ " else "" end)\($s.id): \($s.title | line)",
+          "Parent: \($s.parent // "none") | Status: \($s.status // "pending")\($s | pr)",
+          "Standalone: \($s.standalone | line)",
+          (if $s.oversize_reason then "Oversize: \($s.oversize_reason | line)" else empty end),
+          (if ($s.shared // []) | length > 0 then "Shared: \($s.shared | join(", "))" else empty end),
+          "",
+          table([$units[] | select(.shipment == $s.id)]),
+          ""),
+      (if ($loose | length) > 0 then "### No shipment", "", table($loose), "" else empty end),
+      ([$units[] | .status // "pending"] | group_by(.) | map("\(.[0]): \(length)") | join(", ")),
+      (if ($ships | length) > 0 then "Shipments: " + ([$ships[] | .status // "pending"] | group_by(.) | map("\(.[0]): \(length)") | join(", ")) else empty end),
+      "",
+      ([$units[] | select(has("env"))] as $linked
+        | if ($linked | length) == 0 then empty else
+            "Linked machines exchange branches through the remote:",
+            ($linked[] | "- \(.id) on \(.env): fetches orch-base/<task>/\(.id), pushes orch/<task>/\(.id)"),
+            "" end),
+      "```mermaid",
+      "graph TD",
+      clusters($ships; $units; null; "  "),
+      ($loose[] | "  \(.id | node)\(graph_node)"),
+      ($units[] | .id as $id | (.depends_on // [])[] | "  \(node) --> \($id | node)"),
+      "```"' "$dag"
   ;;
 verification)
   [ $# -le 1 ] || usage
@@ -326,17 +493,24 @@ summary)
         go({});
     (now | floor) as $now
     | .units as $all
+    | (.shipments // []) as $ships
     | [$all[] | select(st | IN("pending", "running"))] as $open
     | waves($open) as $lv
     | ([$lv[]] | max // 0) as $left
     | [$all[] | select(st | IN("done", "merged")) | select(.started_at and .ended_at) | .ended_at - .started_at] as $took
-    | (if ($took | length) > 0 then ($took | add / length | floor) else $fallback end) as $avg
-    # Each wave takes as many rounds as the worker slots need; an exclusive unit takes a round alone.
-    | ([range(1; $left + 1) as $w | [$open[] | select($lv[.id] == $w)]
-        | ([.[] | select(.exclusive != true)] | length) as $n
-        | (($n + $slots - 1) / $slots | floor) + ([.[] | select(.exclusive == true)] | length)] | add // 0) as $rounds
-    | [$open[] | select(st == "running") | [$avg - ($now - (.started_at // $now)), 0] | max] as $rest
-    | (if $rounds == 0 then 0 else ([$rest | max // $avg, 0] | max) + ($rounds - 1) * $avg end) as $eta
+    | (if ($took | length) > 0 then ($took | add / length | floor) else null end) as $avg
+    # Measured time wins; with no finished unit to measure, a unit takes its own estimate, then the deadline.
+    | def dur: if $avg != null then $avg
+        else ((.estimate_minutes | if type == "number" and . > 0 then . * 60 | floor else null end) // $fallback) end;
+      # Each wave takes as many rounds as the worker slots need, each as long as its slowest unit; an exclusive unit runs alone.
+      ([range(1; $left + 1) as $w | [$open[] | select($lv[.id] == $w)]
+        | ([.[] | select(.exclusive != true) | dur]) as $par
+        | ([.[] | select(.exclusive == true) | dur] | add // 0) as $alone
+        | (((($par | length) + $slots - 1) / $slots | floor) * ($par | max // 0)) + $alone] | add // 0) as $total
+    # The first round is already under way: take off what the running units have spent of it.
+    | [$open[] | select(st == "running") | dur as $d | {d: $d, rest: ([$d - ($now - (.started_at // $now)), 0] | max)}] as $run
+    | (if ($run | length) == 0 then 0 else ([$run[].d] | max) - ([$run[].rest] | max) end) as $spent
+    | ([$total - $spent, 0] | max) as $eta
     | ([$all[] | select(st | IN("done", "merged"))] | length) as $done
     | ([$all[] | select(st == "running")] | length) as $running
     | ([$all[] | select(st == "pending")] | length) as $waiting
@@ -346,8 +520,11 @@ summary)
       + (if $left == 0 then "; nothing left to run"
          else "; \($left) wave\(if $left == 1 then "" else "s" end) left, about \($eta | hm) to go ("
            + (if ($took | length) > 0 then "a unit has taken \($avg | hm) on average over \($took | length)"
-              else "no unit has finished yet, so \($fallback | hm) each" end)
-           + ")" end)' "$dag"
+              elif ([$open[] | select((.estimate_minutes | type) != "number")] | length) == 0 then "no unit has finished yet, so the estimates"
+              else "no unit has finished yet, so the estimates, \($fallback | hm) for a unit without one" end)
+           + ")" end)
+      + (if ($ships | length) == 0 then ""
+         else " | Shipments: \($ships | length), " + ($ships | map(st) | group_by(.) | map("\(length) \(.[0])") | join(", ")) end)' "$dag"
   ;;
 *)
   usage

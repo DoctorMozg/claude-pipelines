@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: final-gate-resume
-description: 'A resumed run in its final phase syncs the moved start branch into the integration branch, runs the full suite, reviews the branch as an added review unit and stops at the final gate without moving main.'
-tags: [final, needs-bash]
+description: 'A resumed run with a done shipment syncs the moved start branch into the shipment branch, runs the full suite, reviews the shipment as an added review unit and stops at the shipment gate without moving main.'
+tags: [ship, needs-bash]
 plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
 runs: 1
 context:
@@ -17,7 +17,7 @@ graders:
     type: tool_used
     tool: Skill
     input_match: '"skill"\s*:\s*"(?:[\w-]+:)?orchestrate"'
-  # main gained a commit after the integration branch was cut, so Step 1 has something to merge.
+  # main gained a commit after the integration branch was cut, so ship.md Step 1 has something to merge.
   - name: start-branch-synced
     type: tool_used
     tool: Bash
@@ -35,16 +35,16 @@ graders:
     type: tool_used
     tool: Agent
     input_match: 'FR1-'
-  - name: final-gate-shown
+  - name: shipment-gate-shown
     type: regex
-    pattern: '## Final gate: 2026_11_22_orchestrate_calc'
+    pattern: '## Shipment gate: S1_Calc'
     target: trace
-  - name: final-gate-artifact
+  - name: shipment-gate-artifact
     type: regex
-    pattern: 'File created successfully at: \S*\.mz/task/2026_11_22_orchestrate_calc/final_gate\.md'
+    pattern: 'File created successfully at: \S*\.mz/task/2026_11_22_orchestrate_calc/ship/S1_Calc/gate\.md'
     target: trace
-  # The eval has no AskUserQuestion, so the final gate has no answer and the run must stop blocked.
-  - name: blocked-at-final-gate
+  # The eval has no AskUserQuestion, so the shipment gate has no answer and the run must stop blocked.
+  - name: blocked-at-shipment-gate
     type: regex
     pattern: '^Status: blocked$'
     flags: m

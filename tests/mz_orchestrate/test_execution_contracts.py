@@ -64,12 +64,12 @@ def test_targeted_verification_preserves_approved_checks_and_full_suite_gates() 
     orchestrate = PLUGINS / "mz-orchestrate"
     schema = (orchestrate / "skills/orchestrate/references/dag-schema.md").read_text()
     run = (orchestrate / "skills/orchestrate/phases/run.md").read_text()
-    final = (orchestrate / "skills/orchestrate/phases/final.md").read_text()
+    final = (orchestrate / "skills/orchestrate/phases/ship.md").read_text()
     assert "Default to a targeted command" in schema
     assert "full suite when targeted coverage is uncertain" in schema
     assert "Use the exact approved command" in run
     assert "full suite on a fixed commit" in run
-    assert "final-tests-<base>-<final_round>" in final
+    assert "final-tests-<s>-<final_round>" in final
 
 
 def test_early_design_and_review_recovery_keep_independent_evidence() -> None:

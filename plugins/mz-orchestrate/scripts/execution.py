@@ -40,7 +40,9 @@ def parser() -> argparse.ArgumentParser:
     merge.add_argument("--worktree", type=Path, required=True)
     merge.add_argument("--commit", required=True)
     group = commands.add_parser("group")
-    group.add_argument("--repo", type=Path, required=True)
+    scope = group.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--repo", type=Path)
+    scope.add_argument("--worktree", type=Path)
     group.add_argument("--snapshot-path", type=Path, required=True)
     review = commands.add_parser("review-result")
     review.add_argument("--group", required=True)
@@ -80,7 +82,7 @@ def main() -> int:
         elif args.command == "record-merge":
             output = record_merge(store, args.unit, args.worktree, args.commit)
         elif args.command == "group":
-            output = group_create(store, args.repo, args.snapshot_path)
+            output = group_create(store, args.repo, args.worktree, args.snapshot_path)
         elif args.command == "review-result":
             output = review_result(store, args.group, read_json(args.evidence))
         elif args.command == "check":

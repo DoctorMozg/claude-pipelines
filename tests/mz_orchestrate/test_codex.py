@@ -132,9 +132,29 @@ def approved_envelope(
             "depends_on": [],
             "base_commit": git(repo, "rev-parse", "HEAD"),
             "status": "running",
+            "shipment": "S1_Mul",
+            "estimate_minutes": 10,
+        }
+        shipment: dict[str, object] = {
+            "id": "S1_Mul",
+            "title": "mul",
+            "repo": str(repo),
+            "parent": None,
+            "shared": [],
+            "standalone": "mul works merged alone",
         }
         dag = tmp_path / "dag.json"
-        dag.write_text(json.dumps({"task": "t1", "project": str(repo), "units": [selected]}))
+        dag.write_text(
+            json.dumps(
+                {
+                    "task": "t1",
+                    "project": str(repo),
+                    "delivery": "pr",
+                    "shipments": [shipment],
+                    "units": [selected],
+                }
+            )
+        )
         data: dict[str, object] = {
             "schema_version": 1,
             "procedure_version": "v1",

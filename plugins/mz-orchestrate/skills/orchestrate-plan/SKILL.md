@@ -1,15 +1,15 @@
 ---
 name: orchestrate-plan
 description: 'Plans a goal as parallel units for /orchestrate: interview, research, a plan doc and a reviewed DAG, then runs it. Use when the user says "plan this for orchestrate" or "plan it so agents can split it". Not for an existing plan (use orchestrate).'
-argument-hint: '[<goal> | @file:<brief> | resume [<task_name>]] [advisor:off]'
-allowed-tools: Agent, Skill, SendMessage, ToolSearch, mcp__t3-code__send_to_user, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+argument-hint: '[<goal> | @file:<brief> | resume [<task_name>]] [local] [advisor:off]'
+allowed-tools: Agent, Skill, SendMessage, ToolSearch, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__t3_background_wait, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(sha256sum *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate Plan
 
 ## Overview
 
-Turns a goal into a plan that `/orchestrate` can run without compiling it again. A short interview settles scope and acceptance, researchers read each repository in scope, and `orchestrate-planner` writes two files: a plan document with the goal, decisions, risks and open questions, and a `dag.json` whose units each carry a self-contained spec, owned paths, dependencies, a skill and a verify command. `dag.sh` lints the DAG, `orchestrate-dag-reviewer` reviews it, and the user approves plan and DAG together at one gate. That approval stands in for `/orchestrate`'s own DAG gate, so the run starts at once.
+Turns a goal into a plan that `/orchestrate` can run without compiling it again. A short interview settles scope and acceptance, researchers read each repository in scope, and `orchestrate-planner` writes two files: a plan document with the goal, decisions, risks and open questions, and a `dag.json` that groups its units into self-contained shipments, each ending as one pull request or one local landing, and whose units each carry a self-contained spec, owned paths, dependencies, a skill and a verify command. `dag.sh` lints the DAG, `orchestrate-dag-reviewer` reviews it, and the user approves plan and DAG together at one gate. That approval stands in for `/orchestrate`'s own DAG gate, so the run starts at once.
 
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`. Carry forward the open criteria, repository revisions or local changes, last verified result and next check. Recheck evidence whose inputs changed.
 
@@ -33,6 +33,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - `<goal>`: free text, the rest of the arguments. It may name other repositories by path.
 - `@file:<brief>`: a markdown file holding the goal and any constraints.
 - `resume [<task_name>]`: continue a planning run that stopped. Without a name, the newest `<PROJECT_ROOT>/.mz/task/*_orchestrate-plan_*` whose `Status` is `running` or `blocked`.
+- `local`: not part of the goal; the plan's `delivery` is `local`, so nothing will be pushed and each shipment lands into the start branch. Without it, `delivery` is `pr`, unless the goal says no PRs.
 - `advisor:off`: not part of the goal; skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`).
 - Nothing: ask in prose for the goal, since it is an open value. An empty answer stops the run.
 
@@ -40,7 +41,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 
 - **PROJECT_ROOT**: `${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}`, resolved once in setup.
 - **SKILL_DIR**: `${CLAUDE_SKILL_DIR}`; **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Expand both before reading a file, running a command or writing a dispatch prompt.
-- **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `brief.md`, `research_<n>.md`, `skills.md`, `dag.json`, `review_<n>.md` and `gate.md`.
+- **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `brief.md`, `research_<n>.md`, `skills.md`, `dag.json`, `dag.html`, `review_<n>.md` and `gate.md`.
 - **PLAN_DOC**: `<PROJECT_ROOT>/.mz/design/<task_name>.md`, the plan document.
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`. Never judge a DAG's lint result by hand.
 - **SCHEMA**: `<PLUGIN_ROOT>/skills/orchestrate/references/dag-schema.md`, the unit rules the planner and the reviewer share with `/orchestrate`.
@@ -67,7 +68,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 1. Parse the input as above. For `resume`, read the task state, compare the saved repository and artifact evidence with the current state, and retain outstanding criteria. If `Phase: done`, report the existing handoff and finish. Otherwise set `Status: running` and continue from the recorded phase after rechecking affected evidence. For `Phase: handoff`, continue at Step 3 of `phases/gate_handoff.md` without editing or re-approving the artifacts. Skip the rest of setup.
 1. Name the task `<YYYY_MM_DD>_orchestrate-plan_<slug>`, where the slug is a snake_case summary of the goal, at most 20 characters. Follow `<PLUGIN_ROOT>/shared/resume-protocol.md` for an existing task of that name.
 1. Run `printenv MZ_DEV_PIPE_AUTO_APPROVE` and record `unattended: true` only for the value `1`.
-1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: interview`, `Status: running`, `goal`, `unattended`, `plan: <PLAN_DOC>`, `dag: <TASK_DIR>/dag.json`.
+1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: interview`, `Status: running`, `goal`, `delivery` (`local` with the `local` input, otherwise `pr`), `unattended`, `plan: <PLAN_DOC>`, `dag: <TASK_DIR>/dag.json`.
 1. Read `<SKILL_DIR>/phases/research_plan.md` and follow it. At the plan gate, read `<SKILL_DIR>/phases/gate_handoff.md`.
 
 ## Common Rationalizations
@@ -83,7 +84,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 ## Red Flags
 
 - Writing `dag.json` or the plan document yourself instead of through `orchestrate-planner`.
-- A gate message without the rendered table and every unit's spec.
+- A gate message without the rendered table, the shipment blocks and every unit's spec.
 - Recording approval hashes for files that differ from the reviewed and presented plan and DAG.
 - Asking interview questions the goal or the code already answers.
 - Starting `/orchestrate` without matching plan and DAG approval hashes or after an unresolved Critical review.
@@ -112,4 +113,4 @@ Planning is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok`, the q
 
 > State persists to `.mz/task/<task_name>/state.md` under the project root, `${MZ_MEMORY_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}`, resolved once at the start of the run. Schema is **v2**: line 1 is `schema_version: 2`; line 2 is `Status:` with one of `pending`, `running`, `blocked`, `complete`, `aborted_by_user` or `failed`, lowercase and unquoted; then `Phase`, `Started`, `phase_complete` (boolean) and `what_remains` (YAML list of strings), with skill-specific keys below them. Milestones go in `Phase`; the reason for `blocked` or `failed` goes in `what_remains`. Set `phase_complete: false` on phase entry and `true` once the phase's artifacts are written and its gates pass. Refresh `what_remains` on every phase transition; it is `[]` when `Status` is `complete`. Write the file after every phase and before every gate, and re-read it after compaction. Record decisions worth recalling under a heading that reads exactly `## Decisions`, placed before `## Notes`; mz-memory harvests them only once `Status` is `complete`. Under a heading that reads exactly `## Lessons`, add one line whenever a review finding is accepted and fixed, a step fails, gate feedback corrects a mistake, or an approved approach is reversed, in the form `- (review|failure|correction|change) WHEN <situation> → <what to do> — WHY <cause>`, concrete and under about 40 words; mz-memory harvests lessons whatever the `Status`. Treat a legacy `completed` as `complete`. On reading a `schema_version: 1` or unversioned file, put `schema_version: 2` on line 1 and `Status` on line 2, add the missing keys, and log the upgrade. Leave a file with a higher `schema_version` untouched: ask whether to Restart (archive it), start New (`_v2`) or Abort, and stop if nobody can answer.
 
-Skill keys: `goal`, `unattended`, `repos` (absolute paths), `plan`, `dag`, `review_round`, the `reviewed_plan_sha256` and `reviewed_dag_sha256` when review passes, and `plan_sha256` and `dag_sha256` when the gate approves. Store the evidence and next check needed to resume in the current phase ledger. `Phase` moves through `interview`, `research`, `plan`, `review`, `gate`, `handoff` and `done`.
+Skill keys: `goal`, `unattended`, `delivery`, `repos` (absolute paths), `plan`, `dag`, `review_round`, the `reviewed_plan_sha256` and `reviewed_dag_sha256` when review passes, and `plan_sha256` and `dag_sha256` when the gate approves. Store the evidence and next check needed to resume in the current phase ledger. `Phase` moves through `interview`, `research`, `plan`, `review`, `gate`, `handoff` and `done`.

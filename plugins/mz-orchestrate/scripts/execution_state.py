@@ -119,6 +119,7 @@ def unit_digest(unit: Object) -> str:
                 "verify",
                 "depends_on",
                 "risk",
+                "shipment",
             )
         }
     )

@@ -179,6 +179,7 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
     merge: Object = {
         "unit": name,
         "repo": str(repo),
+        "shipment": text(unit.get("shipment")),
         "integration_worktree": str(worktree),
         "spec_digest": unit_digest(unit),
         "unit_head": unit_head,
@@ -197,6 +198,16 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         merge["review_attempts"] = cast(list[Json], attempts)
     with store.edit() as state:
         merges = obj(state["merges"])
+        for other in records(state, "merges"):
+            if (
+                other.get("integration_worktree") == str(worktree)
+                and other.get("shipment") != merge["shipment"]
+            ):
+                raise ExecutionError(
+                    f"worktree {worktree} already holds merges of shipment "
+                    f"{other.get('shipment')}, not {merge['shipment']}",
+                    3,
+                )
         live = merges.get(name)
         if (None if not isinstance(live, dict) else live | {"review_group": None}) != (
             None if existing is None else existing | {"review_group": None}
@@ -214,8 +225,9 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
     return merge
 
 
-def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
-    repo = repo.resolve()
+def group_create(store: Store, repo: Path | None, worktree: Path | None, snapshot: Path) -> Object:
+    if (repo is None) == (worktree is None):
+        raise ExecutionError("group needs exactly one of --repo or --worktree")
     snapshot = snapshot.absolute()
     if snapshot.exists() or snapshot.is_symlink():
         raise ExecutionError("review snapshot path already exists")
@@ -223,11 +235,20 @@ def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
         candidates = [
             value
             for value in records(state, "merges")
-            if value.get("repo") == str(repo) and value.get("review_group") is None
+            if value.get("review_group") is None
+            and (
+                value.get("integration_worktree") == str(worktree.resolve())
+                if worktree is not None
+                else value.get("repo") == str(cast(Path, repo).resolve())
+            )
         ]
         if not candidates:
             raise ExecutionError("no ungrouped merge evidence", 4)
-        worktree = Path(text(candidates[0].get("integration_worktree")))
+        # One group never spans shipments: pin to the first candidate's integration worktree.
+        pinned = text(candidates[0].get("integration_worktree"))
+        candidates = [item for item in candidates if item.get("integration_worktree") == pinned]
+        repo = Path(text(candidates[0].get("repo")))
+        worktree = Path(pinned)
         history = git(worktree, "rev-list", "--first-parent", "--reverse", "HEAD").splitlines()
         positions = {sha: index for index, sha in enumerate(history)}
         for candidate in candidates:
@@ -266,6 +287,8 @@ def group_create(store: Store, repo: Path, snapshot: Path) -> Object:
         group: Object = {
             "id": name,
             "repo": str(repo),
+            "shipment": candidates[0].get("shipment"),
+            "integration_worktree": str(worktree),
             "base": selected[0]["parent_commit"],
             "head": head,
             "units": [item["unit"] for item in selected],
@@ -446,7 +469,7 @@ def ready(store: Store) -> list[Json]:
             worktree = Path(text(dependency.get("integration_worktree")))
             for later in records(state, "merges"):
                 if (
-                    later.get("repo") != dependency.get("repo")
+                    later.get("integration_worktree") != dependency.get("integration_worktree")
                     or text(later.get("unit")) in passed_units
                 ):
                     continue
@@ -454,6 +477,46 @@ def ready(store: Store) -> list[Json]:
                     worktree, text(dependency.get("merge_commit")), text(later.get("merge_commit"))
                 ) and set(strings(dependency["paths"])) & set(strings(later["paths"])):
                     blocked = True
-        if not blocked:
+        if not blocked and all(
+            synced_with_parents(store, unit, units[name], obj(merges[name]))
+            for name in change_dependencies
+        ):
             eligible.append(value)
     return eligible
+
+
+def shipment_branch(store: Store, shipment: str) -> str:
+    for value in cast(list[Json], store.dag().get("shipments", [])):
+        record = obj(value)
+        if record.get("id") == shipment:
+            branch = record.get("branch")
+            return (
+                branch
+                if isinstance(branch, str) and branch
+                else (f"orchestrate/{text(store.dag().get('task'))}/{shipment}")
+            )
+    raise ExecutionError(f"unknown shipment: {shipment}")
+
+
+def synced_with_parents(store: Store, unit: Object, dependency: Object, merge: Object) -> bool:
+    """A dependent needs its own shipment's branch to hold an ancestor shipment's merge."""
+    own, parent = text(unit.get("shipment")), text(dependency.get("shipment"))
+    if own == parent:
+        return True
+    branch = shipment_branch(store, own)
+    repo = Path(text(merge.get("repo")))
+    exists = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+        capture_output=True,
+        check=False,
+    )
+    # A branch that doesn't exist yet is created from the parent tip at first dispatch.
+    if exists.returncode or ancestor(repo, text(merge.get("merge_commit")), f"refs/heads/{branch}"):
+        return True
+    logging.warning(
+        "unit %s not ready: parent shipment %s not merged into %s yet",
+        unit.get("id"),
+        parent,
+        branch,
+    )
+    return False

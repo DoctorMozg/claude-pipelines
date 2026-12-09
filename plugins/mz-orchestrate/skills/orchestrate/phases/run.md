@@ -1,6 +1,6 @@
 # Phase 2: Run the DAG
 
-Expand `<PROJECT_ROOT>`, `<SKILL_DIR>`, `<PLUGIN_ROOT>` and `<TASK_DIR>` before every Read, command and dispatch prompt. `DAG` is `<TASK_DIR>/dag.json`; `dag.sh` and `integrate.sh` are the scripts under `<PLUGIN_ROOT>/scripts/`. Every unit status change goes through `dag.sh mark`, and state.md records only the phase, the integration worktrees and any gate that is waiting.
+Expand `<PROJECT_ROOT>`, `<SKILL_DIR>`, `<PLUGIN_ROOT>` and `<TASK_DIR>` before every Read, command and dispatch prompt. `DAG` is `<TASK_DIR>/dag.json`; `dag.sh` and `integrate.sh` are the scripts under `<PLUGIN_ROOT>/scripts/`. Every unit status change goes through `dag.sh mark` and every shipment status change through `dag.sh ship-mark`; state.md records only the phase, the integration worktrees (one per shipment) and any gate that is waiting.
 
 Execution evidence lives in `<TASK_DIR>/execution.json`, schema version 1. In commands below, `EXEC` expands to `python3 <PLUGIN_ROOT>/scripts/execution.py --dag <DAG> --state <TASK_DIR>/execution.json`. `EXEC init` creates or validates it; unsupported versions stop the run without overwriting evidence. DAG remains the source of unit status; the sidecar distinguishes implemented, merged and reviewed. Read `<SKILL_DIR>/phases/review_groups.md` before the first merge.
 
@@ -8,7 +8,9 @@ For long deterministic checks and evals on a fixed worktree, save the normal che
 
 You orchestrate only. Workers write the code; the resolver resolves conflicts; you dispatch, merge, verify and ask.
 
-While `Phase` is `run` or `final`, every status message you post, whether a watchdog check, a merge, a wave rollup, a result or a gate, ends with the line `dag.sh DAG summary <UNIT_DEADLINE in minutes> <MAX_WORKERS>` prints, quoted as it is. It counts the units done, running and waiting, the dependency waves left, and the time left, from how long the finished units took. Refer to a unit by its id, which already carries its name.
+While `Phase` is `run` or `ship`, every status message you post, whether a watchdog check, a merge, a wave rollup, a result or a gate, ends with the line `dag.sh DAG summary <UNIT_DEADLINE in minutes> <MAX_WORKERS>` prints, quoted as it is. It counts the units done, running and waiting, the dependency waves left, and the time left, from how long the finished units took. Refer to a unit by its id, which already carries its name.
+
+Every watchdog line and every progress update also regenerates `<TASK_DIR>/dag.html` through DAG_VIEW and shows it, as SKILL.md says. Do it after the line is written, so a failed script or render never delays the status message.
 
 Read `<SKILL_DIR>/phases/backends.md` before the first dispatch: it says how each backend is dispatched, how its result comes back, and how silent units are caught.
 
@@ -16,7 +18,7 @@ Read `<SKILL_DIR>/phases/backends.md` before the first dispatch: it says how eac
 
 Run this step only when resuming a task whose `Phase` is `run`. The old session's subagents and headless sessions died with it; peers, `--bg` sessions and git kept the truth.
 
-1. For each repository under `integration`: when `git -C <worktree> rev-parse -q --verify MERGE_HEAD` succeeds, a merge was cut short: `integrate.sh abort <worktree>`. Then run Step 1's `init` again, which reuses the worktree.
+1. For each shipment under `integration`: when `git -C <worktree> rev-parse -q --verify MERGE_HEAD` succeeds, a merge was cut short: `integrate.sh abort <worktree>`. When its worktree folder is gone but its status in `dag.sh DAG ship-list` is `running`, `done` or `verified`, run Step 2's `init` again, which checks the branch out into a new worktree. A shipment that is `open`, `landed`, `merged`, `skipped` or `blocked` needs nothing here; the shipment flows below pick up the rest.
 1. When REGISTRY lists attached peers, re-attach them, because their attachment names the old session's address: invoke `mz-orchestrate:orchestrate-attach` with each peer's name and its stored `role.note`.
 1. For each unit `dag.sh DAG list done` prints with `kind: change`: merge it (Step 4).
 1. For each unit `dag.sh DAG list running`:
@@ -27,17 +29,31 @@ Run this step only when resuming a task whose `Phase` is `run`. The old session'
    - Otherwise inspect its surviving worktree and local execution sidecar first. Use `phase-resume` for each recorded phase, in order; retain valid artifacts and enter only the first invalid phase through a fresh worker as backends.md describes. Changed spec, base, dependency, procedure, inputs or artifacts invalidate recovery. Never resume a reviewer session. If no compatible phase survived, preserve useful failure evidence, clean up as in Step 4, then `dag.sh DAG requeue <id>`; this lost attempt does not count.
 1. When a checkpoint was running, query its saved `checkpoint_request` with `EXEC check-status` and continue Step 4b. Keep its probe until the job reaches a terminal state. Start an unknown check or restart a lost one on the same fixed probe when retry is safe. If an older checkpoint has no saved request, reconcile its probe and schedule a fresh checkpoint.
 1. Read the group review isolation policy from `EXEC init`. Reconcile every merged change with its recorded merge commit and integration worktree using `record-merge`, then resume pending groups on their frozen snapshots. In optional mode, also retry each group marked `unavailable` once on resume. Dispatch fresh reviewers and submit new evidence under the existing group ID. If the review still cannot complete, report the blocker. Do not release dependents through raw DAG status.
+1. For each shipment `dag.sh DAG ship-list done` and `ship-list verified` print, resume its ship flow at the step its status implies, as ship.md, Step 0, says. Its units are not touched.
 1. Say in chat what was merged, re-queued and asked, then continue with Step 2.
 
 ## Step 1: Prepare
 
-1. For each repository in `repos`, run `integrate.sh init <repo> <task_name> <PROJECT_ROOT>/.mz/worktrees/<task_name>/<repo basename>`. Record `start_branch`, `start_checkout`, `integration_branch`, `worktree` and `tip` for it in state under `integration`. When the repository is a `--bg` session's worktree, `start_branch` and `start_checkout` are the branch and checkout the session left, not the worktree's own. When it prints `dirty=yes`, tell the user in one line that uncommitted edits in their checkout are not part of the run; `dirty=unknown` means the session can't see them.
-1. Read the group review isolation policy from `EXEC init`. Detect tooling once per repository with `mz-dev-pipe:pipeline-tooling-detector` (existing model pin), writing `<TASK_DIR>/final/<repo basename>/tooling.md`; reuse that named artifact only while its configuration inputs match. Take the baseline directly with `EXEC check --request <JSON file>` using the repository test command, worktree, timeout and `cache_context: null`. Save the receipt and full log under checkpoints; record actual pre-existing failing tests as `baseline_failures` and `checkpoint: <tip>`. A repository without a test command gets `checkpoint: off`. A file existing is not proof a check is current.
+1. Read the group review isolation policy from `EXEC init`. Detect tooling once per repository in `repos` with `mz-dev-pipe:pipeline-tooling-detector` (existing model pin), writing `<TASK_DIR>/final/<repo basename>/tooling.md`; reuse that named artifact only while its configuration inputs match. No worktree exists yet: each shipment gets its own at its first dispatch, in Step 2.
+1. Write the `delivery` state key from `dag.json` (`jq`-free: `dag.sh DAG render` prints `Delivery: <mode>` on its first line). `dag.json` wins over state.
 1. Set `Phase: run`, `phase_complete: false`.
 
 ## Step 2: Dispatch ready units
 
-Run `EXEC ready` and `dag.sh DAG list running`. The helper intersects DAG readiness/exclusive rules with current passing review evidence. Choose each eligible unit's backend as backends.md says while a slot is free. Never use `dag.sh DAG ready` alone for dispatch. When review is the only thing preventing progress, close the pending cohort and run Step 4c; do not wait indefinitely for three units. Review jobs share worker slots; unrelated ready work continues as results arrive. An `exclusive` unit runs alone.
+Run `EXEC ready` and `dag.sh DAG list running`. The helper intersects DAG readiness/exclusive rules with current passing review evidence, and holds a stacked unit until its shipment's branch contains the merge commit of every dependency in the parent shipment. Choose each eligible unit's backend as backends.md says while a slot is free. A shipment's suite and review, run by ship.md, take worker slots like any unit. Never use `dag.sh DAG ready` alone for dispatch. When review is the only thing preventing progress, close the pending cohort and run Step 4c; do not wait indefinitely for three units. Review jobs share worker slots; unrelated ready work continues as results arrive. An `exclusive` unit runs alone.
+
+### Open the shipment
+
+A shipment has no worktree until its first unit is dispatched. Before building that unit's envelope:
+
+1. Pick the base ref. A root shipment starts from the start branch: `HEAD` for the first shipment of a repository, afterwards the `start_branch` recorded for it. A stacked shipment starts from its parent's branch, `orchestrate/<task_name>/<parent>`, which exists because the parent's first unit was dispatched before this one became ready.
+1. `integrate.sh init <repo> <task_name> <shipment> <base ref> <PROJECT_ROOT>/.mz/worktrees/<task_name>/<shipment>`. Record `start_branch`, `start_checkout`, `integration_branch`, `worktree` and `tip` under `integration.<shipment>`, with `repo` and, for `delivery: pr`, `remote: origin`. When the repository is a `--bg` session's worktree, `start_branch` and `start_checkout` are the branch and checkout the session left, not the worktree's own. When it prints `dirty=yes`, tell the user once per repository that uncommitted edits in their checkout are not part of the run; `dirty=unknown` means the session can't see them.
+1. `dag.sh DAG ship-mark <shipment> running branch=<integration_branch> base_branch=<start branch, or the parent's integration branch>`.
+1. Take the baseline in the new worktree directly with `EXEC check --request <JSON file>` using the repository test command, worktree, timeout and `cache_context: null`. Save the receipt and full log under checkpoints; record actual pre-existing failing tests as `baseline_failures` and `checkpoint: <tip>` for this shipment. A repository without a test command gets `checkpoint: off`. A file existing is not proof a check is current.
+
+### Sync a stacked shipment
+
+Before each dispatch into a stacked shipment, bring its parent in: `integrate.sh merge <worktree> orchestrate/<task_name>/<parent> "orch sync <parent>"`, then verify it as Step 4 verifies any merge. `state=up-to-date` needs nothing. On `state=staged`, run the repository's test command from tooling through `EXEC check` in the worktree; with none, there is nothing to run. Exit 3 goes to `orchestrate-merge-resolver` as Step 4.3 says, with `sync` as the unit id. Then `integrate.sh conclude <worktree>` and record the new `tip`. A red sync is aborted and goes to Step 5 with reason `red after parent sync`.
 
 ### Design decisions before dispatch
 
@@ -47,7 +63,7 @@ Read the approved unit spec and any deferred dependency questions before marking
 
 For each unit:
 
-1. Its base is the current `tip` of its repository's integration worktree (`git -C <integration worktree> rev-parse HEAD`). Its branch is `orch/<task_name>/<id>` on the first attempt and `orch/<task_name>/<id>.<attempt>` on a retry, so a failed attempt's branch and worktree stay for inspection.
+1. Its base is the current `tip` of its shipment's integration worktree (`git -C <integration worktree> rev-parse HEAD`), after the shipment is open and, when it is stacked, synced. Its branch is `orch/<task_name>/<id>` on the first attempt and `orch/<task_name>/<id>.<attempt>` on a retry, so a failed attempt's branch and worktree stay for inspection.
 
 1. `dag.sh DAG mark <id> running base_commit=<base> branch=<branch> deadline=<now plus UNIT_DEADLINE> extended=no`.
 
@@ -81,7 +97,7 @@ Take the last `ORCH-RESULT` envelope in the worker's output or message (for a T3
 
 - **`DONE` or `DONE_WITH_CONCERNS`, `kind: change`.** Require `verify: pass` for the reported branch tip and check that `head-commit` equals that tip. Missing, stale or failed worker verification follows the failure path. Run `integrate.sh scope <repo> <base_commit> <branch> <owns globs…>`. Any file it prints is outside the unit's `owns`: go to Step 5 with reason `edited outside owns`. Otherwise `dag.sh DAG mark <id> done head_commit=<sha> result=<one line>` and merge it (Step 4). Keep the concerns for the final summary. For an `mz-dev-pipe:optimize` unit, the one line is the metric with its baseline and banked values from the worker's results block, such as `p50 latency ms: 16.2 → 4.1`, because the final phase measures it again against that value.
 - **`DONE` or `DONE_WITH_CONCERNS`, `kind: review` or `kind: context`.** `dag.sh DAG mark <id> done result=<TASK_DIR>/units/<id>.md`, keep review findings for the final summary, and clean up as in Step 4. A context unit whose `--- report ---` is `none` has nothing for its dependents: treat it as `FAILED` with note `no report`.
-- **`BLOCKED`, final review unit.** Mark the review blocked, retaining the blocker and saved report. Follow final.md for fallback, coverage recovery and triage. A partial report is evidence for that procedure; it cannot complete the review gate.
+- **`BLOCKED`, final review unit.** Mark the review blocked, retaining the blocker and saved report. Follow ship.md for fallback, coverage recovery and triage. A partial report is evidence for that procedure; it cannot complete the review gate.
 - **`FAILED`, or verify `fail`.** Before retrying, retain phase and check evidence. Repair only the failed phase and invalid successors on a compatible surviving worktree; run fresh reviewers where review is invalid. Never replay research/planning or valid test authorship merely because a later check failed. If recovery cannot be validated, retry fresh. The existing `MAX_AUTO_RETRIES` bound still applies; then Step 5 with reason `failed twice`.
 - **`BLOCKED`.** Normally Step 5 with the worker's question and options. An authenticated approved-unit result with `verify: not-run`, `retry: test-review-findings` and `retry-evidence: <absolute path>` may use the remaining `MAX_AUTO_RETRIES` allowance for one retained-worktree continuation. Require the original worktree, branch and base to match and be safely re-enterable. Record the blocked attempt and count the new attempt through `dag.sh DAG mark` transitions out of and back into `running`. Pass the retry evidence path as `recovery-evidence:` in the envelope, preserving the approved spec and contract bytes. Keep the same branch, base and worktree and start a fresh worker. It revalidates the evidence before dispatching fresh reviewers. If any prerequisite fails, return to Step 5.
 - **`REFUSED`.** Step 5 with the refusal reason.
@@ -92,32 +108,40 @@ A unit that ends any way but merged and whose branch adds no commits (`git -C <r
 
 ## Step 4: Merge
 
-Merges into one repository run one at a time, in the order results arrive. Each repository has its own integration worktree; use the one for the unit's `repo`. Use the exact approved command as the unit's verification on both the worker and integration paths. If the command needs to change, use the out-of-plan gate. Checkpoints and final verification still run the full suite.
+Merges into one shipment's worktree run one at a time, in the order results arrive; shipments merge independently. Use the integration worktree of the unit's `shipment`. Use the exact approved command as the unit's verification on both the worker and integration paths. If the command needs to change, use the out-of-plan gate. Checkpoints and final verification still run the full suite.
 
 1. `integrate.sh merge <integration worktree> <branch> "orch merge <id>: <title>"`.
 1. `state=up-to-date`: the unit added nothing. Still record its verified identity and review coverage; `merged` alone cannot satisfy a dependency. Use an existing recorded merge containing its head when one exists; otherwise record an explicit no-change concern and keep dependents gated until review is resolved. Do not fabricate a merge receipt.
 1. Exit 3 with `conflicted=<file>` lines: dispatch `orchestrate-merge-resolver` (model: **opus**, as pinned) with the integration worktree, the conflicted files, `DAG`, the unit id, the ids of merged units whose `owns` cover those files, and their verify commands. On `DONE`, continue with 4. On anything else, `integrate.sh abort <integration worktree>` and go to Step 5 with reason `merge conflict` and the resolver's report.
 1. Run the unit's `verify` through `EXEC check --compact --request <JSON file>` in the **integration worktree with its staged merge/index**, never the worker checkout. Default `cache_context` is null; reuse requires the complete explicit context in review_groups.md. Report status, observed duration and log path. Inspect relevant log sections for an ambiguous failure or baseline comparison. Red: `integrate.sh abort <integration worktree>` and Step 5 with reason `red after merge`.
 1. `integrate.sh conclude <integration worktree>`, record the new `tip`, `dag.sh DAG mark <id> merged`, then `EXEC record-merge --unit <id> --worktree <integration worktree> --commit <tip>`. Preserve required worker evidence before cleanup: `integrate.sh cleanup <repo> <worktree> <branch> <integration_branch>`, followed by removal of the harness worktree branch when safe. A failed receipt stops dependent dispatch; do not treat the completed Git merge as reviewed. Fresh sessions also run `session.sh forget <worktree>` after evidence transfer; a failed forget is reported without changing verification outcome.
-1. `integrate.sh merges <integration worktree> <checkpoint>` lists the merges since the repository's last green checkpoint. With `CHECKPOINT_EVERY` or more, and no checkpoint already running for this repository and no `checkpoint: off`, start Step 4b.
+1. `integrate.sh merges <integration worktree> <checkpoint>` lists the merges since the shipment's last green checkpoint. With `CHECKPOINT_EVERY` or more, and no checkpoint already running for this shipment and no `checkpoint: off`, start Step 4b.
 
-Then run Step 4c when a risk unit, three-unit/400-line bound, frontier exhaustion or waiting dependent closes a cohort; otherwise return to Step 2.
+Then run Step 4c when a risk unit, three-unit/400-line bound, frontier exhaustion or waiting dependent closes a cohort, and Step 4d when this merge or review may have finished the shipment; otherwise return to Step 2.
 
 ## Step 4b: Checkpoint
 
-A unit's own `verify` passing on the merged tree doesn't show that the other units' tests still pass. A checkpoint runs the full suite on a fixed commit in a probe worktree, `<PROJECT_ROOT>/.mz/worktrees/<task_name>/<repo basename>.probe`, so merges and dispatch go on while it runs.
+A unit's own `verify` passing on the merged tree doesn't show that the other units' tests still pass. A checkpoint runs the full suite on a fixed commit in a probe worktree, `<PROJECT_ROOT>/.mz/worktrees/<task_name>/<shipment>.probe`, so merges and dispatch go on while it runs. Checkpoints belong to a shipment worktree, not to the repository.
 
-1. `integrate.sh probe <repo> <probe> <tip>`. Save the checkpoint-specific request for that probe and record its path as `checkpoint_request` alongside `checkpoint_running: <tip>`. Start it through `EXEC check-start --request <path>`. Say in chat `Checkpoint <repo basename> at <tip short sha>: <n> merges`. Continue independent merges and check job status on a liveness wakeup or before finish. Keep a watchdog wakeup scheduled while any checkpoint is pending, even with no workers.
+1. `integrate.sh probe <repo> <probe> <tip>` with the shipment's tip. Save the checkpoint-specific request for that probe and record its path as `checkpoint_request` alongside `checkpoint_running: <tip>`. Start it through `EXEC check-start --request <path>`. Say in chat `Checkpoint <shipment> at <tip short sha>: <n> merges`. Continue independent merges and check job status on a liveness wakeup or before finish. Keep a watchdog wakeup scheduled while any checkpoint is pending, even with no workers.
 1. When the job completes, read its artifact. A helper error or invalid input is a blocked checkpoint, even when the command exited zero. Apply the existing baseline-failure policy only to an actual test result with valid inputs and log. On green, set `checkpoint: <that tip>` and remove `checkpoint_running` and `checkpoint_request`.
 1. Red: bisect the merges between `checkpoint` and checked tip with deterministic `EXEC check` runs in the probe. Keep the half with the first new failure until one merge remains; its subject names the unit. Three merges need at most two additional suite runs, with no model runner per command.
-1. Dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with the Phase 1 compile prompt plus `Checkpoint fix: add one change unit with an id of CK<n> followed by a name for the broken tests, such as CK1_Search_Tests, and exclusive: true that makes these tests pass again: <the new failures, verbatim>. They broke at the merge of unit <id> (<title>); its diff is git -C <repo> show <merge sha>. Use mz-dev-pipe:debug, and a verify that runs the repository's full suite. Make every pending unit that owns a file it needs depend on it. Keep every other unit unchanged.` Run `dag.sh DAG lint <REGISTRY>` and show `dag.sh DAG render` in chat. Because the fix unit is `exclusive`, `ready` starts nothing else until it has run, so no other unit builds on the broken tree. Remove `checkpoint_running`; `checkpoint` stays at the last green tip, so the fix unit's merge brings the next checkpoint.
+1. Dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with the Phase 1 compile prompt plus `Checkpoint fix: add one change unit in shipment <shipment> with an id of CK<n> followed by a name for the broken tests, such as CK1_Search_Tests, and exclusive: true that makes these tests pass again: <the new failures, verbatim>. They broke at the merge of unit <id> (<title>); its diff is git -C <repo> show <merge sha>. Use mz-dev-pipe:debug, and a verify that runs the repository's full suite. Make every pending unit that owns a file it needs depend on it. Keep every other unit unchanged.` Run `dag.sh DAG lint <REGISTRY>` and show `dag.sh DAG render` in chat. Because the fix unit is `exclusive`, `ready` starts nothing else until it has run, so no other unit builds on the broken tree. Remove `checkpoint_running`; `checkpoint` stays at the last green tip, so the fix unit's merge brings the next checkpoint.
 1. When the fix unit itself fails, Step 3 handles it like any unit, and its second failure reaches Step 5.
 
 Add a `## Lessons` line when the culprit's `owns` or `verify` should have covered the broken tests.
 
 ## Step 4c: Grouped production review
 
-Follow `<SKILL_DIR>/phases/review_groups.md`. `EXEC group --repo <repo> --snapshot-path <unique new path>` freezes the next bounded group. Dispatch its independent code and design reviews under the effective isolation policy, then record actual evidence with `EXEC review-result --group <id> --evidence <JSON file>`. A failed or unavailable review keeps dependents gated. Every pending group must finish or be explicitly reported before entering final review. Continue handling unrelated unit results while reviews run.
+Follow `<SKILL_DIR>/phases/review_groups.md`. `EXEC group --worktree <shipment integration worktree> --snapshot-path <unique new path>` freezes the next bounded group of that shipment. Dispatch its independent code and design reviews under the effective isolation policy, then record actual evidence with `EXEC review-result --group <id> --evidence <JSON file>`. A failed or unavailable review keeps dependents gated. Every pending group of a shipment must finish or be explicitly reported before the shipment is `done`. Continue handling unrelated unit results while reviews run.
+
+## Step 4d: A shipment is done
+
+After each merge, skip and group result, check the shipments `dag.sh DAG ship-list running` prints. A shipment is finished when every one of its change units is `merged` or `skipped` and no cohort of it is pending or running. Read its units from `dag.sh DAG render`, which groups them by shipment.
+
+- At least one change merged and every group has current passing evidence: `dag.sh DAG ship-mark <shipment> done`, then start its ship flow, ship.md Step 1, now. Dispatch goes on meanwhile, and the flow's suite, review and fix units use worker slots like any other unit. Do not wait for sibling shipments.
+- Every change unit skipped: `dag.sh DAG ship-mark <shipment> skipped note=<why>`. A stacked child of a skipped shipment has all its units skipped as well, so it ends `skipped` the same way.
+- A unit still `blocked` or `failed` keeps the shipment `running`; Step 6 reports it.
 
 ## Step 5: The out-of-plan gate
 
@@ -157,9 +181,10 @@ Still running: <ids, or none>
 
 Add a `## Lessons` line in state when the cause is one a later plan should avoid, such as a shared file left out of `owns`. Journal the gate as `<PLUGIN_ROOT>/shared/approval-gate.md` says, then go back to Step 2.
 
-## Step 6: Finish
+## Step 6: Finish dispatching
 
-The run is over when no units are running, `EXEC ready` is empty, no checkpoint/review is running, and every merged change has current passing group evidence. An empty ready set with unreviewed work triggers Step 4c, not finalization. Failed or unavailable reviews are explicit open blockers. Run `integrate.sh unprobe <repo> <probe>` for each checkpoint probe, retain review evidence and snapshots while needed, show `dag.sh DAG render`, set `phase_complete: true`, and read `<SKILL_DIR>/phases/final.md`:
+The run is over when no units are running, `EXEC ready` is empty, no checkpoint/review is running, and every merged change has current passing group evidence. An empty ready set with unreviewed work triggers Step 4c, not shipping. Failed or unavailable reviews are explicit open blockers. Run `integrate.sh unprobe <repo> <probe>` for each checkpoint probe, retain review evidence and snapshots while needed, show `dag.sh DAG render`, set `Phase: ship`, `phase_complete: true`, and read `<SKILL_DIR>/phases/ship.md`:
 
-- After Abort, or when no change unit is `merged`, go straight to its Step 7, the report; nothing lands.
-- Otherwise start at its Step 1. A fix round from its Step 5 comes back here too, and returns to Step 1 with the next `final_round`.
+- A shipment still `running` here holds a unit that ended `blocked` or `failed`: `dag.sh DAG ship-mark <shipment> blocked note=unit <id> <status>`, and Step 4d never ships it.
+- After Abort, or when no change unit is `merged`, go straight to ship.md's Step 8, the report; nothing ships.
+- Otherwise ship.md Step 8 waits on the shipment flows still open. A fix round from ship.md Step 5 comes back to Step 2 with `Phase: run`, and Step 4d starts that shipment's flow again with its next `final_round`.

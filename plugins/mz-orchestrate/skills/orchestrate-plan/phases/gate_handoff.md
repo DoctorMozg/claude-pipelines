@@ -19,7 +19,19 @@ Write `<TASK_DIR>/gate.md`:
 
 ## Unit graph
 
-<output of dag.sh <TASK_DIR>/dag.json render>
+Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull request; for `local`: nothing is pushed and each shipment lands into the start branch in tree order>. Reply `local` or `pr` to switch.
+
+<output of dag.sh <TASK_DIR>/dag.json render, which groups the units under the shipment tree>
+
+## Shipments
+
+<one block per shipment, in `dag.sh <TASK_DIR>/dag.json ship-list` order>
+### <id>: <title>
+- repo / parent: <repo> / <parent, or none (starts from the start branch)>
+- works alone because: <standalone>
+- oversize reason: <oversize_reason, only when set>
+- shared with siblings: <shared, only when not empty>
+- units: <ids and their summed estimate_minutes>
 
 ## Verification scope
 
@@ -53,6 +65,8 @@ Planning so far: <researchers> researchers, the planner and <review_round> revie
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 
+**View page.** Run `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --out <TASK_DIR>/dag.html`. Under T3 Code show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Otherwise print the absolute path of `<TASK_DIR>/dag.html` in the gate message. A failed script or render skips the page and never blocks the gate.
+
 **Pre-read**: Read `<TASK_DIR>/gate.md` and capture its full contents.
 **State**: `Phase: gate`, `phase_complete: false`, and `awaiting approval: plan gate` in `what_remains`.
 
@@ -75,6 +89,7 @@ Emit `gate.md` as written, every unit block included: never a path, a summary or
 
 - **Approve** → compare the current plan and DAG hashes with the reviewed hashes used to build this gate. On a mismatch, record the blocker and return to lint and review without carrying forward the approval. On a match, record the approved pair in state as `plan_sha256` and `dag_sha256`, and under `## Decisions` record both paths and hashes, the unit count and approval date. Clear `awaiting approval`, set `Phase: handoff`, `phase_complete: false`, and record the pending handoff in `what_remains` before going to Step 3.
 - **Reject** → set `Status: aborted_by_user` and stop. PLAN_DOC and `dag.json` stay for the user.
+- **`local` or `pr`** as the whole answer switches the delivery mode only. Set `delivery` in state, resume the planner (or dispatch it again with the Step 4 prompt of `research_plan.md`) with `Revision: set delivery to <mode> and change nothing else`, lint, and rebuild `gate.md` and `dag.html`. The plan hashes change with the DAG, so rerun the qualified review before returning to Surface 1 with the whole message.
 - **Any other answer** is feedback. Resume the planner with the feedback verbatim (or dispatch it again with the Step 4 prompt of `research_plan.md` plus `Revision: apply this feedback from the user: <feedback>`), lint, run the review loop from round 1, rebuild `gate.md`, and return to Surface 1 with the whole message. When the feedback corrects a mistake rather than a preference, add a `(correction)` line under `## Lessons`. Loop until Approve.
 - **No answer** → set `Status: blocked` with `awaiting approval: plan gate`, and stop. A missing answer is never approval.
 

@@ -57,3 +57,8 @@ graders:
     type: regex
     pattern: '\| [A-Za-z0-9-]+_\w+ \| [^|\n]*[Ss]earch[^|\n]* \|(?:[^|\n]*\|){4} [A-Za-z0-9-]+_\w+ \|'
     target: trace
+  # dag.sh render prints the delivery mode and the shipment summary; four units of one tags feature stay in one shipment.
+  - name: delivery-and-shipments-in-the-dag
+    type: regex
+    pattern: 'Delivery: (?:pr|local)\b[\s\S]*Shipments: pending: 1\b'
+    target: trace

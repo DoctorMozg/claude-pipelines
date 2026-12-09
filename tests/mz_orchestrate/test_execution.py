@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict, cast
 
@@ -30,6 +30,8 @@ class Unit(TypedDict):
     base_commit: str
     head_commit: str
     exclusive: bool
+    shipment: str
+    estimate_minutes: int
 
 
 @dataclass
@@ -40,6 +42,8 @@ class Execution:
     sidecar: Path
     env: dict[str, str]
     units: list[Unit]
+    extra_shipments: list[Object] = field(default_factory=list)
+    stderr: str = ""
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(
@@ -54,11 +58,47 @@ class Execution:
         return result.stdout.strip()
 
     def write_dag(self) -> None:
+        shipment: Object = {
+            "id": "S1_Main",
+            "title": "Main",
+            "repo": str(self.repo),
+            "parent": None,
+            "shared": [],
+            "standalone": "works merged alone",
+        }
         self.dag.write_text(
-            json.dumps({"task": "t", "project": str(self.repo), "units": self.units})
+            json.dumps(
+                {
+                    "task": "t",
+                    "project": str(self.repo),
+                    "delivery": "pr",
+                    "shipments": [shipment, *self.extra_shipments],
+                    "units": self.units,
+                }
+            )
         )
 
-    def unit(self, name: str, *depends: str, kind: str = "change") -> Unit:
+    def shipment(self, name: str, parent: str | None = None) -> Path:
+        """Add a shipment with its own integration worktree on branch orchestrate/t/<name>."""
+        self.extra_shipments.append(
+            {
+                "id": name,
+                "title": name,
+                "repo": str(self.repo),
+                "parent": parent,
+                "shared": [],
+                "standalone": "works merged alone",
+            }
+        )
+        base = f"orchestrate/t/{parent}" if parent else "main"
+        path = self.root / f"integration-{name}"
+        self.git("worktree", "add", "-q", "-b", f"orchestrate/t/{name}", str(path), base)
+        self.write_dag()
+        return path
+
+    def unit(
+        self, name: str, *depends: str, kind: str = "change", shipment: str = "S1_Main"
+    ) -> Unit:
         value: Unit = {
             "id": name,
             "title": name,
@@ -73,6 +113,8 @@ class Execution:
             "base_commit": self.git("rev-parse", "HEAD"),
             "head_commit": "",
             "exclusive": False,
+            "shipment": shipment,
+            "estimate_minutes": 10,
         }
         self.units.append(value)
         self.write_dag()
@@ -96,6 +138,7 @@ class Execution:
             timeout=30,
         )
         assert result.returncode == code, result.stdout + result.stderr
+        self.stderr = result.stderr
         return cast(Json, json.loads(result.stdout))
 
     def request(self, name: str, data: Object) -> Path:
@@ -107,22 +150,31 @@ class Execution:
         return cast(Object, json.loads(self.sidecar.read_text()))
 
     def merge(
-        self, name: str, path: str | None = None, lines: int = 1, *, record: bool = True
+        self,
+        name: str,
+        path: str | None = None,
+        lines: int = 1,
+        *,
+        record: bool = True,
+        worktree: Path | None = None,
+        shipment: str = "S1_Main",
     ) -> Unit:
+        where = worktree or self.repo
         value = next((item for item in self.units if item["id"] == name), None)
         if value is None:
-            value = self.unit(name)
-        base = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", "-b", name)
-        target = self.repo / (path or f"src/{name}/value.txt")
+            value = self.unit(name, shipment=shipment)
+        integration = self.git("branch", "--show-current", cwd=where)
+        base = self.git("rev-parse", "HEAD", cwd=where)
+        self.git("checkout", "-q", "-b", name, cwd=where)
+        target = where / (path or f"src/{name}/value.txt")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("".join(f"line {number}\n" for number in range(lines)))
-        self.git("add", "--", str(target.relative_to(self.repo)))
-        self.git("commit", "-q", "-m", name)
+        self.git("add", "--", str(target.relative_to(where)), cwd=where)
+        self.git("commit", "-q", "-m", name, cwd=where)
         value["base_commit"] = base
-        value["head_commit"] = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", "main")
-        self.git("merge", "-q", "--no-ff", name, "-m", f"merge {name}")
+        value["head_commit"] = self.git("rev-parse", "HEAD", cwd=where)
+        self.git("checkout", "-q", integration, cwd=where)
+        self.git("merge", "-q", "--no-ff", name, "-m", f"merge {name}", cwd=where)
         value["status"] = "merged"
         self.write_dag()
         if record:
@@ -131,16 +183,15 @@ class Execution:
                 "--unit",
                 name,
                 "--worktree",
-                self.repo,
+                where,
                 "--commit",
-                self.git("rev-parse", "HEAD"),
+                self.git("rev-parse", "HEAD", cwd=where),
             )
         return value
 
-    def group(self, name: str = "snapshot") -> Object:
-        return cast(
-            Object, self.run("group", "--repo", self.repo, "--snapshot-path", self.root / name)
-        )
+    def group(self, name: str = "snapshot", worktree: Path | None = None) -> Object:
+        scope = ("--worktree", worktree) if worktree else ("--repo", self.repo)
+        return cast(Object, self.run("group", *scope, "--snapshot-path", self.root / name))
 
     def evidence(self, group: Object, **overrides: Json) -> Path:
         artifact = self.root / f"{group['id']}-review.md"
@@ -621,3 +672,105 @@ def test_integration_head_as_unit_head_cannot_hide_risky_merge_diff(
     assert group["paths"] == ["auth/session.py"]
     records = cast(dict[str, Object], execution.state()["merges"])
     assert records["A_Unit"]["risky"] is True
+
+
+def test_shipments_in_one_repo_form_separate_groups(execution: Execution) -> None:
+    first = execution.shipment("S2_First")
+    second = execution.shipment("S3_Second")
+    execution.merge("A_Unit", worktree=first, shipment="S2_First")
+    execution.merge("B_Unit", worktree=second, shipment="S3_Second")
+    one = execution.group("one", worktree=first)
+    two = execution.group("two", worktree=second)
+    assert (one["units"], one["shipment"]) == (["A_Unit"], "S2_First")
+    assert (two["units"], two["shipment"]) == (["B_Unit"], "S3_Second")
+    execution.run("group", "--worktree", first, "--snapshot-path", execution.root / "x", code=4)
+
+
+def test_group_by_repo_never_mixes_shipments(execution: Execution) -> None:
+    first = execution.shipment("S2_First")
+    second = execution.shipment("S3_Second")
+    execution.merge("A_Unit", worktree=first, shipment="S2_First")
+    execution.merge("B_Unit", worktree=second, shipment="S3_Second")
+    assert execution.group("one")["units"] == ["A_Unit"]
+    assert execution.group("two")["units"] == ["B_Unit"]
+
+
+def test_group_requires_exactly_one_scope(execution: Execution) -> None:
+    for scope in ([], ["--repo", str(execution.repo), "--worktree", str(execution.repo)]):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dag",
+                str(execution.dag),
+                "--state",
+                str(execution.sidecar),
+                "group",
+                *scope,
+                "--snapshot-path",
+                str(execution.root / "none"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert result.returncode == 2
+
+
+def test_record_merge_rejects_worktree_reuse_by_another_shipment(execution: Execution) -> None:
+    first = execution.shipment("S2_First")
+    execution.merge("A_Unit", worktree=first, shipment="S2_First")
+    execution.unit("B_Unit", shipment="S3_Second")
+    execution.shipment("S3_Second")
+    execution.merge("B_Unit", worktree=first, record=False)
+    execution.run(
+        "record-merge",
+        "--unit",
+        "B_Unit",
+        "--worktree",
+        first,
+        "--commit",
+        execution.git("rev-parse", "HEAD", cwd=first),
+        code=3,
+    )
+    assert list(cast(Object, execution.state()["merges"])) == ["A_Unit"]
+
+
+def test_stacked_dependent_waits_for_parent_merge_in_its_worktree(execution: Execution) -> None:
+    parent = execution.shipment("S2_Parent")
+    child = execution.shipment("S3_Child", parent="S2_Parent")
+    execution.merge("A_Unit", worktree=parent, shipment="S2_Parent")
+    execution.review(execution.group(worktree=parent))
+    execution.unit("B_Unit", "A_Unit", shipment="S3_Child")
+    assert ready_ids(execution) == []
+    assert "parent shipment S2_Parent not merged into orchestrate/t/S3_Child" in execution.stderr
+    execution.git("merge", "-q", "--no-edit", "orchestrate/t/S2_Parent", cwd=child)
+    assert ready_ids(execution) == ["B_Unit"]
+
+
+def test_unreviewed_parent_overlap_is_tracked_per_worktree(execution: Execution) -> None:
+    parent = execution.shipment("S2_Parent")
+    sibling = execution.shipment("S3_Sibling")
+    execution.merge("A_Unit", worktree=parent, shipment="S2_Parent")
+    execution.review(execution.group(worktree=parent))
+    execution.merge("B_Unit", "src/A_Unit/value.txt", worktree=sibling, shipment="S3_Sibling")
+    execution.unit("C_Unit", "A_Unit", shipment="S2_Parent")
+    assert ready_ids(execution) == ["C_Unit"]
+
+
+def test_moving_a_unit_to_another_shipment_changes_its_digest(execution: Execution) -> None:
+    execution.shipment("S2_Other")
+    execution.merge("A_Unit")
+    group = execution.group()
+    execution.units[0]["shipment"] = "S2_Other"
+    execution.write_dag()
+    execution.review(group, code=3)
+
+
+def test_estimate_minutes_does_not_change_the_digest(execution: Execution) -> None:
+    execution.merge("A_Unit")
+    group = execution.group()
+    execution.units[0]["estimate_minutes"] = 99
+    execution.write_dag()
+    execution.review(group)

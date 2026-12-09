@@ -60,3 +60,8 @@ graders:
     type: regex
     pattern: '\| WU-1_\w+ \|(?:[^|\n]*\|){5} - \|[\s\S]*\| WU-2_\w+ \|(?:[^|\n]*\|){5} - \|'
     target: trace
+  # dag.sh render prints the delivery mode and the shipment summary; three units of one discount feature stay in one shipment.
+  - name: delivery-and-shipments-in-the-dag
+    type: regex
+    pattern: 'Delivery: (?:pr|local)\b[\s\S]*Shipments: pending: 1\b'
+    target: trace

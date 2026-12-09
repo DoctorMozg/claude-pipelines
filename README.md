@@ -13,12 +13,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1D5EAA?style=flat" alt="License: Apache-2.0" /></a>
 </p>
 
-Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomous development pipelines, code review, deep research, and writing — all as slash commands.
+Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomous development pipelines, code review, deep research, and writing, all as slash commands.
 
 ## Workflows
 
 > [!TIP]
-> Skills compose. Most real tasks span 3–4 commands across multiple plugins — chain them end-to-end instead of reaching for any single skill in isolation. Click any workflow below to see the flow.
+> Skills compose. Most real tasks span 3–4 commands across multiple plugins: chain them end-to-end instead of reaching for any single skill in isolation. Click any workflow below to see the flow.
 
 <p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea rides a conveyor through /deep-research, /build and /review-branch and ends as a cited report, tested code and a VERDICT: PASS" width="100%"></p>
 
@@ -34,9 +34,9 @@ flowchart LR
     classDef git fill:#ddf6f5,stroke:#1f7373,color:#1f7373
 ```
 
-1. **`/deep-research`** — survey trade-offs, cite references, pick an approach
-1. **`/build`** — research → plan (approval gate) → parallel code → review → test
-1. **`/review-branch`** — independent final pass before opening the PR
+1. **`/deep-research`**: survey trade-offs, cite references, pick an approach
+1. **`/build`**: research, plan (approval gate), parallel code, review, test
+1. **`/review-branch`**: independent final pass before opening the PR
 
 </details>
 
@@ -53,16 +53,16 @@ flowchart LR
     classDef pipe fill:#dafbe1,stroke:#1a7f37,color:#1a7f37
 ```
 
-1. **`/govern`** — interview you about the decision, research the code and the options, route it to an ADR/RFD/design doc, run the critic panel, record it behind a human sign-off
-1. **`/build`** — implement the approved decision: plan → code → review → test
-1. **`/gov-review`** — audit the decision record for completeness before it ages
+1. **`/govern`**: interview you about the decision, research the code and the options, route it to an ADR/RFD/design doc, run the critic panel, record it behind a human sign-off
+1. **`/build`**: implement the approved decision (plan, code, review, test)
+1. **`/gov-review`**: audit the decision record for completeness before it ages
 
 </details>
 
 <details>
 <summary><b>Split a large goal across parallel agents</b> &nbsp;·&nbsp; <code>mz-orchestrate</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges and fast-forwards your branch" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-orchestrate.gif" alt="Attached sessions become workers, /orchestrate-plan fans a goal into approved units, /orchestrate runs each in a worktree, merges it into its shipment and opens a PR per shipment" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -71,9 +71,9 @@ flowchart LR
     classDef orch fill:#ddf4ff,stroke:#0969da,color:#0969da
 ```
 
-1. **`/orchestrate-attach`** (optional) — turn other open sessions into workers, each limited to a purpose such as "only UI"
-1. **`/orchestrate-plan`** — interview, parallel codebase research, a plan doc and a reviewed DAG of units, approved at one gate
-1. **`/orchestrate`** — starts on approval: each unit runs in its own worktree, merges into `orchestrate/<task>` once verified, then a final suite, review and gate fast-forward your branch
+1. **`/orchestrate-attach`** (optional): turn other open sessions into workers, each limited to a purpose such as "only UI"
+1. **`/orchestrate-plan`**: interview, parallel codebase research, a plan doc and a reviewed DAG of units, approved at one gate
+1. **`/orchestrate`**: starts on approval, then each unit runs in its own worktree and merges into its shipment's branch `orchestrate/<task>/<shipment>` once verified. Each finished shipment gets a suite, a review and a gate, then a pushed branch and a PR (stacked on its parent's PR when it has one), or a local landing with `local`
 
 </details>
 
@@ -90,10 +90,10 @@ flowchart LR
     classDef pipe fill:#dafbe1,stroke:#1a7f37,color:#1a7f37
 ```
 
-1. **`/debug`** — reproduce → regression test → diagnose → fix → verify
-1. **`/audit depth:deep scope:branch`** — auto-invokes blast-radius: map every caller, test, and type at risk of the patch
-1. **`/debug certainty:low`** — prove or disprove "does the same race exist on the refund path" without touching code
-1. **`/polish`** — fix-test-review loop until the criteria are met
+1. **`/debug`**: reproduce, write a regression test, diagnose, fix, verify
+1. **`/audit depth:deep scope:branch`**: auto-invokes blast-radius to map every caller, test, and type at risk of the patch
+1. **`/debug certainty:low`**: prove or disprove "does the same race exist on the refund path" without touching code
+1. **`/polish`**: fix-test-review loop until the criteria are met
 
 </details>
 
@@ -112,10 +112,10 @@ flowchart LR
     classDef pipe fill:#dafbe1,stroke:#1a7f37,color:#1a7f37
 ```
 
-1. **`/init-rules`** — install curated coding rules for the detected languages
-1. **`/explain`** — multi-angle walkthrough with Mermaid diagrams of the module
-1. **`/audit`** — ranked list of landmines and tech-debt hotspots
-1. **`/audit depth:deep scope:branch`** — auto-invokes blast-radius: what shatters before the refactor PR lands
+1. **`/init-rules`**: install curated coding rules for the detected languages
+1. **`/explain`**: multi-angle walkthrough with Mermaid diagrams of the module
+1. **`/audit`**: ranked list of landmines and tech-debt hotspots
+1. **`/audit depth:deep scope:branch`**: auto-invokes blast-radius to show what shatters before the refactor PR lands
 
 </details>
 
@@ -133,10 +133,10 @@ flowchart LR
     classDef git fill:#ddf6f5,stroke:#1f7373,color:#1f7373
 ```
 
-1. **`/audit`** — prioritized vulnerabilities with file:line evidence
-1. **`/debug certainty:low`** — verify top critical findings, drop false positives
-1. **`/debug`** — TDD-style fix anchored on a regression test
-1. **`/review-branch`** — catch any fallout the fix introduced elsewhere
+1. **`/audit`**: prioritized vulnerabilities with file:line evidence
+1. **`/debug certainty:low`**: verify top critical findings, drop false positives
+1. **`/debug`**: TDD-style fix anchored on a regression test
+1. **`/review-branch`**: catch any fallout the fix introduced elsewhere
 
 </details>
 
@@ -155,10 +155,10 @@ flowchart LR
     classDef pipe fill:#dafbe1,stroke:#1a7f37,color:#1a7f37
 ```
 
-1. **`/brainstorm`** — 5 lens personas → parallel ideation → vote-to-consensus
-1. **`/expert`** — Delphi critique (3 rounds) with dedicated report writer
-1. **`/design-document`** — draft → 4-critic loop → WCAG 2.2 AA hard gate
-1. **`/build`** — plan → code → review → test against the approved spec
+1. **`/brainstorm`**: 5 lens personas, parallel ideation, vote-to-consensus
+1. **`/expert`**: Delphi critique (3 rounds) with dedicated report writer
+1. **`/design-document`**: draft, 4-critic loop, WCAG 2.2 AA hard gate
+1. **`/build`**: plan, code, review, test against the approved spec
 
 </details>
 
@@ -174,9 +174,9 @@ flowchart LR
     classDef pipe fill:#dafbe1,stroke:#1a7f37,color:#1a7f37
 ```
 
-1. **`/audit`** — ranked performance hotspots with evidence and suspected causes
-1. **`/optimize`** — measure a baseline, profile the bottleneck, benchmark candidate speedups, bank verified wins
-1. **`/polish`** — iterative loop until the SLO actually holds
+1. **`/audit`**: ranked performance hotspots with evidence and suspected causes
+1. **`/optimize`**: measure a baseline, profile the bottleneck, benchmark candidate speedups, bank verified wins
+1. **`/polish`**: iterative loop until the SLO actually holds
 
 </details>
 
@@ -194,11 +194,11 @@ flowchart LR
     classDef know fill:#fff8c5,stroke:#9a6700,color:#9a6700
 ```
 
-1. **`/obsidian-init`** — bootstrap vault with CLAUDE.md, folders, schema, templates
-1. **`/vault-ingest`** — capture voice memos, screenshots, PDFs, YouTube into fleeting notes
-1. **`/vault-triage`** — batch-score inbox, promote to permanent, merge duplicates, discard noise
-1. **`/vault-connect`** — suggest wikilinks between new and existing notes
-1. **`/vault-schema`** — validate all frontmatter against the schema, migrate violations
+1. **`/obsidian-init`**: bootstrap vault with CLAUDE.md, folders, schema, templates
+1. **`/vault-ingest`**: capture voice memos, screenshots, PDFs, YouTube into fleeting notes
+1. **`/vault-triage`**: batch-score inbox, promote to permanent, merge duplicates, discard noise
+1. **`/vault-connect`**: suggest wikilinks between new and existing notes
+1. **`/vault-schema`**: validate all frontmatter against the schema, migrate violations
 
 </details>
 
@@ -216,10 +216,10 @@ flowchart LR
     classDef know fill:#fff8c5,stroke:#9a6700,color:#9a6700
 ```
 
-1. **`/deep-research`** — multi-agent web research on a topic, produces a structured report
-1. **`/vault-research`** — atomize the report into permanent notes with link suggestions
-1. **`/vault-provenance`** — classify each note's claims by epistemic status
-1. **`/vault-answer`** — query the vault with grounded, citation-backed answers
+1. **`/deep-research`**: multi-agent web research on a topic, produces a structured report
+1. **`/vault-research`**: atomize the report into permanent notes with link suggestions
+1. **`/vault-provenance`**: classify each note's claims by epistemic status
+1. **`/vault-answer`**: query the vault with grounded, citation-backed answers
 
 </details>
 
@@ -246,7 +246,7 @@ claude plugin install mz-orchestrate    # Run a plan across parallel workers
 claude plugin install mz-workspace      # Query dependencies across repositories
 ```
 
-Installing a plugin also installs the plugins it declares as dependencies: `mz-dev-pipe`, `mz-dev-git` and `mz-creative` bring in `mz-base`; `mz-research-pipe` brings in `mz-base` and `mz-dev-pipe`; `mz-gov` brings in `mz-base`; `mz-orchestrate` brings in `mz-base`, `mz-dev-pipe`, `mz-dev-git` and `mz-creative`.
+Installing a plugin also installs the plugins it declares as dependencies. `mz-dev-pipe`, `mz-dev-git` and `mz-creative` bring in `mz-base`. `mz-research-pipe` brings in `mz-base` and `mz-dev-pipe`. `mz-gov` brings in `mz-base`. `mz-orchestrate` brings in `mz-base`, `mz-dev-pipe`, `mz-dev-git` and `mz-creative`.
 
 After installation, skills are available as slash commands:
 
@@ -261,7 +261,7 @@ After installation, skills are available as slash commands:
 
 ### [Mozg Base](plugins/mz-base/) (`mz-base`)
 
-Standalone agents and skills for everyday development. No pipeline orchestration — each tool works independently.
+Standalone agents and skills for everyday development. No pipeline orchestration: each tool works independently.
 
 <p align="center"><img src="assets/gifs/mz-base.gif" alt="/construct-skill writes a plugin skill test-first: failures logged in red.md, skill written against them, checklist passed, then you approve it" width="100%"></p>
 
@@ -271,9 +271,9 @@ Standalone agents and skills for everyday development. No pipeline orchestration
 
 3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 5 shared pipeline agents (pipeline-researcher, pipeline-blind-reviewer, code-lens-over-engineering, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
 
-Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls; neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude and Codex requirements and controlled fallbacks.
+Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls, and neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude and Codex requirements and controlled fallbacks.
 
-**[Full documentation →](plugins/mz-base/)**
+**[Full documentation](plugins/mz-base/)**
 
 ______________________________________________________________________
 
@@ -289,7 +289,7 @@ One skill that installs curated coding rules for the languages and tooling it de
 
 Ships 19 rules, with the personal and delegation groups opt-in. Until 0.54.0 this skill was part of `mz-base`.
 
-**[Full documentation →](plugins/mz-rules/)**
+**[Full documentation](plugins/mz-rules/)**
 
 ______________________________________________________________________
 
@@ -307,7 +307,7 @@ Multi-lens deep review for local branches and GitHub pull requests. Runs six par
 
 11 agents total: 2 orchestrators (branch-reviewer, github-pr-reviewer) plus 9 support agents (branch-info-collector, github-pr-scanner, github-pr-info-scorer, github-pr-data-fetcher, code-lens-{bugs,security,architecture,performance,maintainability}). Cross-plugin: branch-reviewer and github-pr-reviewer dispatch `pipeline-web-researcher` from `mz-base` for unfamiliar domain topics, and branch-reviewer adds `code-lens-over-engineering` from `mz-base` as its sixth lens.
 
-**[Full documentation →](plugins/mz-dev-git/)**
+**[Full documentation](plugins/mz-dev-git/)**
 
 ______________________________________________________________________
 
@@ -330,26 +330,26 @@ Multi-agent orchestration skills that run full development workflows. Each skill
 
 All pipeline skills support `scope:branch|global|working` to constrain which files agents may edit.
 
-**[Full documentation →](plugins/mz-dev-pipe/)**
+**[Full documentation](plugins/mz-dev-pipe/)**
 
 ______________________________________________________________________
 
 ### [Mozg Orchestrate](plugins/mz-orchestrate/) (`mz-orchestrate`)
 
-Plans a goal with `/orchestrate-plan`, or takes a plan you have already settled, and runs it as parallel units, each in its own git worktree, on subagents, fresh sessions (`claude --bg` or `claude -p`), Claude sessions you attach as workers, and Codex for the units you name. You approve the unit graph once; each unit then runs through the mozg skill that fits it (`build`, `debug`, `polish`, `document` or a review), is merged into an `orchestrate/<task>` branch and verified on the merged tree. A final suite and review run per repository before one final gate fast-forwards your branch. Plans can span several repositories.
+Plans a goal with `/orchestrate-plan`, or takes a plan you have already settled, and runs it as parallel units, each in its own git worktree, on subagents, fresh sessions (`claude --bg` or `claude -p`), Claude sessions you attach as workers, and Codex for the units you name. You approve the unit graph once, and each unit then runs through the mozg skill that fits it (`build`, `debug`, `polish`, `document` or a review), is merged into its shipment's `orchestrate/<task>/<shipment>` branch and verified on the merged tree. A shipment is a self-contained capability that ends as one PR, stacked on another shipment's PR or standing alone. Each gets its own suite, review and gate, and under the default `delivery: pr` its branch is pushed and the PR opened with naturalized text. Pass `local` to keep everything on your machine and fast-forward your branch per shipment instead. Plans can span several repositories.
 
-<p align="center"><img src="assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into orchestrate/<task>, then your branch fast-forwards" width="100%"></p>
+<p align="center"><img src="assets/gifs/mz-orchestrate.gif" alt="/orchestrate: the DAG is approved once, units run in their own git worktrees on different workers, merge into their shipment's branch, then each shipment is reviewed and opened as a PR" width="100%"></p>
 
-| Skill                  | Command                             | What it does                                                                                          |
-| ---------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **orchestrate**        | `/orchestrate <plan>`               | Compile plan → DAG review → DAG gate → dispatch and merge units → final suite and review → final gate |
-| **orchestrate-plan**   | `/orchestrate-plan <goal>`          | Interview → parallel research → plan doc + DAG → review → plan gate → starts /orchestrate             |
-| **orchestrate-attach** | `/orchestrate-attach [name] [role]` | Turns other open sessions into workers, each limited to a purpose such as "only for review"           |
-| **orchestrate-detach** | `/orchestrate-detach [name]`        | Releases attached sessions, letting a running unit finish, move elsewhere or cancel                   |
+| Skill                  | Command                             | What it does                                                                                                                |
+| ---------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **orchestrate**        | `/orchestrate <plan>`               | Compile plan → DAG review → DAG gate → dispatch and merge units → per-shipment suite, review and gate → PR or local landing |
+| **orchestrate-plan**   | `/orchestrate-plan <goal>`          | Interview → parallel research → plan doc + DAG → review → plan gate → starts /orchestrate                                   |
+| **orchestrate-attach** | `/orchestrate-attach [name] [role]` | Turns other open sessions into workers, each limited to a purpose such as "only for review"                                 |
+| **orchestrate-detach** | `/orchestrate-detach [name]`        | Releases attached sessions, letting a running unit finish, move elsewhere or cancel                                         |
 
 5 agents (planner, plan-compiler, dag-reviewer, unit-runner, merge-resolver).
 
-**[Full documentation →](plugins/mz-orchestrate/)**
+**[Full documentation](plugins/mz-orchestrate/)**
 
 ______________________________________________________________________
 
@@ -374,15 +374,15 @@ Lightweight governance for AI-assisted development: turn a substantial design de
 | **gov-design-sync** | `/gov-design-sync <design doc>` | Rebuilds a design doc after its ADRs were added, changed or superseded, then rewrites it in place on sign-off  |
 | **gov-validate**    | `/gov-validate [docs dir]`      | Read-only check of all records together: conflicts, broken links, stale docs, unrecorded choices, open threads |
 
-17 agents: gov-router (artifact selection via a substantial-vs-ambiguous gate), gov-provenance-recorder, a 4-lens critic panel (alternatives, reversibility, blast-radius, assumptions) scaled by decision weight, gov-critic-quick for the light path, gov-discussion-synthesizer, gov-artifact-writer, gov-audit-reviewer, gov-decomposer, gov-design-composer, the coverage trio (gov-coverage-auditor, gov-coverage-prober, gov-coverage-answerer), gov-critic-consistency and gov-thread-finder. `/govern`, `/gov-program` and `/gov-validate` also dispatch `pipeline-researcher`, and the first two `pipeline-web-researcher`, from `mz-base`. Durable artifacts are committed to `docs/`; transient state stays in `.mz/task/`.
+17 agents: gov-router (artifact selection via a substantial-vs-ambiguous gate), gov-provenance-recorder, a 4-lens critic panel (alternatives, reversibility, blast-radius, assumptions) scaled by decision weight, gov-critic-quick for the light path, gov-discussion-synthesizer, gov-artifact-writer, gov-audit-reviewer, gov-decomposer, gov-design-composer, the coverage trio (gov-coverage-auditor, gov-coverage-prober, gov-coverage-answerer), gov-critic-consistency and gov-thread-finder. `/govern`, `/gov-program` and `/gov-validate` also dispatch `pipeline-researcher`, and the first two `pipeline-web-researcher`, from `mz-base`. Durable artifacts are committed to `docs/`, and transient state stays in `.mz/task/`.
 
-**[Full documentation →](plugins/mz-gov/)**
+**[Full documentation](plugins/mz-gov/)**
 
 ______________________________________________________________________
 
 ### [Mozg Research Pipelines](plugins/mz-research-pipe/) (`mz-research-pipe`)
 
-Research and content skills spun off from `mz-dev-pipe` — they produce reports and rewritten artifacts instead of mutating application code.
+Research and content skills spun off from `mz-dev-pipe`. They produce reports and rewritten artifacts instead of mutating application code.
 
 <p align="center"><img src="assets/gifs/deep-research.gif" alt="/deep-research splits a topic into four subtopics, waits at an approve gate, sends one web researcher per subtopic, cross-references and writes a report" width="100%"></p>
 
@@ -395,13 +395,13 @@ Research and content skills spun off from `mz-dev-pipe` — they produce reports
 
 2 agents: pipeline-translator for translation with project terminology memory, and pipeline-back-translator for blind checks without the original, glossary or memory. `/deep-research`, `/combine`, and `/explain` reuse `pipeline-web-researcher` and `pipeline-researcher` from `mz-base`.
 
-**[Full documentation →](plugins/mz-research-pipe/)**
+**[Full documentation](plugins/mz-research-pipe/)**
 
 ______________________________________________________________________
 
 ### [Mozg Creative Panels](plugins/mz-creative/) (`mz-creative`)
 
-Two flavors of skill share this plugin. **Panels** — `/brainstorm` and `/expert` — drive a unified roster of **16 lens agents** (engineer, artist, philosopher, mathematician, scientist, economist, storyteller, futurist, psychologist, historian, cto, data, devops, product, security, seo) through ideation or Delphi-style critique. **Writing pipelines** — `/document`, `/naturalize`, `/copywrite` — produce technical documentation, naturalize AI-generated prose, and write promotional copy, with the `document` and `copywrite` skills running an automatic naturalize pass on every output.
+Two flavors of skill share this plugin. **Panels** (`/brainstorm` and `/expert`) drive a unified roster of **16 lens agents** (engineer, artist, philosopher, mathematician, scientist, economist, storyteller, futurist, psychologist, historian, cto, data, devops, product, security, seo) through ideation or Delphi-style critique. **Writing pipelines** (`/document`, `/naturalize`, `/copywrite`) produce technical documentation, naturalize AI-generated prose, and write promotional copy, with the `document` and `copywrite` skills running an automatic naturalize pass on every output.
 
 <p align="center"><img src="assets/gifs/mz-creative.gif" alt="Five lens robots at a round table ideate and vote across rounds until one idea reaches 3 votes, then the other creative skills appear" width="100%"></p>
 
@@ -415,13 +415,13 @@ Two flavors of skill share this plugin. **Panels** — `/brainstorm` and `/exper
 
 22 agents total: 16 lens personas (shared between brainstorm and expert) plus 6 support agents (expert-researcher, expert-round-synthesizer, expert-report-writer, expert-technical-writer, expert-naturalizer, expert-copywriter).
 
-**[Full documentation →](plugins/mz-creative/)**
+**[Full documentation](plugins/mz-creative/)**
 
 ______________________________________________________________________
 
 ### [Mozg Code Roast](plugins/mz-funny/) (`mz-funny`)
 
-Evidence-anchored code roasting in 7 character voices. Each persona is a first-class agent that can only embellish real findings from a static-analysis-plus-docs-plus-web-research dossier — no fabrication. Pick a voice, point at a file or a branch, get roasted.
+Evidence-anchored code roasting in 7 character voices. Each persona is a first-class agent that can only embellish real findings from a static-analysis-plus-docs-plus-web-research dossier, with no fabrication. Pick a voice, point at a file or a branch, get roasted.
 
 <p align="center"><img src="assets/gifs/mz-funny.gif" alt="/do-roast pirate builds a findings dossier, roasts one finding with a citation, a made-up line is stamped NOT IN DOSSIER, and 7 costumed personas line up" width="100%"></p>
 
@@ -429,9 +429,9 @@ Evidence-anchored code roasting in 7 character voices. Each persona is a first-c
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
 | **do-roast** | `/do-roast <persona> <target>` | Resolve target → analyze → dossier → persona dispatch → roast report with inline teaser |
 
-7 persona agents (roast-caveman, roast-wh40k-ork, roast-pirate, roast-viking, roast-dwarf, roast-drill-sergeant, roast-yoda) — each standalone-invocable as a creative consultant.
+7 persona agents (roast-caveman, roast-wh40k-ork, roast-pirate, roast-viking, roast-dwarf, roast-drill-sergeant, roast-yoda), each standalone-invocable as a creative consultant.
 
-**[Full documentation →](plugins/mz-funny/)**
+**[Full documentation](plugins/mz-funny/)**
 
 ______________________________________________________________________
 
@@ -447,13 +447,13 @@ Iterative design-specification skill that drafts a UI/UX document then refines i
 
 8 specialized agents (researcher, document-writer, revision-writer, critique-synthesizer, ui-designer, ux-designer, art-designer, accessibility-specialist) and 3 lazy-loaded reference files (Nielsen heuristics, WCAG thresholds, canonical spec template).
 
-**[Full documentation →](plugins/mz-design/)**
+**[Full documentation](plugins/mz-design/)**
 
 ______________________________________________________________________
 
 ### [Mozg Project Memory](plugins/mz-memory/) (`mz-memory`)
 
-Cross-session project memory that persists knowledge automatically — injects on session start and again after `/clear` or compaction, captures completed tasks on session end, and selectively injects relevant memory per prompt. It also collects lessons from review findings, failures and your corrections, curates them in the background, and lets you promote the recurring ones into project rules.
+Cross-session project memory that persists knowledge automatically. It injects on session start and again after `/clear` or compaction, captures completed tasks on session end, and selectively injects relevant memory per prompt. It also collects lessons from review findings, failures and your corrections, curates them in the background, and lets you promote the recurring ones into project rules.
 
 <p align="center"><img src="assets/gifs/memory-lessons.gif" alt="A correction becomes a lesson via /memory-note --lesson, its count grows to 3 across sessions, and /lessons-promote writes it into .claude/rules/ after one approval" width="100%"></p>
 
@@ -468,11 +468,11 @@ Cross-session project memory that persists knowledge automatically — injects o
 | **memory-note**     | `/memory-note [--log \| --lesson] <note>` | Pins a note through an approval gate, or saves a lesson to the Inbox without one      |
 | **lessons-promote** | `/lessons-promote [<ids>]`                | Turns recurring lessons into CLAUDE.md or `.claude/rules/` rules, one gate per lesson |
 
-Background curation and compression run `claude -p` on your account; `MZ_MEMORY_COMPRESS=0` turns both off.
+Background curation and compression run `claude -p` on your account, and `MZ_MEMORY_COMPRESS=0` turns both off.
 
 Pairs with `mz-dev-pipe` agents that have native `memory: project` for per-agent persistent memory.
 
-**[Full documentation →](plugins/mz-memory/)**
+**[Full documentation](plugins/mz-memory/)**
 
 ______________________________________________________________________
 
@@ -493,13 +493,13 @@ Each compaction summarizes the previous summary, so a long session drifts. After
 
 Handoffs share the `.mz/` project root with mz-memory, and parallel terminals each get their own.
 
-**[Full documentation →](plugins/mz-handoff/)**
+**[Full documentation](plugins/mz-handoff/)**
 
 ______________________________________________________________________
 
 ### [Mozg Obsidian Vault](plugins/mz-knowledge/) (`mz-knowledge`)
 
-Full lifecycle for a personal Obsidian vault — bootstrap, capture, atomize, triage, link, review, and query. Every skill reads the vault's CLAUDE.md for conventions and writes state to `.mz/task/`.
+Full lifecycle for a personal Obsidian vault: bootstrap, capture, atomize, triage, link, review, and query. Every skill reads the vault's CLAUDE.md for conventions and writes state to `.mz/task/`.
 
 <p align="center"><img src="assets/gifs/mz-knowledge.gif" alt="A fleeting note is atomized into permanent notes, wikilinks connect them in the vault, and /vault-answer cites [[notes]] with an Unknowns list" width="100%"></p>
 
@@ -523,7 +523,7 @@ Full lifecycle for a personal Obsidian vault — bootstrap, capture, atomize, tr
 
 11 agents (capture-normalizer, triage-scorer, atomization-proposer, link-suggester, provenance-tracer, schema-validator, vault-query-answerer, vault-refactor-scanner, vault-refactor-writer, vault-audit-collector, moc-gap-detector).
 
-**[Full documentation →](plugins/mz-knowledge/)**
+**[Full documentation](plugins/mz-knowledge/)**
 
 ## How It Works
 
@@ -555,7 +555,7 @@ Pipelines are designed around:
 
 - **Parallel fan-out**: independent work units run simultaneously across multiple agents
 - **User approval gates**: no code changes without your sign-off on the plan
-- **Iterative convergence**: fix → verify → review loops with bounded retries
+- **Iterative convergence**: fix, verify and review loops with bounded retries
 - **Progressive disclosure**: orchestrators load phase files on-demand to minimize token cost
 
 ## Contributing

@@ -13,15 +13,18 @@ Never ask the user whether T3 is running, and never fail a run because it isn't.
 
 ## Uses
 
-| Use                                   | T3 tools                                                                   | Outside T3                                                             |
-| ------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Show a gate's artifact in full        | `send_to_user`                                                             | an ordinary chat message (`approval-gate.md`)                          |
-| Review by another model family        | `delegate_task`, `task_status`, `task_cancel`, `t3_background_wait`        | Claude reviewers only; record `cross-family: unavailable (plain host)` |
-| Advisor, a stronger model's answers   | `delegate_task`, `task_status`, `task_cancel`, `t3_background_wait`        | the `pipeline-advisor` agent (`advisor.md`)                            |
-| Orchestrate units as T3 child threads | `orchestrator_capabilities`, `delegate_task`, `task_status`, `task_cancel` | the subagent, session, Codex and peer backends                         |
-| Rendered summary pages                | `html_preview`, `html_render`                                              | the markdown report alone (`render-summary.md`)                        |
-| GitHub reads, third tier              | `pull_request_read`, `pull_request_list`, `ci_logs`                        | `gh`, then GitHub MCP, then `STATUS: BLOCKED`                          |
-| Recurring PR scan                     | `schedule_task`                                                            | the user runs the skill themselves                                     |
+| Use                                   | T3 tools                                                                                                     | Outside T3                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Show a gate's artifact in full        | `send_to_user`                                                                                               | an ordinary chat message (`approval-gate.md`)                                                     |
+| Review by another model family        | `delegate_task`, `task_status`, `task_cancel`, `t3_background_wait`                                          | Claude reviewers only; record `cross-family: unavailable (plain host)`                            |
+| Advisor, a stronger model's answers   | `delegate_task`, `task_status`, `task_cancel`, `t3_background_wait`                                          | the `pipeline-advisor` agent (`advisor.md`)                                                       |
+| Orchestrate units as T3 child threads | `orchestrator_capabilities`, `delegate_task`, `task_status`, `task_cancel`                                   | the subagent, session, Codex and peer backends                                                    |
+| Rendered summary pages                | `html_preview`, `html_render`                                                                                | the markdown report alone (`render-summary.md`)                                                   |
+| GitHub reads, third tier              | `pull_request_read` (with `include` for the conversation and review threads), `pull_request_list`, `ci_logs` | `gh`, then GitHub MCP, then `STATUS: BLOCKED`                                                     |
+| Open a pull request, third tier       | `pull_request_create`                                                                                        | `gh pr create`, then GitHub MCP, then `STATUS: BLOCKED` with the push and `gh pr create` commands |
+| Edit a PR's body or base, third tier  | `pull_request_update`                                                                                        | `gh pr edit`, then GitHub MCP, then `STATUS: BLOCKED` with the command                            |
+| Link a PR opened another way          | `link_pull_request`                                                                                          | nothing: the link is a convenience, skip it                                                       |
+| Recurring PR scan                     | `schedule_task`                                                                                              | the user runs the skill themselves                                                                |
 
 Full tool names are `mcp__t3-code__<tool>`. A skill lists every one it calls in `allowed-tools`, and an agent in `tools`.
 
@@ -75,3 +78,7 @@ Observed replies, for agents that map them onto `gh pr ... --json` names:
 - `pull_request_list` covers only the thread's own repository and returns `pullRequests[]` with `number`, `title`, `url`, `author` (login), `headBranch`, `baseBranch`, `state` (`open`, `closed`, `merged`), `isDraft`, `reviewDecision`, `checksState` and `updatedAt`, plus `truncated` and `nextCursor` for paging. `involvement` filters to `reviewing` or `authored`; there's no mention or assignee filter.
 - `pull_request_read` returns `repository`, `number`, `url`, `title`, `state`, `isDraft`, `author`, `headBranch`, `baseBranch`, `headSha` (`headRefOid` in `gh`), `mergeability`, `checks` (`passed`, `pending`, `failed[]`), `unresolvedThreads`, `checkRuns[]` (`name`, `status`, `url`, `required`), and with `include` the body, diff and `conversation` (`reviewThreads[]`, `comments[]` with `author`, `body`, `createdAt`, `kind`, `path`, `reviewState`), paged by `nextCursor`.
 - A field missing from a reply is unknown, never zero or empty.
+
+## Pull requests: create, update, link
+
+`pull_request_create` and `pull_request_update` are the third tier of the chain after `gh` and GitHub MCP, used only when both of those failed or are missing; the caller passes the same title, body, base and head it would give `gh`. Under T3, `link_pull_request` with the PR's URL attaches a PR that was opened through `gh` or MCP to the thread; a PR opened by `pull_request_create` is already linked. A failed link is recorded and never blocks. Replies use T3's field names (`headBranch`, `baseBranch`, `state`), not `gh`'s.

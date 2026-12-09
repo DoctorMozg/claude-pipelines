@@ -69,6 +69,7 @@ Peer registry: <REGISTRY, or "none">
 Project: <PROJECT_ROOT>
 Repositories: <repos, one per line>
 Task: <task_name>
+Delivery: <delivery>
 dag.sh: <DAG_SH>
 
 Write the plan document to <PLAN_DOC> and the DAG to <TASK_DIR>/dag.json.

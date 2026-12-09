@@ -452,7 +452,18 @@ def test_changed_dependency_contract_invalidates_phase(
 ) -> None:
     upstream = execution.unit("D_Unit")
     execution.unit("A_Unit", "D_Unit")
-    fields = ["id", "kind", "repo", "skill", "spec", "owns", "verify", "depends_on", "risk"]
+    fields = [
+        "id",
+        "kind",
+        "repo",
+        "skill",
+        "spec",
+        "owns",
+        "verify",
+        "depends_on",
+        "risk",
+        "shipment",
+    ]
     upstream_values = cast(Object, json.loads(json.dumps(upstream)))
     upstream_values["risk"] = upstream_values.get("risk")
     digest = hashlib.sha256(

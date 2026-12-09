@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-usage: integrate.sh init <repo> <task> <worktree>
+usage: integrate.sh init <repo> <task> <shipment> <base-ref> <worktree>
        integrate.sh merge <worktree> <unit-branch> <message>
        integrate.sh conclude <worktree>
        integrate.sh land <checkout> <start-branch> <integration-ref-or-approved-sha>
@@ -17,6 +17,7 @@ usage: integrate.sh init <repo> <task> <worktree>
        integrate.sh publish <repo> <remote> <commit> <ref>
        integrate.sh fetch <repo> <remote> <ref>
        integrate.sh retract <repo> <remote> <ref>
+       integrate.sh push <repo> <remote> <shipment-branch>
 EOF
   exit 2
 }
@@ -64,13 +65,20 @@ session_origin() {
   fi
 }
 
-# Only a unit's own refs, orch/<task>/<id> and orch-base/<task>/<id>, may cross to or from a remote;
-# the integration branch and the user's branches never do.
+# Only a unit's own refs, orch/<task>/<id> and orch-base/<task>/<id>, may cross through publish, fetch and retract;
+# a shipment branch crosses to a remote only through push, and the user's branches never do.
 require_unit_ref() {
   if [[ $1 =~ ^orch(-base)?/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && $1 != *..* && $1 != *.lock ]]; then
     return 0
   fi
   fail "$1 is not a unit ref (orch/<task>/<id> or orch-base/<task>/<id>)"
+}
+
+require_shipment_ref() {
+  if [[ $1 =~ ^orchestrate/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && $1 != *..* && $1 != *.lock ]]; then
+    return 0
+  fi
+  fail "$1 is not a shipment branch (orchestrate/<task>/<shipment>)"
 }
 
 require_remote() {
@@ -79,10 +87,13 @@ require_remote() {
 
 case "$cmd" in
 init)
-  [ $# -eq 3 ] || usage
-  repo=$1 task=$2 worktree=$3
+  [ $# -eq 5 ] || usage
+  repo=$1 task=$2 shipment=$3 base_ref=$4 worktree=$5
   require_repo "$repo"
-  branch="orchestrate/$task"
+  [[ $shipment =~ ^[A-Za-z0-9-]+(_[A-Za-z0-9]+)+$ && ${#shipment} -le 32 ]] ||
+    fail "shipment id $shipment must look like S1_Name (letters, digits, - and _), at most 32 characters"
+  base=$(git -C "$repo" rev-parse -q --verify "$base_ref^{commit}") || fail "base ref $base_ref does not resolve in $repo"
+  branch="orchestrate/$task/$shipment"
   origin=$(session_origin "$repo")
   if [ -n "$origin" ]; then
     # A --bg session may not look into the checkout it left, so its edits there are unknown.
@@ -100,7 +111,7 @@ init)
   elif git -C "$repo" show-ref -q --verify "refs/heads/$branch"; then
     git -C "$repo" worktree add -q "$worktree" "$branch"
   else
-    git -C "$repo" worktree add -q -b "$branch" "$worktree" "$start"
+    git -C "$repo" worktree add -q -b "$branch" "$worktree" "$base"
   fi
   printf 'start_branch=%s\nstart_checkout=%s\nintegration_branch=%s\nworktree=%s\ntip=%s\ndirty=%s\n' \
     "$start" "$checkout" "$branch" "$(cd "$worktree" && pwd)" "$(git -C "$worktree" rev-parse HEAD)" "$dirty"
@@ -270,6 +281,17 @@ retract)
   require_remote "$repo" "$remote"
   git -C "$repo" push -q "$remote" --delete "refs/heads/$ref" || fail "could not delete $ref on $remote"
   echo "retracted $ref"
+  ;;
+push)
+  [ $# -eq 3 ] || usage
+  repo=$1 remote=$2 branch=$3
+  require_repo "$repo"
+  require_shipment_ref "$branch"
+  require_remote "$repo" "$remote"
+  sha=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") || fail "no branch $branch in $repo"
+  # No force of any kind: a rejected push is the caller's to resolve by merging, never by overwriting.
+  out=$(git -C "$repo" push -q "$remote" "$branch:$branch" 2>&1) || fail "push of $branch to $remote failed: $out"
+  printf 'pushed=%s sha=%s\n' "$branch" "$sha"
   ;;
 *)
   usage
