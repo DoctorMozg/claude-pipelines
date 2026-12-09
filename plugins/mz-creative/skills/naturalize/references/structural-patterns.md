@@ -92,6 +92,8 @@ Target: start the sentences differently, or merge the ones that make the same mo
 **Contrastive and corrective framing.** A point stated by first denying a position nobody in the text took, then asserting the real one, or by casting the real point as a correction of a weaker framing.
 Ask: does the text, or a source it quotes, hold the position being denied?
 Target: state the point directly. Contrast only with a position the text actually holds or names, and use the shape at most once in a piece.
+The tacked-on form "X, not Y" (also with `;` or a dash) is never kept, even once: say what X is, and drop Y or give it a sentence of its own.
+The same goes for the denial split across two sentences ("This isn't about speed. It's about trust.", "Not because X. Because Y."), "Not because X, but because Y" and the negator run "No X. No Y. Just Z.": state the real point once.
 
 **Rule-of-three default.** Enumerations that come in threes by habit: three adjectives, three examples, three parallel clauses.
 Ask: are there exactly three items because there are three things, or because three sounds finished?

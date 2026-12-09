@@ -47,6 +47,19 @@ STACCATO_MAX_WORDS = 4
 STACCATO_MIN_RUN = 3
 SELF_ANSWER_MAX_WORDS = 6
 CLOSER_MAX_WORDS = 8
+# "This isn't about X. It's about Y." and "Not because X. Because Y." across two sentences.
+SPLIT_DENIAL_RE = re.compile(
+    r"\b(?:(?:is|are|was|were|does|do|did)(?:n['\u2019]t| not)|not) "
+    r"(?:about|just|only|merely|because|mean|means)\b",
+    re.IGNORECASE,
+)
+SPLIT_ASSERTION_RE = re.compile(
+    r"^\W*(?:(?:it|they|this|that)(?:['\u2019]s| is| are| was| were| means?)\b|because\b)",
+    re.IGNORECASE,
+)
+# "No meetings. No tickets." opens a "No X. No Y. Just Z." run.
+NEGATOR_OPENER_RE = re.compile(r"^\W*(no|not|never|zero)\b", re.IGNORECASE)
+NEGATOR_MAX_WORDS = 6
 CLOSER_MIN_SENTENCES = 3
 CLOSER_MIN_PARAGRAPHS = 2
 COMPUTED_TARGETS = {
@@ -54,6 +67,8 @@ COMPUTED_TARGETS = {
     "staccato-run": "join the short sentences, or keep the one that matters",
     "self-answered": "state the answer without posing the question",
     "aphoristic-closer": "end on the paragraph's last concrete point",
+    "split-negation": "state the real point once, without the denied one",
+    "negator-run": "say what it is; drop the denied items",
 }
 # Shape rules count words, not meaning, so the agent judges these hits.
 COMPUTED_ACCEPTABLE = {
@@ -236,6 +251,8 @@ class ShapeRules:
             *self.staccato_run(),
             *self.self_answered(),
             *self.aphoristic_closer(),
+            *self.split_negation(),
+            *self.negator_run(),
         ]
 
     def _hit(self, family: str, index: int, span: tuple[int, int] | None = None) -> Hit:
@@ -307,6 +324,34 @@ class ShapeRules:
             return []
         logger.debug("aphoristic closers in %d of %d paragraphs", len(closers), len(eligible))
         return [self._hit("aphoristic-closer", index) for index in closers]
+
+    def split_negation(self) -> list[Hit]:
+        hits: list[Hit] = []
+        for members in self.paragraphs.values():
+            for denial, assertion in pairwise(members):
+                if SPLIT_DENIAL_RE.search(self.doc.sentences[denial].masked) and (
+                    SPLIT_ASSERTION_RE.match(self.doc.sentences[assertion].masked)
+                ):
+                    hits.append(self._hit("split-negation", denial))
+        return hits
+
+    def negator_run(self) -> list[Hit]:
+        flagged: set[int] = set()
+        for members in self.paragraphs.values():
+            for first, second in pairwise(members):
+                a, b = self.doc.sentences[first], self.doc.sentences[second]
+                if (
+                    max(a.words, b.words) <= NEGATOR_MAX_WORDS
+                    and (word := _negator(a.text)) is not None
+                    and word == _negator(b.text)
+                ):
+                    flagged |= {first, second}
+        return [self._hit("negator-run", index) for index in sorted(flagged)]
+
+
+def _negator(text: str) -> str | None:
+    match = NEGATOR_OPENER_RE.match(text)
+    return match.group(1).lower() if match else None
 
 
 def burstiness(lengths: list[int]) -> float:

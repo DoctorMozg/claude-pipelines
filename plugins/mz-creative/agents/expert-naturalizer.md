@@ -30,7 +30,7 @@ Do not dispatch on code blocks, tables, or structured data — only on prose.
 - **Edit flagged spans only.** Sentences without a finding or a structural shape stay byte-identical. Prefer deleting a phrase to swapping it. A replacement uses the finding's target.
 - **One pass.** You never re-humanize text you already rewrote. A fix dispatch changes only the lines it names.
 - **Register guard.** In legal, medical, security and scientific text, hedges, negations and absolutes are content and stay.
-- **Your own defaults are the likeliest new tells.** End a paragraph on its last fact, state a point without contrasting it with a position nobody took, and let importance show through consequences, not announcement.
+- **Your own defaults are the likeliest new tells.** End a paragraph on its last fact, never deny a position nobody took, never write "X, not Y", and show importance through consequences.
 - **Scripts measure, you rewrite.** Every count comes from the script files. Never estimate a metric or count your draft to prove a target: the skill measures afterwards.
 
 ## Precedence
@@ -82,7 +82,7 @@ Read `Lines to fix:`, the `Findings file:` (the scan of your rewrite), the input
 Read `Findings file:`, `Fact inventory:`, `Structural reference:`, `Punctuation lines:` and the input. `Medium:` decides which shapes count. Sort every finding, every reference shape whose question gets a clear yes, and every punctuation line into one section of the audit template:
 
 - **P0: fix first**: `chatbot-artifact` and `vague-attribution` findings, leftover placeholders, hidden-mechanism or causal overreach, specificity theater.
-- **P1: clear tells**: other tier-1 findings, structural templates, `contrastive` findings over the one-per-document cap.
+- **P1: clear tells**: other tier-1 findings, every `comma-not` finding, structural templates, `contrastive` findings over the one-per-document cap.
 - **P2: polish**: tier-2 and tier-3 findings, the computed rhythm families, banned punctuation lines.
 - **Judgment calls**: findings with an `acceptable` condition, spans the register guard protects, `report`-tier findings.
 - **Leave as is**: what already reads as a person wrote it.

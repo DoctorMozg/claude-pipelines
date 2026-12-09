@@ -181,6 +181,26 @@ contrastive	1	timeless	^whether (?!you['’]re\b)[^,]{1,80}\bor\b[^,]{1,80},		st
 contrastive	1	timeless	\bmay (?:sound|seem|look) \w+(?: \w+)?, but\b		state the claim once, positively	naturalizer list
 contrastive	1	timeless	\bshould be treated as\b[^.?!]{1,80}?\brather than\b		state the claim once, positively	plan #8 corrective framing
 contrastive	1	timeless	\bisn['’]t\b[^.?!]{1,60}?, (?:it|this|that)['’]s\b		state the claim once, positively	plan #8 corrective framing
+comma-not	1	timeless	(?:[,;]|\s[—–])\s*not\s+(?!(?:only|just|least|even|that|because|if|unless|until|when|since|surprisingly|to\s+mention)\b)\w		say what it is; drop the denied alternative, or give it a sentence of its own	"X, not Y" is always rewritten, uncapped
+not-because	1	2026	\bnot because\b[^.?!]{1,100}?,?\s+but\b		give the real reason alone	Antislop 2025 negation family
+no-x-no-y	1	2026	\b(no|not|never) [^.?!,;]{1,30}, \1 [^.?!,;]{1,30}, (?:just|only)\b		say what it is; drop the denied items	Wikipedia AI Cleanup; tropes.fyi
+command-closer	1	2026	^(?:let that sink in|read that again)\b		end on the last real point	humanizer; Prybylski 2026
+source-hedge	1	2026	\b(?:while )?specific details (?:are|remain) (?:limited|scarce|unclear)\b		name what is known and its source, or cut	Wikipedia AI Cleanup
+source-hedge	1	2026	\bbased on (?:the )?available information\b		name the source, or cut	Wikipedia AI Cleanup
+source-hedge	1	2026	\bdoes not by itself establish\b		say what the evidence shows	Wikipedia AI Cleanup, mid-2026
+false-suspense	1	2026	\bhere['’]s where (?:it|things|this) gets? (?:interesting|tricky|good|weird)\b		state the point	Prybylski 2026
+false-suspense	1	2026	\bhere['’]s what (?:they|nobody|no one|most people)\b[^.?!]{0,25}?\b(?:tell|told|know)\b		state the point	Prybylski 2026
+false-range	1	2026	\bfrom [^,.;]{2,30} to [^,.;]{2,30} to\b		name the items that matter, plainly	tropes.fyi
+summary-opener	1	timeless	^in (?:summary|conclusion|closing),		end on the last concrete point, without the label	Wikipedia AI Cleanup, 2023 era
+analogy-opener	1	2026	^(?:think of (?:it|this|them|that) as|it['’]s like an?)\b	the analogy carries a fact the plain statement can't	say what it is directly	tropes.fyi
+rather-opener	1	2026	^rather than [^,]{3,80},	the text named the rejected option earlier	state the choice directly	Wikipedia AI Cleanup, GPT-5.6 era
+imagine-opener	1	timeless	^imagine (?:a world|a future|if)\b		start with the real situation	unverified list item
+less-more	1	2026	\bless \w+, more \w+\b		say what it is	unverified list item
+x-meets-y	1	2026	^\W*(?:\w+\W+){0,3}meets(?:\W+\w+){1,3}\W*$	something literally meets something	describe the thing itself	unverified list item
+honest-aside	1	2026	^(?:and |but )?honestly\?		state the point	unverified list item
+real-question	1	2026	\bthe real question is\b		ask the question directly	unverified list item
+bug-feature	1	timeless	\bnot a bug,? (?:it['’]s |but )a feature\b		say what the behavior does	unverified list item
+comma-splice	3	2026	^\w+(?: \w+){1,6}, (?!and\b|or\b|but\b)\w+(?: \w+){1,6}, (?!and\b|or\b|but\b)\w+(?: \w+){1,6}[.!]$		join the clauses with a conjunction, or split them	Prybylski 2026, Claude
 
 # Self-posed rhetorical closers
 rhetorical-closer	1	timeless	^curious what (?:others|you all|everyone|people) think\?$		end on the last real point	naturalizer list

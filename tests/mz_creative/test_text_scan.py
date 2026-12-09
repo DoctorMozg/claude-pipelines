@@ -249,6 +249,142 @@ class TestTiers:
             ("claude-2026", "rather than simply")
         ]
 
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            "The van is a tool, not a toy.",
+            "Pick the bus; not the train.",
+            "We fixed the leak \u2014 not the roof.",
+            "Treat it as a draft, Not a promise.",
+        ],
+    )
+    def test_comma_not_flags_a_single_hit(self, scan_report: ScanReport, sentence: str) -> None:
+        report = scan_report(as_doc([sentence, *filler(3)]))
+        assert report["families"]["comma-not"] == {"hits": 1, "flagged": 1}
+
+    def test_comma_not_flags_every_hit(self, scan_report: ScanReport) -> None:
+        report = scan_report(
+            as_doc(["The van is a tool, not a toy.", *filler(3), "Boris walked, not ran."])
+        )
+        assert report["families"]["comma-not"] == {"hits": 2, "flagged": 2}
+
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            "We go whether or not it rains.",
+            "Everyone came, not least the goats.",
+            "She stayed, not because she wanted to.",
+            "It took an hour, not even close to the record.",
+            "The roof did not leak.",
+        ],
+    )
+    def test_comma_not_skips_other_negations(self, scan_report: ScanReport, sentence: str) -> None:
+        report = scan_report(as_doc([sentence, *filler(3)]))
+        assert "comma-not" not in report["families"]
+
+    @pytest.mark.parametrize(
+        ("sentence", "family"),
+        [
+            (
+                "She left early, not because she was tired, but because the bus was due.",
+                "not-because",
+            ),
+            ("The team wants no meetings, no tickets, just code.", "no-x-no-y"),
+            ("Let that sink in.", "command-closer"),
+            ("While specific details are limited, the plant opened in spring.", "source-hedge"),
+            ("The figure is an estimate based on available information.", "source-hedge"),
+            ("The survey does not by itself establish a trend.", "source-hedge"),
+            ("Here's where it gets interesting for the goats.", "false-suspense"),
+            ("Here's what nobody told the village about the dam.", "false-suspense"),
+            ("We went from sketches to prototypes to a full product line.", "false-range"),
+            ("In conclusion, the bridge held through the winter.", "summary-opener"),
+            ("Think of it as a mailbox for the whole farm.", "analogy-opener"),
+            ("Rather than repaint the barn, Dana replaced the boards.", "rather-opener"),
+            ("Imagine a world where every bus runs on time.", "imagine-opener"),
+            ("The new shed means less clutter, more room.", "less-more"),
+            ("Tinder meets LinkedIn.", "x-meets-y"),
+            ("And honestly? The van was fine.", "honest-aside"),
+            ("The real question is who pays for the fence.", "real-question"),
+            ("The slow gate is not a bug, it's a feature.", "bug-feature"),
+        ],
+    )
+    def test_shape_rows_flag_one_hit(
+        self, scan_report: ScanReport, sentence: str, family: str
+    ) -> None:
+        report = scan_report(as_doc([sentence, *filler(3)]))
+        assert report["families"][family]["flagged"] >= 1
+
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            "The council meets every Tuesday at the old school hall.",
+            "Here's how to replace the fuse in the barn.",
+            "Prices rose from May to June.",
+            "Think about the route before you leave.",
+        ],
+    )
+    def test_shape_rows_skip_plain_sentences(self, scan_report: ScanReport, sentence: str) -> None:
+        report = scan_report(as_doc([sentence, *filler(3)]))
+        assert flagged(report) == 0, report["findings"]
+
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            ["This isn't about speed.", "It's about trust between the two villages."],
+            ["The delay does not mean the bridge failed.", "It means the crew ran out of bolts."],
+            ["Dana stayed, not because she liked the job.", "Because the goats needed her."],
+        ],
+    )
+    def test_split_negation_flags_the_denial(
+        self, scan_report: ScanReport, pair: list[str]
+    ) -> None:
+        report = scan_report(as_doc([" ".join(pair), *filler(3)]))
+        assert report["families"]["split-negation"] == {"hits": 1, "flagged": 1}
+
+    def test_split_negation_skips_a_plain_negation(self, scan_report: ScanReport) -> None:
+        report = scan_report(
+            as_doc(["The roof did not leak in the storm. It held through the night.", *filler(3)])
+        )
+        assert "split-negation" not in report["families"]
+
+    def test_comma_splices_flag_at_the_tier3_threshold(self, scan_report: ScanReport) -> None:
+        splices = [
+            "The meeting ran long, nobody took notes, the decision slipped.",
+            "The bus came late, the driver shrugged, we walked home.",
+            "The rain stopped, the goats came out, the yard dried.",
+        ]
+        report = scan_report(as_doc([*splices, *filler(3)]))
+        assert report["families"]["comma-splice"] == {"hits": 3, "flagged": 3}
+
+    def test_comma_splice_skips_a_list_with_and(self, scan_report: ScanReport) -> None:
+        report = scan_report(
+            as_doc(["We packed the bread, the cheese, and the apples.", *filler(3)])
+        )
+        assert "comma-splice" not in report["families"]
+
+    def test_negator_run_flags_both_sentences(self, scan_report: ScanReport) -> None:
+        report = scan_report(
+            as_doc(
+                [
+                    "No meetings at all. No tickets either. We just wrote the code all week.",
+                    *filler(3),
+                ]
+            )
+        )
+        assert report["families"]["negator-run"] == {"hits": 2, "flagged": 2}
+
+    def test_negator_run_skips_long_sentences(self, scan_report: ScanReport) -> None:
+        report = scan_report(
+            as_doc(
+                [
+                    "No one on the farm expected the river to rise that fast."
+                    " No warning came from the station upstream either.",
+                    *filler(3),
+                ]
+            )
+        )
+        assert "negator-run" not in report["families"]
+
     def test_one_added_contrastive_is_not_introduced(self, scan_pair: ScanPair) -> None:
         before = as_doc(filler(4))
         after = as_doc([*filler(4), "The new van is not just fast, but cheap to run."])
