@@ -14,7 +14,7 @@ Render at most one page per turn, at the end of the turn: T3 shows it above the 
 
 ## How
 
-1. Write the page to `<TASK_DIR>/summary.html`, or `<TASK_DIR>/progress.html` for progress, with the Write tool. `/orchestrate` is the exception: its script `dag_view.py` writes `<TASK_DIR>/dag.html` for progress, gates and the report, so no page is written by hand there.
+1. Write the page to `<TASK_DIR>/summary.html`, or `<TASK_DIR>/progress.html` for progress, with the Write tool. `/orchestrate` and `/orchestrate-plan` are the exception: their script `dag_view.py` writes `<TASK_DIR>/dag.html` for gates, progress and the report, so no page is written by hand there.
 1. Call `mcp__t3-code__html_preview` with `path` set to that file. Fix any console error it reports and read its `contentHeight`.
 1. Call `mcp__t3-code__html_render` with the same `path`, a short `title` and `height` set to that `contentHeight`.
 1. Don't restate the page in the reply. The reply keeps its usual short text and the report path.
@@ -22,6 +22,8 @@ Render at most one page per turn, at the end of the turn: T3 shows it above the 
 A failure at any step skips the page for this turn and records `t3: html_render failed, <reason>` in `state.md`, as `host-t3.md` says. It never blocks the skill.
 
 ## Page contract
+
+`dag.html` from `dag_view.py` is exempt from this contract. It is a page the user keeps open in a browser for the whole run, not only a view in the thread, so it carries the SGON brand: fonts from Google Fonts, its own light and dark themes with a switch, and its own background. T3 still shows it through the steps above. Every page written by hand follows the rules below.
 
 - One self-contained file: inline `<style>`, and `<script>` only when a chart needs it. No external fonts. Load a library only from cdnjs.cloudflare.com with an exact version, and only when the page can't do without it.
 - No background, border, card or side padding on `html`, `body` or the outer element; T3 frames the page on the thread background.

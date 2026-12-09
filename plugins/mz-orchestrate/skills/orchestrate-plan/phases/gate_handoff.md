@@ -65,7 +65,7 @@ Planning so far: <researchers> researchers, the planner and <review_round> revie
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
 
-**View page.** Run `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --out <TASK_DIR>/dag.html`. Under T3 Code show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Otherwise print the absolute path of `<TASK_DIR>/dag.html` in the gate message. A failed script or render skips the page and never blocks the gate.
+**View page.** Run DAG_VIEW after every rebuild of `gate.md`, so the page always shows the DAG under review. Under T3 Code show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Either way the gate message gives the page's absolute path, so the user can open it in a browser before approving. A failed script or render skips the page, drops the `Page:` line and never blocks the gate.
 
 **Pre-read**: Read `<TASK_DIR>/gate.md` and capture its full contents.
 **State**: `Phase: gate`, `phase_complete: false`, and `awaiting approval: plan gate` in `what_remains`.
@@ -76,6 +76,8 @@ Planning so far: <researchers> researchers, the planner and <review_round> revie
 ## Plan for review: orchestrate-plan
 
 <verbatim contents of <TASK_DIR>/gate.md>
+
+Page: <absolute path of <TASK_DIR>/dag.html>
 
 ---
 **Approve** → /orchestrate runs these units now, with no second DAG gate  ·  **Reject** → stop; nothing runs  ·  reply with feedback to revise

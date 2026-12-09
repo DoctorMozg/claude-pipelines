@@ -138,7 +138,7 @@ Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull reque
 <units per skill>. Each build, debug and polish unit runs that skill's full pipeline of agents; rough cost per unit on small units: build about $2.50, debug about $1, polish about $0.50, review about $1, direct about $0.20.
 ```
 
-**View page.** Run `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --out <TASK_DIR>/dag.html`. Under `host: t3` show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Otherwise print the absolute path of `<TASK_DIR>/dag.html` in the gate message. A failed script or render skips the page and never blocks the gate.
+**View page.** Run `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --out <TASK_DIR>/dag.html`. Under `host: t3` show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Either way the gate message gives the page's absolute path, so the user can open it in a browser before approving. A failed script or render skips the page, drops the `Page:` line and never blocks the gate.
 
 **Pre-read**: Read `<TASK_DIR>/gate.md` and capture its full contents.
 **State**: `Phase: gate`, `phase_complete: false`, and `awaiting approval: DAG gate` in `what_remains`.
@@ -149,6 +149,8 @@ Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull reque
 ## Plan for review: orchestrate
 
 <verbatim contents of <TASK_DIR>/gate.md>
+
+Page: <absolute path of <TASK_DIR>/dag.html>
 
 ---
 **Approve** → the units start running  ·  **Reject** → stop, nothing runs  ·  reply with feedback to revise

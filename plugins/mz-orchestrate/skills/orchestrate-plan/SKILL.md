@@ -44,6 +44,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `brief.md`, `research_<n>.md`, `skills.md`, `dag.json`, `dag.html`, `review_<n>.md` and `gate.md`.
 - **PLAN_DOC**: `<PROJECT_ROOT>/.mz/design/<task_name>.md`, the plan document.
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`. Never judge a DAG's lint result by hand.
+- **DAG_VIEW**: `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --state <TASK_DIR>/state.md --out <TASK_DIR>/dag.html`, the same page `/orchestrate` shows while it runs, here with every unit still pending: shipment tree, waves, graph, and each unit's spec, owned paths and verify commands.
 - **SCHEMA**: `<PLUGIN_ROOT>/skills/orchestrate/references/dag-schema.md`, the unit rules the planner and the reviewer share with `/orchestrate`.
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_QUESTIONS**: 4 interview questions, one AskUserQuestion call. A goal that needs more is too vague to plan; ask the user to narrow it.
