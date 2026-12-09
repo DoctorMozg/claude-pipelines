@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  README GIF: mz-knowledge. A fleeting note is atomized into permanent notes, typed wikilinks connect
+  them under a map note, and /vault-answer cites the notes it read and lists what it could not find.
+  Teal marks the notes the answer read. Render: ./render.sh mz-knowledge   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-knowledge GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .src { left: 0; top: 50px; inline-size: 500px; block-size: 240px; display: flex; flex-direction: column; gap: 14px; }
+  .src .bar { block-size: 10px; background: var(--rule-strong); }
+  .note { inline-size: 460px; block-size: 88px; display: flex; align-items: center; gap: 16px; padding-block: 0; }
+  .note.is-read { border-inline-start: 8px solid var(--read); }
+  .moc { left: 1300px; top: 156px; inline-size: 492px; block-size: 88px; display: flex; align-items: center; padding-block: 0; }
+  .moc .g-code { color: var(--ink); }
+  .ans { left: 0; top: 450px; inline-size: 1792px; block-size: 260px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+  .ans .cite { color: var(--read-text); font-family: var(--font-code); font-size: 34px; }
+  .ans .g-text { color: var(--ink); font-size: 36px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="bus1" d="M500 170 H580 M580 80 V320" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="s1" d="M580 80 H660" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="s2" d="M580 200 H660" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="s3" d="M580 320 H660" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="bus2" d="M1120 80 H1200 V320 H1120" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="l2" d="M1200 200 H1300" stroke="var(--ink)" stroke-width="3" fill="none"/>
+    </svg>
+
+    <div class="g-box src" id="src">
+      <span class="g-pin read">Fleeting note</span>
+      <span class="g-code">inbox/standup.md</span>
+      <div class="bar" style="width:90%"></div><div class="bar" style="width:70%"></div><div class="bar" style="width:80%"></div>
+    </div>
+    <div class="g-box note abs" id="n1" style="left:660px;top:36px"><i data-icon="file-text"></i><span class="g-code">edge-auth</span></div>
+    <div class="g-box note abs" id="n2" style="left:660px;top:156px"><i data-icon="file-text"></i><span class="g-code">gw-layers</span></div>
+    <div class="g-box note abs" id="n3" style="left:660px;top:276px"><i data-icon="file-text"></i><span class="g-code">throttle</span></div>
+    <div class="g-box moc abs" id="moc"><span class="g-code">MOC-api</span></div>
+    <span class="g-code abs" id="wl" style="left:1230px;top:100px;background:var(--bg)">[[wikilinks]]</span>
+
+    <div class="g-box ans" id="ans">
+      <div style="display:flex;align-items:center;gap:16px"><i data-icon="search"></i><span class="g-code" id="q"></span></div>
+      <div id="a1" class="g-text">Auth sits at the edge <span class="cite">[[edge-auth]]</span>, routing runs in layers <span class="cite">[[gw-layers]]</span>.</div>
+      <div id="a2" style="display:flex;align-items:center;gap:20px;margin-top:8px"><span class="g-status warn">Unknowns</span><span class="g-text">nothing on billing</span></div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const QUERY = '/vault-answer "API gateway layering"';
+G.start({
+  cmd: "/process-notes inbox/standup.md",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A fleeting note waits in the inbox" },
+    { at: 2.8, caption: "One idea becomes one permanent note" },
+    { at: 5.8, caption: "Typed wikilinks tie the notes to a map" },
+    { at: 8.2, caption: "Then /vault-answer searches the vault" },
+    { at: 10.6, caption: "Every claim cites a note, gaps go to Unknowns" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE, type } = G;
+    show($("src"), t, 0.6);
+    draw($("bus1"), seg(t, 3.0, DUR.word, EASE.track));
+    ["s1", "s2", "s3"].forEach((id, i) => draw($(id), seg(t, 3.3 + i * 0.5, DUR.dash, EASE.track)));
+    ["n1", "n2", "n3"].forEach((id, i) => show($(id), t, 3.5 + i * 0.5));
+    draw($("bus2"), seg(t, 6.0, DUR.word, EASE.track));
+    draw($("l2"), seg(t, 6.5, DUR.dash, EASE.track));
+    show($("moc"), t, 6.7);
+    show($("wl"), t, 6.2);
+    show($("ans"), t, 8.4);
+    type($("q"), QUERY, t, 8.8, 0.06);
+    show($("a1"), t, 10.8);
+    show($("a2"), t, 11.8);
+    const cited = t >= 11.2;
+    $("n1").classList.toggle("is-read", cited);
+    $("n2").classList.toggle("is-read", cited);
+  },
+});
+</script>
+</body>
+</html>

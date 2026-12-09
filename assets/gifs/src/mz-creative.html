@@ -1,0 +1,137 @@
+<!doctype html>
+<!--
+  README GIF: /brainstorm. The panel is approved once, five lenses ideate, synthesis merges the ideas into
+  A, B and C, they vote until one idea has 3 votes, then the report is written. Gold marks the approval
+  gate, then the trace that carries the winning idea to the report. Render: ./render.sh mz-creative
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-creative GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .lens { inline-size: 320px; block-size: 120px; display: flex; align-items: center; gap: 14px; padding: 0 16px; }
+  .lens span { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.06em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
+  .idea { inline-size: 560px; block-size: 230px; padding: 24px 28px; display: flex; flex-direction: column; justify-content: space-between; }
+  .idea .head { display: flex; align-items: baseline; gap: 20px; }
+  .idea .letter { font-family: var(--font-display); font-weight: 800; font-size: 80px; line-height: 80px; }
+  .pips { display: flex; gap: 12px; align-items: center; }
+  .pip { inline-size: 36px; block-size: 36px; border: 2px solid var(--rule-strong); }
+  .pip.on { background: var(--ink); border-color: var(--ink); }
+  .pips .g-text { margin-inline-start: 12px; color: var(--ink); font-weight: 600; }
+  .gate { inset-inline-start: 446px; inset-block-start: 190px; inline-size: 900px; padding: 32px 40px; display: flex; flex-direction: column; gap: 16px; }
+  .tick { position: absolute; }
+  .chip { padding: 8px 20px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="win" d="M280 490 V590" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box gate" id="gate">
+      <span class="g-label">Panel · 5 of 16 lenses</span>
+      <span class="g-title">Approve the panel</span>
+      <span class="g-status live" id="gate-wait">Your turn</span>
+      <span class="g-status ok" id="gate-ok" style="position:absolute;right:24px;bottom:20px">Approved</span>
+    </div>
+
+    <div class="g-box lens tick" id="l0" style="left:0;top:0"><i data-icon="cpu"></i><span>Engineer</span></div>
+    <div class="g-box lens tick" id="l1" style="left:368px;top:0"><i data-icon="book-open"></i><span>Philosopher</span></div>
+    <div class="g-box lens tick" id="l2" style="left:736px;top:0"><i data-icon="gauge"></i><span>CTO</span></div>
+    <div class="g-box lens tick" id="l3" style="left:1104px;top:0"><i data-icon="coins"></i><span>Economist</span></div>
+    <div class="g-box lens tick" id="l4" style="left:1472px;top:0"><i data-icon="palette"></i><span>Artist</span></div>
+
+    <span class="g-label tick" id="round" style="left:0;top:212px">Round 1 / 5</span>
+    <span class="g-status warn tick" id="nomaj" style="left:340px;top:216px">No idea has 3 votes</span>
+
+    <div class="g-box idea tick" id="iA" style="left:0;top:260px"><div class="head"><span class="letter">A</span><span class="g-title">Usage tiers</span></div><div class="pips" id="pA"></div></div>
+    <div class="g-box idea tick" id="iB" style="left:616px;top:260px"><div class="head"><span class="letter">B</span><span class="g-title">Flat per seat</span></div><div class="pips" id="pB"></div></div>
+    <div class="g-box idea tick" id="iC" style="left:1232px;top:260px"><div class="head"><span class="letter">C</span><span class="g-title">Free, then metered</span></div><div class="pips" id="pC"></div></div>
+
+    <div class="g-box tick" id="report" style="left:0;top:590px;inline-size:560px;block-size:100px;display:flex;gap:16px;align-items:center"><i data-icon="file-text"></i><span class="g-title">Report</span></div>
+    <span class="g-label tick" id="also" style="left:700px;top:590px">Then the other creative skills</span>
+    <div class="g-box chip tick g-code" id="c0" style="left:700px;top:640px">/expert</div>
+    <div class="g-box chip tick g-code" id="c1" style="left:930px;top:640px">/document</div>
+    <div class="g-box chip tick g-code" id="c2" style="left:1190px;top:640px">/copywrite</div>
+    <div class="g-box chip tick g-code" id="c3" style="left:1480px;top:640px">/naturalize</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const IDEAS = ["A", "B", "C"];
+// Which idea each of the five lenses votes for, per round.
+const VOTES = { 1: [0, 0, 1, 1, 2], 2: [0, 0, 0, 1, 2] };
+const ROUND_AT = { 1: 7.4, 2: 10.0 };
+const STEP = 0.2;
+
+IDEAS.forEach((id) => {
+  const pips = $("p" + id);
+  for (let i = 0; i < 5; i++) pips.append(Object.assign(document.createElement("i"), { className: "pip" }));
+  pips.append(Object.assign(document.createElement("span"), { className: "g-text" }));
+});
+
+function tally(round, t) {
+  const cast = Math.max(0, Math.min(5, Math.floor((t - ROUND_AT[round]) / STEP) + 1));
+  return IDEAS.map((_, idea) => VOTES[round].slice(0, cast).filter((v) => v === idea).length);
+}
+
+G.start({
+  cmd: "/brainstorm pricing for the new API tier",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A panel of 5 of 16 lenses, and you approve it" },
+    { at: 3.2, caption: "Five lenses ideate in parallel" },
+    { at: 5.6, caption: "Synthesis merges their ideas into A, B and C" },
+    { at: 7.4, caption: "Round 1: all five vote, no idea has 3 votes" },
+    { at: 10.0, caption: "Round 2: idea A reaches 3 votes, so it stops" },
+    { at: 11.8, caption: "The report is written; other skills follow" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const gateIn = show($("gate"), t, 0.8);
+    const approved = seg(t, 2.4, DUR.dash);
+    $("gate").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
+    $("gate").style.opacity = gateIn * (1 - seg(t, 3.0, DUR.word));
+    $("gate-wait").style.opacity = 1 - approved;
+    $("gate-ok").style.opacity = approved;
+
+    for (let i = 0; i < 5; i++) show($("l" + i), t, 3.2 + i * DUR.dash);
+    IDEAS.forEach((id, i) => show($("i" + id), t, 5.6 + i * DUR.word));
+
+    const round = t >= ROUND_AT[2] ? 2 : 1;
+    $("round").textContent = `Round ${round} / 5`;
+    $("round").style.opacity = t >= 5.6 ? 1 : 0;
+    const votes = t >= ROUND_AT[1] ? tally(round, t) : [0, 0, 0];
+    const maxVotes = Math.max(...votes);
+    IDEAS.forEach((id, i) => {
+      [...$("p" + id).querySelectorAll(".pip")].forEach((pip, k) => pip.classList.toggle("on", k < votes[i]));
+      $("p" + id).querySelector(".g-text").textContent = votes[i] ? `${votes[i]} vote${votes[i] > 1 ? "s" : ""}` : "";
+    });
+    const settled = t >= ROUND_AT[round] + 5 * STEP;
+    $("nomaj").style.opacity = round === 1 && settled && t < ROUND_AT[2] ? 1 : 0;
+    $("iA").classList.toggle("is-ok", round === 2 && settled && maxVotes === 3);
+
+    show($("report"), t, 11.8);
+    draw($("win"), seg(t, 11.8, DUR.word, EASE.track));
+    const pt = $("win").getPointAtLength($("win").getTotalLength() * seg(t, 11.8, DUR.word, EASE.track));
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 11.8 ? 1 : 0;
+    show($("also"), t, 12.6);
+    for (let i = 0; i < 4; i++) show($("c" + i), t, 12.8 + i * DUR.dot);
+  },
+});
+</script>
+</body>
+</html>

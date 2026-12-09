@@ -1,0 +1,211 @@
+<!doctype html>
+<!--
+  README GIF: the performance workflow. /audit ranks hotspots, /optimize times a baseline, profiles it, races
+  candidates and banks only the verified win, /polish loops until the bar is under the SLO line.
+  One axis for all three scenes: milliseconds at 1.8 px each from x=600. Gold marks the one bead: the result
+  bar's end, from the banked win to under the SLO.
+  Render: ./render.sh wf-perf-rescue   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-perf-rescue GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .scene { position: absolute; inset: 0; }
+  .num { font-family: var(--font-display); font-weight: 700; font-size: 40px; color: var(--ink-dim); inline-size: 40px; }
+  .bar { position: absolute; inset-inline-start: 600px; block-size: 56px; background: var(--ink); display: flex; overflow: hidden; }
+  .bar.grey { background: var(--idle); }
+  .bar i { display: block; flex: none; block-size: 100%; font-style: normal; color: var(--bg); font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 56px; padding-inline-start: 16px; box-sizing: border-box; white-space: nowrap; }
+  .fig { position: absolute; font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 56px; font-feature-settings: "tnum" 1; white-space: nowrap; }
+  .lbl { position: absolute; inset-inline-start: 0; line-height: 56px; display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  .lbl .g-code { line-height: 56px; }
+  .st { position: absolute; }
+  .stage-item { position: absolute; top: 0; display: flex; align-items: center; gap: 16px; }
+  .stage-item .g-label { color: inherit; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="base-line" d="M1342 104 V560" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+      <path id="slo-line" d="M1140 72 V440" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <circle id="bead" r="14" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="scene" id="A"></div>
+
+    <div class="scene" id="B">
+      <div class="stage-item" id="p1" style="left:0"><i data-icon="gauge"></i><span class="g-label">Baseline</span></div>
+      <div class="stage-item" id="p2" style="left:440px"><i data-icon="search"></i><span class="g-label">Profile</span></div>
+      <div class="stage-item" id="p3" style="left:880px"><i data-icon="clock"></i><span class="g-label">Race</span></div>
+      <div class="stage-item" id="p4" style="left:1320px"><i data-icon="circle-check"></i><span class="g-label">Bank</span></div>
+
+      <div class="lbl" id="bl-l" style="top:120px"><span class="g-code">Baseline</span></div>
+      <div class="bar" id="bl" style="top:120px"><i id="s1" style="flex:62"></i><i id="s2" style="flex:25"></i><i id="s3" style="flex:13"></i></div>
+      <span class="fig" id="bl-f" style="top:120px">412 ms</span>
+
+      <div class="lbl" id="c1-l" style="top:250px"><span class="g-code">Batch queries</span></div>
+      <div class="bar" id="c1" style="top:250px"></div>
+      <span class="st" id="c1-s" style="top:262px"></span>
+      <div class="lbl" id="c2-l" style="top:360px"><span class="g-code">Cache result</span></div>
+      <div class="bar" id="c2" style="top:360px"></div>
+      <span class="st" id="c2-s" style="top:372px"></span>
+      <div class="lbl" id="c3-l" style="top:470px"><span class="g-code">Rewrite loop</span></div>
+      <div class="bar" id="c3" style="top:470px"></div>
+      <span class="st" id="c3-s" style="top:482px"></span>
+    </div>
+
+    <div class="scene" id="C">
+      <div class="lbl" style="top:110px"><span class="g-code">Before</span></div>
+      <div class="bar grey" id="pb" style="top:110px"></div>
+      <span class="fig" id="pb-f" style="top:110px">412 ms</span>
+      <div class="lbl" style="top:250px"><span class="g-code">After</span></div>
+      <div class="bar" id="pa" style="top:250px"></div>
+      <span class="fig" id="pa-f" style="top:250px"></span>
+      <span class="g-status warn st" id="pa-s" style="top:262px">Over SLO</span>
+      <span class="g-label abs" id="slo-l" style="left:1010px;top:448px;color:var(--ink)">SLO 300 ms</span>
+      <div class="g-verdict abs" id="slo-v" style="left:600px;top:560px">SLO holds</div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const PX = 1.8; // px per millisecond, from x=600
+const X0 = 600;
+const HOT = [
+  { name: "orders.py:88", ms: 412 },
+  { name: "report.py:142", ms: 301 },
+  { name: "db/query.py:31", ms: 188 },
+  { name: "auth.py:57", ms: 96 },
+];
+const A = $("A");
+HOT.forEach((h, i) => {
+  const y = 40 + i * 150;
+  A.insertAdjacentHTML("beforeend",
+    `<div class="abs" id="h${i}" style="left:0;top:${y}px;inline-size:1792px;block-size:56px">
+       <div class="lbl"><span class="num">${i + 1}</span><span class="g-code">${h.name}</span></div>
+       <div class="bar" id="hb${i}"></div><span class="fig" id="hf${i}">${h.ms} ms</span>
+       ${i === 0 ? '<span class="g-status danger st" id="hs">Hotspot</span>' : ""}
+     </div>`);
+});
+// The bar grows from the left; its figure and status follow the end.
+const grow = (bar, fig, ms, k, status, gap = 24) => {
+  const w = ms * PX * k;
+  bar.style.inlineSize = `${w}px`;
+  if (fig) { fig.style.left = `${X0 + w + gap}px`; }
+  if (status) { status.style.left = `${X0 + w + gap + 190}px`; }
+};
+const CMDS = [
+  { at: 0.3, text: "/audit" },
+  { at: 3.4, text: "/optimize" },
+  { at: 9.8, text: "/polish" },
+];
+const RACE = [
+  { id: "c1", ms: 340, t: 2.0, word: "Faster", cls: "ok" },
+  { id: "c2", ms: 270, t: 1.6, word: "Tests fail", cls: "danger" },
+  { id: "c3", ms: 410, t: 2.4, word: "No gain", cls: "idle" },
+];
+G.start({
+  cmd: "/audit",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Audit ranks the hotspots with evidence" },
+    { at: 3.4, caption: "Optimize times a baseline and profiles it" },
+    { at: 6.2, caption: "Candidates race against the baseline" },
+    { at: 8.6, caption: "Only the verified win is banked" },
+    { at: 9.8, caption: "Polish loops until the bar is under the SLO" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, type, DUR, EASE } = G;
+    let cmd = CMDS[0];
+    CMDS.forEach((c) => { if (t >= c.at) cmd = c; });
+    type(s.g.cmdNode, cmd.text, t, cmd.at);
+
+    const inB = seg(t, 3.6, DUR.word) * (1 - seg(t, 9.4, DUR.word));
+    $("A").style.opacity = 1 - seg(t, 3.0, DUR.word);
+    $("B").style.opacity = inB;
+    $("C").style.opacity = seg(t, 9.8, DUR.word);
+
+    // Scene A: ranked hotspots, longest first, each bar grows once.
+    HOT.forEach((h, i) => {
+      const at = 0.7 + i * 0.5;
+      $("h" + i).style.opacity = seg(t, at, DUR.dash);
+      grow($("hb" + i), $("hf" + i), h.ms, seg(t, at, DUR.phrase, EASE.track));
+    });
+    $("hs").style.left = `${X0 + 412 * PX + 24 + 190}px`;
+    $("hs").style.opacity = seg(t, 2.6, DUR.dash);
+
+    // Scene B: baseline, profile, race, bank.
+    const stage = t >= 8.6 ? 3 : t >= 6.2 ? 2 : t >= 4.8 ? 1 : 0;
+    ["p1", "p2", "p3", "p4"].forEach((id, i) => {
+      show($(id), t, 3.8 + i * DUR.dash);
+      $(id).style.color = stage > i ? "var(--ok)" : stage === i ? "var(--ink)" : "var(--ink-dim)";
+    });
+    show($("bl-l"), t, 4.0);
+    grow($("bl"), $("bl-f"), 412, seg(t, 4.0, DUR.phrase * 1.2, EASE.track));
+    $("bl-f").style.opacity = seg(t, 5.2, DUR.dash);
+    const prof = seg(t, 5.0, DUR.word);
+    [["s1", "var(--ink)", "db 62%"], ["s2", "var(--ink-soft)", "ui 25%"], ["s3", "var(--idle)", ""]].forEach(([id, bg, txt]) => {
+      const n = $(id);
+      n.style.background = prof > 0.5 ? bg : "transparent";
+      n.style.borderInlineEnd = prof > 0.5 ? "3px solid var(--bg)" : "0";
+      n.textContent = prof > 0.5 ? txt : "";
+    });
+    show($("base-line"), t, 6.0);
+    $("base-line").style.opacity = seg(t, 6.0, DUR.word) * inB;
+    RACE.forEach((r, i) => {
+      show($(r.id + "-l"), t, 6.0 + i * 0.1);
+      const k = seg(t, 6.4, r.t, EASE.linear);
+      grow($(r.id), null, r.ms, k);
+      const st = $(r.id + "-s");
+      st.style.left = `${X0 + r.ms * PX + 24}px`;
+      const banked = t >= 8.6 && r.id === "c1";
+      st.className = `g-status st ${banked ? "ok" : r.cls}`;
+      st.textContent = banked ? "Banked" : r.word;
+      st.style.opacity = t >= 6.4 + r.t ? 1 : 0;
+      const dim = t >= 8.6 && r.id !== "c1" ? 0.35 : 1;
+      ["-l", "", "-s"].forEach((suf) => { if (t >= 6.0 + i * 0.1) $(r.id + suf).style.opacity = suf === "-s" ? (t >= 6.4 + r.t ? dim : 0) : dim; });
+    });
+    $("bl-l").style.opacity = t >= 8.6 ? 0.35 : $("bl-l").style.opacity;
+    $("bl").style.opacity = t >= 8.6 ? 0.35 : 1;
+    $("bl-f").style.opacity = t >= 8.6 ? 0 : seg(t, 5.2, DUR.dash);
+    $("base-line").style.opacity = t >= 8.6 ? 0 : $("base-line").style.opacity;
+
+    // Scene C: the banked 340 ms bar loops down under the SLO line; the gold bead marks its end.
+    const pass1 = seg(t, 10.8, DUR.phrase, EASE.track);
+    const pass2 = seg(t, 12.0, DUR.phrase, EASE.track);
+    const ms = 340 + (312 - 340) * pass1 + (280 - 312) * pass2;
+    grow($("pb"), $("pb-f"), 412, 1);
+    $("pb").style.opacity = $("pb-f").style.opacity = show($("pb"), t, 10.0);
+    $("pb-f").style.opacity = $("pb").style.opacity;
+    grow($("pa"), $("pa-f"), ms, 1, $("pa-s"), 44);
+    $("pa").style.opacity = show($("pa"), t, 10.2);
+    $("pa-f").style.opacity = $("pa").style.opacity;
+    $("pa-f").textContent = `${Math.round(ms)} ms`;
+    const under = ms <= 300;
+    const ps = $("pa-s");
+    ps.className = `g-status ${under ? "ok" : "warn"} st`;
+    ps.textContent = under ? "Under SLO" : "Over SLO";
+    ps.style.opacity = $("pa").style.opacity * (t >= 10.8 ? 1 : 0);
+    draw($("slo-line"), seg(t, 10.2, DUR.word, EASE.track) * 1);
+    $("slo-line").style.opacity = seg(t, 9.8, DUR.dash);
+    $("slo-l").style.opacity = seg(t, 10.4, DUR.dash);
+    $("bead").setAttribute("cx", X0 + ms * PX);
+    $("bead").setAttribute("cy", 250 + 28 + 0);
+    $("bead").style.opacity = t >= 10.2 ? 1 : 0;
+    show($("slo-v"), t, 13.2);
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>memory-lessons GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .stg { position: absolute; inset-block-start: 28px; }
+  .you { inset-inline-start: 0; inset-block-start: 130px; inline-size: 580px; block-size: 380px; display: flex; flex-direction: column; gap: 20px; padding: 28px; }
+  .you .line { display: flex; align-items: center; gap: 12px; }
+  .quote { font-family: var(--font-body); font-size: 48px; line-height: 64px; color: var(--ink); }
+  .card { inset-inline-start: 660px; inset-block-start: 130px; inline-size: 1132px; block-size: 380px; padding: 28px 32px; display: flex; flex-direction: column; gap: 16px; opacity: 0; }
+  .card .hd { display: flex; align-items: center; justify-content: space-between; }
+  .card .g-code { font-size: 36px; }
+  .count { display: flex; align-items: center; gap: 28px; margin-block-start: auto; }
+  .count .n { font-family: var(--font-display); font-weight: 800; font-size: 120px; line-height: 1; font-feature-settings: "tnum" 1; letter-spacing: -0.03em; }
+  .count .sq { inline-size: 40px; block-size: 40px; border: 3px solid var(--ink); background: transparent; }
+  .count .sq.on { background: var(--ink); }
+  .count .cur { margin-inline-start: auto; display: flex; align-items: center; gap: 12px; }
+  .prom { inset-inline-start: 660px; inset-block-start: 550px; inline-size: 1132px; block-size: 190px; padding: 24px 32px; display: flex; flex-direction: column; justify-content: center; gap: 12px; opacity: 0; }
+  .prom .g-code { font-size: 36px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M0 8 H1792" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="trk" d="M0 8 H1792" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="up" d="M1226 510 V550" stroke="var(--ink)" stroke-width="3" fill="none"/>
+    </svg>
+    <span class="g-pin idle stg" id="n0" style="left:0">Session 1</span>
+    <span class="g-pin idle stg" id="n1" style="left:420px">Session 2</span>
+    <span class="g-pin idle stg" id="n2" style="left:840px">Session 3</span>
+    <span class="g-pin idle stg" id="n3" style="left:1260px">Promote</span>
+
+    <div class="g-box you" id="you">
+      <div class="line"><i data-icon="user"></i><span class="g-label">You</span></div>
+      <span class="quote" id="q">No, use jq -n, not printf</span>
+    </div>
+
+    <div class="g-box card" id="card">
+      <div class="hd"><span class="g-label">Lessons</span><span class="g-code" style="color:var(--ink-dim)">L-0042</span></div>
+      <span class="g-code">WHEN hook emits JSON -> use jq -n</span>
+      <div class="count">
+        <span class="n" id="cn">n=1</span>
+        <i class="sq" id="s1"></i><i class="sq" id="s2"></i><i class="sq" id="s3"></i>
+        <span class="cur"><i data-icon="brain-circuit"></i><span class="g-pin">Curator</span></span>
+      </div>
+    </div>
+
+    <div class="g-box prom" id="prom">
+      <span class="g-label" id="pl">Promote L-0042 to a rule</span>
+      <span class="g-code" id="pc">.claude/rules/jq-n.md</span>
+      <span class="g-status live" id="pw" style="position:absolute;right:32px;top:24px">Your turn</span>
+      <span class="g-status ok" id="pa" style="position:absolute;right:32px;top:24px">Rule written</span>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "/memory-note --lesson WHEN hook emits JSON -> use jq -n" },
+  { at: 9.6, text: "/lessons-promote" },
+];
+const NODES = [0.6, 5.0, 7.4, 9.4];
+const XS = [0, 420, 840, 1260];
+G.start({
+  cmd: CMDS[0].text,
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A correction becomes a lesson" },
+    { at: 3.4, caption: "The curator files it with a count" },
+    { at: 5.0, caption: "The same fix recurs and the count grows" },
+    { at: 9.4, caption: "At three, /lessons-promote proposes a rule" },
+    { at: 11.8, caption: "One approval writes it into .claude/rules/" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at) || CMDS[0];
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at);
+    s.g.cursor.style.opacity = t < 0.3 || typing ? 1 : 0;
+
+    NODES.forEach((at, i) => {
+      const n = $(`n${i}`);
+      const passed = i < 3 ? t >= NODES[i + 1] : t >= 12.4;
+      n.className = `g-pin stg ${t < at ? "idle" : passed ? "ok" : ""}`;
+      show(n, t, 0.2 + i * 0.1);
+    });
+    const reached = NODES.filter((at) => t >= at).length;
+    draw($("trk"), reached ? (XS[reached - 1] + 250) / 1792 : 0);
+
+    show($("you"), t, 0.6);
+    $("q").textContent = t < 5.0 ? "No, use jq -n, not printf" : t < 7.4 ? "jq -n, again" : "jq -n. Again.";
+
+    const cardIn = show($("card"), t, 3.4);
+    const n = t >= 8.4 ? 3 : t >= 6.0 ? 2 : 1;
+    $("cn").textContent = `n=${n}`;
+    ["s1", "s2", "s3"].forEach((id, i) => $(id).classList.toggle("on", i < n));
+
+    // The promote gate is the one gold event until approved.
+    const gateIn = show($("prom"), t, 10.2);
+    draw($("up"), seg(t, 10.2, DUR.word, EASE.track));
+    const approved = seg(t, 12.0, DUR.dash);
+    $("prom").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
+    $("prom").classList.toggle("is-ok", approved >= 0.5);
+    $("pw").style.opacity = 1 - approved;
+    $("pa").style.opacity = approved;
+    $("pl").textContent = approved < 0.5 ? "Promote L-0042 to a rule" : "Saved to the project's rules";
+  },
+});
+</script>
+</body>
+</html>

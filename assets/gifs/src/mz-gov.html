@@ -1,0 +1,149 @@
+<!doctype html>
+<!--
+  README GIF: /govern. A router picks the artifact, four critics pressure-test the draft until it is clear,
+  a human signs the provenance block (the one gold event), and a numbered record lands in docs/decisions.
+  Render: ./render.sh mz-gov
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-gov GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .tick { position: absolute; }
+  .flex { display: flex; align-items: center; gap: 20px; }
+  .opt { inline-size: 380px; block-size: 100px; padding: 0 28px; display: flex; align-items: center; justify-content: center; }
+  .opt span { font-family: var(--font-display); font-weight: 700; font-size: 44px; letter-spacing: 0.04em; text-transform: uppercase; font-variation-settings: "wdth" 88; }
+  .critic { inline-size: 560px; block-size: 110px; padding: 0 24px; }
+  .critic .g-title { flex: 1; }
+  .crit-status { position: relative; inline-size: 150px; block-size: 40px; }
+  .crit-status > span { position: absolute; inset-inline-end: 0; inset-block-start: 5px; }
+  .draft { left: 686px; top: 20px; inline-size: 420px; block-size: 640px; display: flex; flex-direction: column; gap: 22px; }
+  .draft .bar { block-size: 14px; background: var(--rule-strong); }
+  .prov { left: 346px; top: 40px; inline-size: 1100px; block-size: 580px; }
+  .prov .row { position: absolute; inset-inline: 40px; display: flex; align-items: center; gap: 24px; }
+  .prov .key { inline-size: 330px; }
+  .prov .val { flex: 1; block-size: 14px; background: var(--rule-strong); max-inline-size: 380px; }
+  .tree { position: absolute; display: flex; align-items: center; gap: 16px; block-size: 72px; }
+  .tree .g-icon { inline-size: 44px; block-size: 44px; }
+  .tree.idle { color: var(--ink-dim); }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="t0" d="M860 336 H1080" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="t1" d="M860 336 L1080 150" stroke="var(--idle)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+      <path id="t2" d="M860 336 L1080 520" stroke="var(--idle)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+      <path id="cl" d="M560 175 H686 M560 495 H686 M1232 175 H1106 M1232 495 H1106" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="gold" d="M480 286 H1024" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box tick" id="decision" style="left:0;top:290px;inline-size:600px"><span class="g-label">Decision</span><div class="g-code">session store -> Redis</div></div>
+    <div class="g-box tick flex" id="router" style="left:640px;top:290px;inline-size:220px;block-size:100px;padding:0 24px"><i data-icon="signpost"></i><span class="g-label" style="color:var(--ink)">Router</span></div>
+    <div class="g-box tick is-ink opt" id="o0" style="left:1080px;top:286px"><span>ADR</span></div>
+    <div class="g-box tick is-idle opt" id="o1" style="left:1080px;top:100px"><span>RFD</span></div>
+    <div class="g-box tick is-idle opt" id="o2" style="left:1080px;top:470px"><span>Design doc</span></div>
+
+    <div class="g-box draft tick" id="draft">
+      <span class="g-label">ADR · draft</span>
+      <span class="bar" style="inline-size:100%"></span><span class="bar" style="inline-size:84%"></span><span class="bar" style="inline-size:100%"></span>
+      <span class="bar" style="inline-size:70%"></span><span class="bar" style="inline-size:96%"></span><span class="bar" style="inline-size:58%"></span>
+    </div>
+    <div class="g-box critic tick flex" id="k0" style="left:0;top:120px"><i data-icon="list-checks"></i><span class="g-title">Alternatives</span><span class="crit-status"><span class="g-status idle" id="s0">Reading</span></span></div>
+    <div class="g-box critic tick flex" id="k1" style="left:0;top:440px"><i data-icon="radius"></i><span class="g-title">Blast radius</span><span class="crit-status"><span class="g-status idle" id="s1">Reading</span></span></div>
+    <div class="g-box critic tick flex" id="k2" style="left:1232px;top:120px"><i data-icon="undo-2"></i><span class="g-title">Reversibility</span><span class="crit-status"><span class="g-status idle" id="s2">Reading</span></span></div>
+    <div class="g-box critic tick flex" id="k3" style="left:1232px;top:440px"><i data-icon="flask-conical"></i><span class="g-title">Assumptions</span><span class="crit-status"><span class="g-status idle" id="s3">Reading</span></span></div>
+
+    <div class="g-box prov tick is-turn" id="prov">
+      <div class="g-label" style="position:absolute;left:40px;top:28px">ADR 0001 · AI provenance</div>
+      <div class="row g-title" style="top:110px"><span class="key">agent</span><span class="val"></span></div>
+      <div class="row g-title" style="top:190px"><span class="key">model</span><span class="val"></span></div>
+      <div class="row g-title" style="top:270px"><span class="key">timestamp</span><span class="val"></span></div>
+      <div class="row g-title" style="top:350px"><span class="key">trigger</span><span class="val"></span></div>
+      <div class="row g-title" style="top:450px"><span class="key">human signoff</span><i data-icon="user"></i><span class="g-status live" id="sign-wait">Your turn</span><span class="g-status ok" id="sign-ok" style="position:absolute;left:520px">Signed</span></div>
+    </div>
+
+    <div class="g-box tick is-ok flex" id="signed" style="left:0;top:236px;inline-size:480px;block-size:100px"><i data-icon="file-text"></i><span class="g-title">ADR 0001 signed</span></div>
+    <div class="tree g-title" id="tr0" style="left:880px;top:80px"><i data-icon="folder-open"></i><span class="g-code">docs/</span></div>
+    <div class="tree g-title" id="tr1" style="left:952px;top:160px"><i data-icon="folder-open"></i><span class="g-code">decisions/</span></div>
+    <div class="g-box tree is-ok" id="tr2" style="left:1024px;top:250px;padding:0 20px"><i data-icon="file-text"></i><span class="g-code">0001-session-store-redis.md</span></div>
+    <div class="tree idle" id="tr3" style="left:952px;top:370px"><i data-icon="folder"></i><span class="g-code">rfcs/</span></div>
+    <div class="tree idle" id="tr4" style="left:952px;top:450px"><i data-icon="folder"></i><span class="g-code">design/</span></div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+// Critics: first pass finds issues in two of them, the revised draft clears all four.
+const FIRST = [["Finding", "warn"], ["Clear", "ok"], ["Clear", "ok"], ["Finding", "warn"]];
+const SECOND = [["Clear", "ok"], ["Clear", "ok"], ["Clear", "ok"], ["Clear", "ok"]];
+
+G.start({
+  cmd: "/govern switch the session store to Redis",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A router picks the artifact the decision needs" },
+    { at: 3.0, caption: "Four critics pressure-test the draft" },
+    { at: 5.6, caption: "Findings go back to the draft until it is clear" },
+    { at: 7.0, caption: "A human signs the provenance block" },
+    { at: 10.0, caption: "A numbered record lands in docs/decisions" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const out1 = 1 - seg(t, 2.8, DUR.word);
+    show($("decision"), t, 0.6);
+    show($("router"), t, 1.2);
+    ["o0", "o1", "o2"].forEach((id, i) => show($(id), t, 1.8 + i * DUR.dash));
+    draw($("t0"), seg(t, 2.0, DUR.word, EASE.track));
+    draw($("t1"), seg(t, 2.0, DUR.word, EASE.track));
+    draw($("t2"), seg(t, 2.0, DUR.word, EASE.track));
+    ["decision", "router", "o0", "o1", "o2"].forEach((id) => { $(id).style.opacity = $(id).style.opacity * out1; });
+    ["t0", "t1", "t2"].forEach((id) => { $(id).style.opacity = out1; });
+
+    const panelIn = seg(t, 3.0, DUR.word);
+    const out2 = 1 - seg(t, 6.8, DUR.word);
+    show($("draft"), t, 3.0);
+    for (let i = 0; i < 4; i++) show($("k" + i), t, 3.2 + i * DUR.dash);
+    draw($("cl"), seg(t, 3.6, DUR.word, EASE.track));
+    const round2 = t >= 5.6;
+    const at = round2 ? 6.0 : 4.4;
+    for (let i = 0; i < 4; i++) {
+      const [word, cls] = (round2 ? SECOND : FIRST)[i];
+      const s = $("s" + i);
+      const done = t >= at + i * DUR.dot * 2;
+      s.textContent = done ? word : "Reading";
+      s.className = "g-status " + (done ? cls : "idle");
+    }
+    ["draft", "k0", "k1", "k2", "k3", "cl"].forEach((id) => { $(id).style.opacity = $(id).style.opacity * out2; });
+    $("cl").style.opacity = panelIn * out2;
+
+    const provIn = show($("prov"), t, 7.0);
+    const signed = seg(t, 9.0, DUR.dash);
+    $("prov").classList.toggle("is-turn", provIn > 0.5 && signed < 0.5);
+    $("prov").classList.toggle("is-ok", signed >= 0.5);
+    $("sign-wait").style.opacity = 1 - signed;
+    $("sign-ok").style.opacity = signed;
+    $("prov").style.opacity = provIn * (1 - seg(t, 9.6, DUR.word));
+
+    show($("signed"), t, 10.0);
+    ["tr0", "tr1", "tr3", "tr4"].forEach((id, i) => show($(id), t, 10.2 + i * DUR.dash));
+    const k = seg(t, 10.8, DUR.phrase, EASE.track);
+    const pt = draw($("gold"), k);
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 10.8 ? 1 : 0;
+    show($("tr2"), t, 10.8 + DUR.phrase);
+  },
+});
+</script>
+</body>
+</html>

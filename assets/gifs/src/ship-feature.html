@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ship-feature GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .st { inline-size: 560px; block-size: 220px; padding: 16px 24px; display: flex; flex-direction: column; justify-content: space-between; }
+  .st .g-code { display: flex; align-items: center; gap: 12px; }
+  .st.on { border-color: var(--ink); }
+  .slot { inline-size: 560px; block-size: 240px; padding: 16px 24px; display: flex; flex-direction: column; justify-content: space-between; }
+  .slot .g-label, .slot .g-title { opacity: 1; }
+  .slot .fill { opacity: 0; display: flex; align-items: center; gap: 16px; }
+  .slot .g-title { font-size: 40px; }
+  .src { font-family: var(--font-code); font-size: 30px; color: var(--read-text); }
+  .tag { position: absolute; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M0 340 H1792" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="trk" d="M0 340 H1632" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path class="c" id="c1" d="M400 220 V340" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="c" id="c2" d="M1016 220 V340" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="c" id="c3" d="M1632 220 V340" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="c" id="d1" d="M400 340 V480" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="c" id="d2" d="M1016 340 V480" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="c" id="d3" d="M1632 340 V480" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <circle id="bead" r="14" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box st" id="s1" style="left:0;top:0">
+      <span class="g-label">mz-research-pipe</span>
+      <span class="g-code"><i data-icon="search"></i>/deep-research</span>
+      <span class="g-pin read" id="s1x" style="opacity:0">Sources read</span>
+    </div>
+    <div class="g-box st" id="s2" style="left:616px;top:0">
+      <span class="g-label">mz-dev-pipe</span>
+      <span class="g-code"><i data-icon="hammer"></i>/build</span>
+      <span class="g-pin" id="s2x" style="opacity:0">Plan approved</span>
+    </div>
+    <div class="g-box st" id="s3" style="left:1232px;top:0">
+      <span class="g-label">mz-dev-git</span>
+      <span class="g-code"><i data-icon="git-branch"></i>/review-branch</span>
+      <span class="g-pin" id="s3x" style="opacity:0">6 lenses, 3 blind</span>
+    </div>
+
+    <span class="g-pin tag" id="idea" style="left:24px;top:372px">Feature idea</span>
+
+    <div class="g-box slot is-idle" id="o1" style="left:0;top:480px">
+      <span class="g-label">Output 1</span>
+      <span class="g-title">Cited report</span>
+      <span class="fill" id="o1f"><span class="src">[1] [2] [3] [4]</span></span>
+    </div>
+    <div class="g-box slot is-idle" id="o2" style="left:616px;top:480px">
+      <span class="g-label">Output 2</span>
+      <span class="g-title">Tested code</span>
+      <span class="fill" id="o2f"><span class="g-status ok">14 tests pass</span></span>
+    </div>
+    <div class="g-box slot is-idle" id="o3" style="left:1232px;top:480px">
+      <span class="g-label">Output 3</span>
+      <span class="g-title">Review</span>
+      <span class="fill" id="o3f"><span class="g-verdict" style="font-size:40px">VERDICT: PASS</span></span>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "/deep-research rate limiting options" },
+  { at: 5.2, text: "/build add rate limiting to the API" },
+  { at: 9.2, text: "/review-branch" },
+];
+const STATIONS = [
+  { box: "s1", x: 400, arrive: 0.8, work: 2.4, done: 4.6, c: "c1", d: "d1", out: "o1", fill: "o1f", note: "s1x" },
+  { box: "s2", x: 1016, arrive: 5.0, work: 6.4, done: 8.8, c: "c2", d: "d2", out: "o2", fill: "o2f", note: "s2x" },
+  { box: "s3", x: 1632, arrive: 9.2, work: 10.6, done: 12.2, c: "c3", d: "d3", out: "o3", fill: "o3f", note: "s3x" },
+];
+G.start({
+  cmd: CMDS[0].text,
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A feature idea enters the conveyor" },
+    { at: 2.4, caption: "Research first: a report with citations" },
+    { at: 5.0, caption: "Build turns it into tested code" },
+    { at: 9.0, caption: "Review checks the branch against its base" },
+    { at: 12.4, caption: "Out come a report, code and a verdict" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at) || CMDS[0];
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at);
+    s.g.cursor.style.opacity = t < 0.3 || typing ? 1 : 0;
+    ["s1", "s2", "s3"].forEach((id, i) => show($(id), t, 0.4 + i * 0.2));
+    ["o1", "o2", "o3"].forEach((id, i) => show($(id), t, 0.8 + i * 0.2));
+    show($("idea"), t, 0.6);
+
+    // The gold bead is the one moving thing; the ink trace lays behind it.
+    let x = 0;
+    STATIONS.forEach((st, i) => {
+      const from = i ? STATIONS[i - 1].x : 0;
+      x = t >= st.arrive ? from + (st.x - from) * seg(t, st.arrive, st.work - st.arrive, EASE.track) : x;
+    });
+    const k = x / 1632;
+    draw($("trk"), k);
+    $("bead").setAttribute("cx", x);
+    $("bead").setAttribute("cy", 340);
+    $("bead").style.opacity = seg(t, 0.8, DUR.dash);
+
+    STATIONS.forEach((st) => {
+      const box = $(st.box);
+      const working = t >= st.work && t < st.done;
+      box.classList.toggle("on", working);
+      box.classList.toggle("is-ok", t >= st.done);
+      draw($(st.c), seg(t, st.work, DUR.word, EASE.track));
+      show($(st.note), t, st.work + 0.3);
+      draw($(st.d), seg(t, st.done, DUR.word, EASE.track));
+      const slot = $(st.out);
+      const filled = t >= st.done + DUR.word;
+      slot.classList.toggle("is-idle", !filled);
+      slot.classList.toggle("is-ok", filled);
+      $(st.fill).style.opacity = seg(t, st.done + DUR.word, DUR.dash * 2);
+    });
+  },
+});
+</script>
+</body>
+</html>

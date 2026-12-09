@@ -1,0 +1,115 @@
+<!doctype html>
+<!--
+  README GIF: mz-rules. /init-rules reads the project's manifests and file types, lights the matching rules
+  among 19, and one approval writes them to .claude/rules/. Teal marks what it read, gold the one gate.
+  Render: ./render.sh mz-rules   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-rules GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .chips { left: 0; top: 0; display: flex; align-items: center; gap: 20px; }
+  .chip { position: static; display: flex; align-items: center; padding: 6px 20px; border-inline-start: 8px solid var(--read); }
+  .col { inline-size: 560px; }
+  .col .g-label { display: block; margin-block-end: 12px; }
+  .rule { position: relative; display: flex; align-items: center; justify-content: space-between; block-size: 46px; margin-block-end: 6px;
+    padding: 0 16px; border: 2px solid var(--rule-strong); border-radius: 2px; background: var(--surface);
+    font-family: var(--font-code); font-size: 30px; color: var(--ink); box-sizing: border-box; }
+  .rule.dim { color: var(--ink-dim); border-style: dashed; background: transparent; }
+  .rule .g-icon { inline-size: 30px; block-size: 30px; opacity: 0; stroke: currentColor; }
+  .gate { left: 0; top: 590px; inline-size: 860px; block-size: 140px; display: flex; flex-direction: column; justify-content: center; gap: 8px; box-sizing: border-box; }
+  .out { left: 932px; top: 590px; inline-size: 860px; block-size: 140px; display: flex; align-items: center; gap: 24px; box-sizing: border-box; }
+  .out .g-icon { inline-size: 56px; block-size: 56px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <div class="abs chips" id="chips">
+      <span class="g-label" style="margin-inline-end:4px">Reads</span>
+      <span class="g-box chip g-code" id="c1">*.py</span>
+      <span class="g-box chip g-code" id="c2">.git</span>
+      <span class="g-box chip g-code" id="c3">.pre-commit-config.yaml</span>
+    </div>
+
+    <div class="abs col" style="left:0;top:100px" id="col1"><span class="g-label">Always on · 8</span><div id="l1"></div></div>
+    <div class="abs col" style="left:616px;top:100px" id="col2"><span class="g-label">If detected · 5</span><div id="l2"></div></div>
+    <div class="abs col" style="left:1232px;top:100px" id="col3"><span class="g-label">Opt-in · 6</span><div id="l3"></div></div>
+
+    <div class="g-box gate" id="gate">
+      <span class="g-label">Plan · 12 of 19 rules</span>
+      <span class="g-status live" id="gate-wait">Your turn: approve to write</span>
+      <span class="g-status ok" id="gate-ok" style="position:absolute;right:24px;top:50%;translate:0 -50%">Approved</span>
+    </div>
+    <div class="g-box out" id="out"><i data-icon="folder-open"></i><span class="g-code">.claude/rules/</span><span class="g-status ok">12 files</span></div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const ALWAYS = ["code-quality", "coding-standards", "edit-safety", "context-safety", "self-evaluation", "agent-workflow", "housekeeping", "safety"];
+const DETECTED = [["git", 1], ["pre-commit", 1], ["python", 1], ["typing-py", 1], ["typing-ts", 0]];
+const OPTIN = ["code-style", "git", "cpp", "review", "delegation", "naturalize"];
+const rows = [];
+function fill(host, list, lit) {
+  list.forEach((entry) => {
+    const [name, on] = Array.isArray(entry) ? entry : [entry, lit];
+    const row = G.el("div", "rule", $(host));
+    G.el("span", "", row, name);
+    const icon = G.el("i", "", row);
+    icon.dataset.icon = "check";
+    if (!on) row.classList.add("dim");
+    rows.push({ row, on, icon });
+  });
+}
+fill("l1", ALWAYS, 1);
+fill("l2", DETECTED);
+fill("l3", OPTIN, 0);
+G.start({
+  cmd: "/init-rules",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "It reads manifests and file types" },
+    { at: 3.2, caption: "Always-on rules plus the ones this project needs" },
+    { at: 6.6, caption: "One gate: nothing is written until you approve" },
+    { at: 9.4, caption: "One approval writes this project's 12 of 19 rules" },
+    { at: 11.8, caption: "They land in .claude/rules/ as plain files" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, DUR } = G;
+    ["c1", "c2", "c3"].forEach((id, i) => show($(id), t, 1.0 + i * 0.6));
+    ["col1", "col2", "col3"].forEach((id, i) => show($(id), t, 0.6 + i * 0.3));
+    // Rules light in reading order: the always-on column first, then the detected ones.
+    let n = 0;
+    rows.forEach((r) => {
+      if (!r.on) { r.row.style.opacity = 1; return; }
+      const lit = seg(t, 3.4 + n * 0.22, DUR.dash);
+      n += 1;
+      r.row.classList.toggle("is-lit", lit > 0.5);
+      r.row.style.background = lit > 0.5 ? "var(--ink)" : "";
+      r.row.style.color = lit > 0.5 ? "var(--bg)" : "";
+      r.row.style.borderColor = lit > 0.5 ? "var(--ink)" : "";
+      r.icon.style.opacity = seg(t, 10.0 + (n - 1) * 0.1, DUR.dash);
+    });
+    // The gate is the one gold event until it is approved.
+    const gateIn = show($("gate"), t, 6.8);
+    const approved = seg(t, 9.2, DUR.dash);
+    $("gate").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
+    $("gate").classList.toggle("is-ok", approved > 0.5);
+    $("gate-wait").style.opacity = 1 - approved;
+    $("gate-ok").style.opacity = approved;
+    show($("out"), t, 9.8);
+  },
+});
+</script>
+</body>
+</html>

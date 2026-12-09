@@ -1,0 +1,142 @@
+<!doctype html>
+<!--
+  README GIF: the legacy workflow. /init-rules scaffolds rules, /explain maps the module, /audit ranks the
+  landmines, /audit depth:deep scope:branch previews the blast radius, then the refactor PR opens.
+  Gold marks the one trace that carries the result to the PR.
+  Render: ./render.sh wf-legacy   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-legacy GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .step { left: 0; inline-size: 600px; block-size: 104px; display: flex; align-items: center; gap: 20px; padding: 0 24px; }
+  .step .num { font-family: var(--font-display); font-weight: 700; font-size: 40px; inline-size: 32px; color: var(--ink-dim); }
+  .step .name { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; color: var(--ink-dim); }
+  .step.on .name, .step.on .num { color: var(--ink); }
+  .step.on { border-color: var(--ink); }
+  .step .g-status { margin-inline-start: auto; }
+  .tile { inline-size: 320px; block-size: 120px; padding: 12px 24px 0; box-sizing: border-box; }
+  .tile .g-code { display: block; }
+  .tile .g-status { display: inline-flex; line-height: 38px; }
+  .tile.is-warn { border-inline-start: 8px solid var(--warn); }
+  .pin-row { display: flex; gap: 40px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="e1" d="M1000 116 H1076" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e2" d="M1396 116 H1472" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e3" d="M1236 176 V216" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e4" d="M1000 276 H1076" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e5" d="M1396 276 H1472" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e6" d="M1236 336 V376" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e7" d="M1000 436 H1076" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="e8" d="M1396 436 H1472" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="b1" d="M1236 376 V336" stroke="var(--ink)" stroke-width="6" fill="none"/>
+      <path id="b2" d="M1236 216 V176" stroke="var(--ink)" stroke-width="6" fill="none"/>
+      <path id="b3" d="M1396 436 H1472" stroke="var(--ink)" stroke-width="6" fill="none"/>
+      <path id="pr" d="M1236 496 V616" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box step" id="s1" style="top:56px"><span class="num">1</span><span class="name">Rules</span><span class="g-status ok" id="d1">Done</span></div>
+    <div class="g-box step" id="s2" style="top:200px"><span class="num">2</span><span class="name">Walkthrough</span><span class="g-status ok" id="d2">Done</span></div>
+    <div class="g-box step" id="s3" style="top:344px"><span class="num">3</span><span class="name">Landmines</span><span class="g-status ok" id="d3">Done</span></div>
+    <div class="g-box step" id="s4" style="top:488px"><span class="num">4</span><span class="name">Blast radius</span><span class="g-status ok" id="d4">Done</span></div>
+
+    <span class="g-code" style="position:absolute;left:680px;top:-8px" id="mod">billing/</span>
+    <div class="pin-row" id="rules" style="position:absolute;left:1030px;top:-4px"><span class="g-pin">Python rules</span><span class="g-pin">TS rules</span></div>
+
+    <div class="g-box tile" id="t0" style="left:680px;top:56px"><span class="g-code">api.py</span></div>
+    <div class="g-box tile" id="t1" style="left:1076px;top:56px"><span class="g-code">orders.py</span><span class="g-status warn" id="w1">At risk</span></div>
+    <div class="g-box tile" id="t2" style="left:1472px;top:56px"><span class="g-code">billing.py</span></div>
+    <div class="g-box tile" id="t3" style="left:680px;top:216px"><span class="g-code">cart.py</span></div>
+    <div class="g-box tile" id="t4" style="left:1076px;top:216px"><span class="g-code">ledger.py</span><span class="g-status warn" id="w4">At risk</span></div>
+    <div class="g-box tile" id="t5" style="left:1472px;top:216px"><span class="g-code">utils.py</span></div>
+    <div class="g-box tile" id="t6" style="left:680px;top:376px"><span class="g-code">retry.py</span><span class="g-status danger" id="l2">#2 Hotspot</span></div>
+    <div class="g-box tile" id="t7" style="left:1076px;top:376px"><span class="g-code">tax.py</span><span class="g-status danger" id="l1">#1 Landmine</span></div>
+    <div class="g-box tile" id="t8" style="left:1472px;top:376px"><span class="g-code">queue.py</span><span class="g-status warn" id="w8">At risk</span></div>
+
+    <div class="g-verdict" id="prv" style="position:absolute;left:1076px;top:616px">Refactor PR ready</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "/init-rules" },
+  { at: 3.0, text: "/explain" },
+  { at: 6.0, text: "/audit" },
+  { at: 9.0, text: "/audit depth:deep scope:branch" },
+];
+const STEP_DONE = [2.8, 5.8, 8.8, 11.8];
+G.start({
+  cmd: "/init-rules",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Rules are scaffolded for the detected languages" },
+    { at: 3.0, caption: "A walkthrough maps the module with diagrams" },
+    { at: 6.0, caption: "Landmines and hotspots come back ranked" },
+    { at: 9.0, caption: "Blast radius shows what breaks before the PR" },
+    { at: 12.0, caption: "Then the refactor PR opens with the risk known" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, type, DUR, EASE } = G;
+    let cmd = CMDS[0];
+    CMDS.forEach((c) => { if (t >= c.at) cmd = c; });
+    type(s.g.cmdNode, cmd.text, t, cmd.at);
+
+    ["s1", "s2", "s3", "s4"].forEach((id, i) => {
+      show($(id), t, 0.2 + i * DUR.dash);
+      const idx = [0, 1, 2, 3].filter((k) => t >= [0, 3.0, 6.0, 9.0][k]).pop();
+      $(id).classList.toggle("on", idx === i && t < STEP_DONE[i]);
+      $(id).classList.toggle("is-ok", t >= STEP_DONE[i]);
+      $("d" + (i + 1)).style.opacity = t >= STEP_DONE[i] ? 1 : 0;
+    });
+    show($("mod"), t, 0.4);
+    // Step 1: rules arrive for the detected languages.
+    show($("rules"), t, 1.2);
+    for (let i = 0; i < 9; i++) show($("t" + i), t, 0.4 + i * 0.1);
+    // Step 2: the walkthrough draws how the files depend on each other.
+    for (let i = 1; i <= 8; i++) draw($("e" + i), seg(t, 3.4 + i * 0.25, DUR.word, EASE.track));
+    // Step 3: ranked landmines.
+    const mark = (tile, status, at) => {
+      const on = t >= at;
+      $(tile).classList.toggle("is-fail", on);
+      $(status).style.opacity = on ? 1 : 0;
+    };
+    mark("t7", "l1", 6.6);
+    mark("t6", "l2", 7.6);
+    // Step 4: the blast radius from tax.py spreads to its dependents.
+    const risk = (tile, status, at) => {
+      const on = t >= at;
+      $(tile).classList.toggle("is-warn", on);
+      $(status).style.opacity = on ? 1 : 0;
+    };
+    draw($("b1"), seg(t, 9.6, DUR.word, EASE.track));
+    risk("t4", "w4", 9.6 + DUR.word);
+    draw($("b2"), seg(t, 10.4, DUR.word, EASE.track));
+    risk("t1", "w1", 10.4 + DUR.word);
+    draw($("b3"), seg(t, 11.0, DUR.word, EASE.track));
+    risk("t8", "w8", 11.0 + DUR.word);
+    // Step 5: the gold trace carries the result to the PR.
+    const pt = draw($("pr"), seg(t, 12.2, DUR.phrase, EASE.track));
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 12.2 ? 1 : 0;
+    show($("prv"), t, 12.2 + DUR.phrase);
+  },
+});
+</script>
+</body>
+</html>

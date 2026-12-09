@@ -1,0 +1,144 @@
+<!doctype html>
+<!--
+  README GIF: design-feature workflow. Five lens personas vote on an idea (/brainstorm), a Delphi panel
+  critiques it (/expert), the design doc clears the WCAG 2.2 AA gate (/design-document), and /build
+  assembles it against the spec. Gold is the one trace that hands the result from stage to stage.
+  Render: ./render.sh wf-design-feature   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-design-feature GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .col { top: 64px; inline-size: 424px; block-size: 680px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; padding: 20px 24px; }
+  .col .head { display: flex; align-items: center; gap: 16px; padding-block-end: 12px; border-block-end: 2px solid var(--rule); }
+  .col .head .g-code { font-size: 30px; white-space: nowrap; }
+  .item { display: flex; align-items: center; gap: 14px; block-size: 68px; }
+  .item .g-icon { inline-size: 44px; block-size: 44px; }
+  .item .g-pin { font-size: 36px; }
+  .item .vote { margin-inline-start: auto; }
+  .sub { display: flex; align-items: center; gap: 12px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M0 24 H1792" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="hand" d="M0 24 H1792" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box col" id="c1" style="left:0">
+      <div class="head"><i data-icon="lightbulb"></i><span class="g-code">/brainstorm</span></div>
+      <div class="item" id="u1"><i data-icon="user"></i><span class="g-pin">Engineer</span><span class="g-pin ok vote"></span></div>
+      <div class="item" id="u2"><i data-icon="user"></i><span class="g-pin">Product</span><span class="g-pin ok vote"></span></div>
+      <div class="item" id="u3"><i data-icon="user"></i><span class="g-pin">Security</span><span class="g-pin ok vote"></span></div>
+      <div class="item" id="u4"><i data-icon="user"></i><span class="g-pin">Data</span><span class="g-pin ok vote"></span></div>
+      <div class="item" id="u5"><i data-icon="user"></i><span class="g-pin">Artist</span><span class="g-pin ok vote"></span></div>
+      <div class="g-status ok" id="r1" style="margin-top:auto">One consensus idea</div>
+    </div>
+
+    <div class="g-box col" id="c2" style="left:456px">
+      <div class="head"><i data-icon="users"></i><span class="g-code">/expert</span></div>
+      <div class="item" id="e1"><span class="g-pin idle">Round 1</span></div>
+      <div class="item" id="e2"><span class="g-pin idle">Round 2</span></div>
+      <div class="item" id="e3"><span class="g-pin idle">Round 3</span></div>
+      <div class="item" id="e4"><i data-icon="file-text"></i><span class="g-pin">Report</span></div>
+      <div class="g-text" id="e5" style="line-height:52px;color:var(--ink);font-size:34px">Strengths<br>Weaknesses<br>Risks</div>
+    </div>
+
+    <div class="g-box col" id="c3" style="left:912px">
+      <div class="head"><i data-icon="scroll-text"></i><span class="g-code">/design-document</span></div>
+      <div class="item" id="d1"><span class="g-pin idle">Draft</span></div>
+      <div class="item" id="d2"><span class="g-pin idle">4-critic loop</span></div>
+      <div class="g-box" id="d3" style="position:relative;padding:12px 20px;margin-top:12px"><span class="g-label" style="display:block">Gate</span><span class="g-title">WCAG 2.2 AA</span></div>
+      <div class="g-status ok" id="d4">Gate cleared</div>
+    </div>
+
+    <div class="g-box col" id="c4" style="left:1368px">
+      <div class="head"><i data-icon="hammer"></i><span class="g-code">/build</span></div>
+      <div class="item" id="b0"><i data-icon="clipboard-check"></i><span class="g-pin read">Spec</span></div>
+      <div class="item" id="b1"><span class="g-pin idle">Plan</span></div>
+      <div class="item" id="b2"><span class="g-pin idle">Code</span></div>
+      <div class="item" id="b3"><span class="g-pin idle">Review</span></div>
+      <div class="item" id="b4"><span class="g-pin idle">Test</span></div>
+      <div class="g-verdict" id="b5" style="margin-top:auto;font-size:36px;align-self:flex-start">Matches spec</div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0, text: "/brainstorm" },
+  { at: 3.4, text: "/expert" },
+  { at: 6.4, text: "/design-document" },
+  { at: 9.4, text: "/build" },
+];
+const pin = (node, state) => { node.querySelector(".g-pin").className = `g-pin ${state}`; };
+G.start({
+  cmd: "/brainstorm",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Five lens personas vote on one idea" },
+    { at: 3.4, caption: "A Delphi panel critiques it over three rounds" },
+    { at: 6.4, caption: "The design doc must clear the WCAG 2.2 AA gate" },
+    { at: 9.4, caption: "Then /build assembles it against the spec" },
+    { at: 12.2, caption: "Reviewed, tested code that matches the design" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at);
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at + (cur.at ? 0 : 0.3), 0.04);
+    s.g.cursor.style.opacity = typing ? 1 : 0;
+
+    // Stage 1: personas appear, each casts a vote, one idea comes out.
+    show($("c1"), t, 0.4);
+    ["u1", "u2", "u3", "u4", "u5"].forEach((id, i) => {
+      show($(id), t, 0.9 + i * 0.25);
+      $(id).querySelector(".vote").style.opacity = seg(t, 2.0 + i * 0.15, DUR.dash);
+    });
+    show($("r1"), t, 2.8);
+    // Stage 2: three rounds, then the report.
+    show($("c2"), t, 3.5);
+    ["e1", "e2", "e3"].forEach((id, i) => {
+      show($(id), t, 3.9 + i * 0.2);
+      pin($(id), t >= 4.3 + i * 0.6 ? "ok" : "idle");
+    });
+    show($("e4"), t, 5.9);
+    show($("e5"), t, 6.0);
+    // Stage 3: draft, critic loop, gate.
+    show($("c3"), t, 6.5);
+    show($("d1"), t, 6.9); pin($("d1"), t >= 7.3 ? "ok" : "idle");
+    show($("d2"), t, 7.1); pin($("d2"), t >= 8.0 ? "ok" : "idle");
+    show($("d3"), t, 7.6);
+    $("d3").classList.toggle("is-ok", t >= 8.7);
+    show($("d4"), t, 8.7);
+    // Stage 4: plan, code, review, test against the spec.
+    show($("c4"), t, 9.5);
+    show($("b0"), t, 9.8);
+    ["b1", "b2", "b3", "b4"].forEach((id, i) => {
+      show($(id), t, 10.0 + i * 0.2);
+      pin($(id), t >= 10.5 + i * 0.5 ? "ok" : "idle");
+    });
+    show($("b5"), t, 12.5);
+    // The gold trace hands the result from stage to stage.
+    const k = seg(t, 2.6, 9.9, EASE.linear);
+    const pt = draw($("hand"), k);
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 2.6 ? 1 : 0;
+  },
+});
+</script>
+</body>
+</html>

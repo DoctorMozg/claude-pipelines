@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-base GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .stg { position: absolute; inset-block-start: 28px; }
+  .base { inset-inline-start: 0; inset-block-start: 100px; inline-size: 760px; block-size: 90px; display: flex; align-items: center; gap: 16px; padding: 0 24px; opacity: 0; }
+  .doc { block-size: 330px; padding: 20px 28px; display: flex; flex-direction: column; gap: 24px; opacity: 0; }
+  .doc .g-code { font-weight: 500; }
+  .doc .g-pin, .doc .item { opacity: 0; }
+  .item { display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; white-space: nowrap; }
+  .item::before { content: ""; inline-size: 14px; block-size: 14px; background: var(--c, var(--ink)); flex: none; }
+  .item.danger { --c: var(--danger); color: var(--danger); }
+  .item.ok { --c: var(--ok); color: var(--ok); }
+  .item.idle { --c: var(--idle); color: var(--ink-dim); }
+  .gate { inset-inline-start: 0; inset-block-start: 600px; inline-size: 1792px; block-size: 130px; display: flex; align-items: center; gap: 40px; padding: 0 32px; opacity: 0; }
+  .gate .g-status { margin-inline-start: auto; }
+  .tr { position: absolute; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M0 8 H1792" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="trk" d="M0 8 H1792" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="dn" d="M280 190 V230" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path class="map" id="mp0" d="M560 338 H620" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+      <path class="map" id="mp1" d="M560 402 H620" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+      <path class="map" id="mp2" d="M560 466 H620" stroke="var(--rule-strong)" stroke-width="3" stroke-dasharray="4 8" fill="none"/>
+    </svg>
+    <span class="g-pin idle stg" id="n0" style="left:0">Red</span>
+    <span class="g-pin idle stg" id="n1" style="left:440px">Green</span>
+    <span class="g-pin idle stg" id="n2" style="left:880px">Refactor</span>
+    <span class="g-pin idle stg" id="n3" style="left:1320px">Approve</span>
+
+    <div class="g-box base" id="base"><i data-icon="bot"></i><span class="g-pin idle" id="bp">Run without the skill</span><span class="g-status danger" id="bs" style="opacity:0;margin-inline-start:auto">Fails</span></div>
+
+    <div class="g-box doc" id="red" style="left:0;top:230px;width:560px">
+      <span class="g-code">red.md</span>
+      <span class="item danger" id="f0">No PR links</span>
+      <span class="item danger" id="f1">Wrong grouping</span>
+      <span class="item danger" id="f2">First person</span>
+    </div>
+    <div class="g-box doc" id="skill" style="left:620px;top:230px;width:620px">
+      <span class="g-code">SKILL.md</span>
+      <span class="item ok" id="k0">Links every PR</span>
+      <span class="item ok" id="k1">Groups by type</span>
+      <span class="item ok" id="k2">Names no author</span>
+    </div>
+    <div class="g-box doc" id="chk" style="left:1300px;top:230px;width:492px">
+      <span class="g-label">Checklist</span>
+      <span class="item idle" id="c0">Trigger</span>
+      <span class="item idle" id="c1">Scope</span>
+      <span class="item idle" id="c2">Gates</span>
+      <span class="item idle" id="c3">Verify</span>
+    </div>
+
+    <div class="g-box gate" id="gate">
+      <span class="g-label">Approve the skill</span>
+      <span class="g-code">skills/release-notes/SKILL.md</span>
+      <span class="g-status live" id="gw">Your turn</span>
+      <span class="g-status ok" id="ga" style="position:absolute;right:32px;top:50px">Approved</span>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const NODES = [2.6, 5.2, 8.2, 11.0];
+const XS = [0, 440, 880, 1320];
+const PHASE = ["danger", "ok", "", "signal"];
+G.start({
+  cmd: "/construct-skill release-notes",
+  duration: 14,
+  steps: [
+    { at: 0.6, caption: "Run the task without the skill first" },
+    { at: 2.6, caption: "Log how it fails in red.md" },
+    { at: 5.2, caption: "Write the skill against those failures" },
+    { at: 8.2, caption: "Reread as a skeptic, pass the checklist" },
+    { at: 11.0, caption: "Nothing ships until you approve it" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    NODES.forEach((at, i) => {
+      const n = $(`n${i}`);
+      n.className = `g-pin stg ${t < at ? "idle" : PHASE[i]}`;
+      show(n, t, 0.2 + i * 0.1);
+    });
+    const reached = NODES.filter((at) => t >= at).length;
+    draw($("trk"), reached ? (XS[reached - 1] + 300) / 1792 : 0);
+
+    show($("base"), t, 0.6);
+    $("bs").style.opacity = seg(t, 2.0, DUR.dash);
+    $("base").classList.toggle("is-fail", t >= 2.0);
+
+    show($("red"), t, 2.6);
+    draw($("dn"), seg(t, 2.6, DUR.word, EASE.track));
+    ["f0", "f1", "f2"].forEach((id, i) => show($(id), t, 3.2 + i * 0.6));
+
+    show($("skill"), t, 5.2);
+    ["k0", "k1", "k2"].forEach((id, i) => {
+      show($(id), t, 5.8 + i * 0.7);
+      draw($(`mp${i}`), seg(t, 5.8 + i * 0.7, DUR.word, EASE.track));
+    });
+    $("skill").classList.toggle("is-ok", t >= 7.9);
+
+    show($("chk"), t, 8.2);
+    ["c0", "c1", "c2", "c3"].forEach((id, i) => {
+      const el = $(id);
+      show(el, t, 8.4);
+      el.className = `item ${t >= 9.0 + i * 0.5 ? "ok" : "idle"}`;
+    });
+    $("chk").classList.toggle("is-ok", t >= 10.8);
+
+    const gateIn = show($("gate"), t, 11.0);
+    const approved = seg(t, 12.8, DUR.dash);
+    $("gate").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
+    $("gate").classList.toggle("is-ok", approved >= 0.5);
+    $("gw").style.opacity = 1 - approved;
+    $("ga").style.opacity = approved;
+  },
+});
+</script>
+</body>
+</html>

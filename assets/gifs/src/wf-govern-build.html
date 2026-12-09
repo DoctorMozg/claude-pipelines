@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  README GIF: govern-build workflow. /govern shapes a decision into an ADR behind human sign-off, /build
+  implements the approved decision, /gov-review audits the record. Gold is the sign-off gate, then the
+  one trace that carries the ADR to the next stage. Render: ./render.sh wf-govern-build   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-govern-build GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .col { top: 20px; inline-size: 560px; block-size: 720px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 20px 28px; }
+  .col .head { display: flex; align-items: center; gap: 16px; padding-block-end: 14px; border-block-end: 2px solid var(--rule); }
+  .col .head .g-code { font-size: 38px; }
+  .step { position: relative; display: flex; align-items: center; gap: 16px; block-size: 72px; padding: 0 20px; box-sizing: border-box;
+    border: 2px solid var(--rule); border-radius: 2px; background: var(--bg); }
+  .step .g-pin { font-size: 34px; }
+  .step .g-icon { margin-inline-start: auto; inline-size: 36px; block-size: 36px; opacity: 0; color: var(--ok); }
+  .step.is-turn { background: var(--signal-tint); border-color: var(--signal); border-inline-start: 8px solid var(--signal); }
+  .step .g-status { margin-inline-start: auto; font-size: 28px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="h1" d="M560 380 H616" stroke="var(--ink)" stroke-width="6" fill="none"/>
+      <path id="h2" d="M1176 380 H1232" stroke="var(--ink)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box col" id="c1" style="left:0">
+      <div class="head"><i data-icon="scroll-text"></i><span class="g-code">/govern</span></div>
+      <div class="step" id="s1"><span class="g-pin">Interview</span><i data-icon="check"></i></div>
+      <div class="step" id="s2"><span class="g-pin read">Research</span><i data-icon="check"></i></div>
+      <div class="step" id="s3"><span class="g-pin">Route</span><i data-icon="check"></i></div>
+      <div class="step" id="s4"><span class="g-pin">Critics</span><i data-icon="check"></i></div>
+      <div class="step" id="s5"><span class="g-pin">Sign-off</span><i data-icon="check"></i><span class="g-status live" id="s5w">Your turn</span></div>
+      <div class="g-label" id="adr1" style="margin-top:auto">ADR · decision recorded</div>
+    </div>
+
+    <div class="g-box col" id="c2" style="left:616px">
+      <div class="head"><i data-icon="hammer"></i><span class="g-code">/build</span></div>
+      <div class="step" id="t1"><span class="g-pin">Plan</span><i data-icon="check"></i></div>
+      <div class="step" id="t2"><span class="g-pin">Code</span><i data-icon="check"></i></div>
+      <div class="step" id="t3"><span class="g-pin">Review</span><i data-icon="check"></i></div>
+      <div class="step" id="t4"><span class="g-pin">Test</span><i data-icon="check"></i></div>
+      <div class="g-label" id="adr2" style="margin-top:auto">Implements the ADR</div>
+    </div>
+
+    <div class="g-box col" id="c3" style="left:1232px">
+      <div class="head"><i data-icon="search"></i><span class="g-code">/gov-review</span></div>
+      <div class="step" id="a1"><span class="g-pin">Alternatives</span><i data-icon="check"></i></div>
+      <div class="step" id="a2"><span class="g-pin">Assumptions</span><i data-icon="check"></i></div>
+      <div class="step" id="a3"><span class="g-pin">Reversible?</span><i data-icon="check"></i></div>
+      <div class="step" id="a4"><span class="g-pin">Blast radius</span><i data-icon="check"></i></div>
+      <div class="g-verdict" id="v" style="margin-top:auto;align-self:flex-start;font-size:38px">Record complete</div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0, text: "/govern" },
+  { at: 7.0, text: "/build" },
+  { at: 9.8, text: "/gov-review" },
+];
+const tick = (id, t, at) => { $(id).querySelector(".g-icon").style.opacity = G.seg(t, at, G.DUR.dash); };
+G.start({
+  cmd: "/govern",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Interview, research and critics shape the decision" },
+    { at: 4.6, caption: "Nothing is recorded until you sign off" },
+    { at: 7.0, caption: "/build implements the approved decision" },
+    { at: 9.8, caption: "/gov-review audits the record before it ages" },
+    { at: 12.2, caption: "The ADR passes every axis of the review" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at);
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at + (cur.at ? 0 : 0.3), 0.05);
+    s.g.cursor.style.opacity = typing ? 1 : 0;
+
+    // /govern: four steps tick, then the sign-off is the one gold event until approved.
+    show($("c1"), t, 0.4);
+    ["s1", "s2", "s3", "s4", "s5"].forEach((id, i) => show($(id), t, 0.8 + i * 0.2));
+    ["s1", "s2", "s3", "s4"].forEach((id, i) => tick(id, t, 1.4 + i * 0.7));
+    const turn = t >= 4.6 && t < 6.2;
+    $("s5").classList.toggle("is-turn", turn);
+    $("s5w").style.display = turn ? "" : "none";
+    tick("s5", t, 6.2);
+    show($("adr1"), t, 6.4);
+
+    // Handoff 1: the ADR travels to /build as the gold trace.
+    const k1 = seg(t, 6.4, DUR.phrase, EASE.track);
+    const p1 = draw($("h1"), k1);
+    const k2 = seg(t, 9.0, DUR.word, EASE.track);
+    const p2 = draw($("h2"), k2);
+    $("h1").style.stroke = t >= 7.8 ? "var(--ink)" : "var(--signal)";
+    $("h2").style.stroke = "var(--signal)";
+    const bead = $("bead");
+    const onSecond = t >= 9.0;
+    bead.setAttribute("cx", (onSecond ? p2 : p1).x);
+    bead.setAttribute("cy", (onSecond ? p2 : p1).y);
+    bead.style.opacity = t >= 6.4 && !(t > 7.8 && t < 9.0) && t < 10.4 ? 1 : 0;
+
+    // /build: plan, code, review, test.
+    show($("c2"), t, 7.2);
+    ["t1", "t2", "t3", "t4"].forEach((id, i) => show($(id), t, 7.6 + i * 0.2));
+    ["t1", "t2", "t3", "t4"].forEach((id, i) => tick(id, t, 8.2 + i * 0.55));
+    show($("adr2"), t, 8.0);
+
+    // /gov-review: four axes, then the verdict.
+    show($("c3"), t, 9.8);
+    ["a1", "a2", "a3", "a4"].forEach((id, i) => show($(id), t, 10.2 + i * 0.2));
+    ["a1", "a2", "a3", "a4"].forEach((id, i) => tick(id, t, 10.8 + i * 0.5));
+    show($("v"), t, 12.6);
+  },
+});
+</script>
+</body>
+</html>

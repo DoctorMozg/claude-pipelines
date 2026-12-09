@@ -1,0 +1,113 @@
+<!doctype html>
+<!--
+  README GIF: /optimize. Four candidates in separate worktrees, a correctness check drops the failing one,
+  a harness times the rest one by one, and only the candidate that clears the 10% bar is kept.
+  Gold marks the one result: the kept candidate's bar. Render: ./render.sh mz-dev-pipe
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-dev-pipe GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .tick { position: absolute; }
+  .cand { inline-size: 560px; block-size: 92px; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+  .cand .g-title { flex: 1; }
+  .bar { position: absolute; block-size: 44px; inset-inline-start: 640px; background: var(--ink); }
+  .bar.base { background: var(--idle); }
+  .note { position: absolute; }
+  .limit { position: absolute; inset-inline-start: 1324px; inset-block-start: 50px; block-size: 520px; border-inline-start: 3px dashed var(--ink); }
+  .limit-label { position: absolute; inset-inline-start: 1324px; inset-block-start: 584px; translate: -50% 0; white-space: nowrap; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <span class="g-label tick" id="baselabel" style="left:0;top:8px">Baseline</span>
+    <span class="bar base" id="base" style="top:8px;inline-size:760px"></span>
+    <span class="limit" id="limit"></span>
+    <span class="g-label limit-label" id="limitlabel">10% faster</span>
+
+    <div class="g-box cand tick" id="c0" style="left:0;top:90px"><i data-icon="git-branch"></i><span class="g-title">Cand A</span><span class="g-status" id="cs0"></span></div>
+    <div class="g-box cand tick" id="c1" style="left:0;top:200px"><i data-icon="git-branch"></i><span class="g-title">Cand B</span><span class="g-status" id="cs1"></span></div>
+    <div class="g-box cand tick" id="c2" style="left:0;top:310px"><i data-icon="git-branch"></i><span class="g-title">Cand C</span><span class="g-status" id="cs2"></span></div>
+    <div class="g-box cand tick" id="c3" style="left:0;top:420px"><i data-icon="git-branch"></i><span class="g-title">Cand D</span><span class="g-status" id="cs3"></span></div>
+
+    <span class="bar" id="b1" style="top:224px"></span>
+    <span class="bar" id="b2" style="top:334px"></span>
+    <span class="bar" id="b3" style="top:444px"></span>
+    <span class="g-status warn note" id="n1" style="top:228px">Under 10%</span>
+    <span class="g-status ok note" id="n2" style="top:338px">Kept</span>
+    <span class="g-status danger note" id="n3" style="top:448px">Slower</span>
+
+    <div class="g-verdict tick" id="verdict" style="left:0;top:620px">Cand C kept: 30% faster</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const BASE = 760;
+// Measured widths relative to the baseline bar; the bar of the 10% bar sits at 90%.
+const RUNS = [
+  { bar: "b1", note: "n1", w: 0.93 * BASE, t0: 5.6, t1: 6.8 },
+  { bar: "b2", note: "n2", w: 0.70 * BASE, t0: 7.0, t1: 8.2 },
+  { bar: "b3", note: "n3", w: 1.08 * BASE, t0: 8.4, t1: 9.6 },
+];
+const CORRECT = ["Failed", "Correct", "Correct", "Correct"];
+
+G.start({
+  cmd: "/optimize make the tokenizer faster",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Four candidates, each in its own worktree" },
+    { at: 3.2, caption: "A correctness check runs first and a fail is dropped" },
+    { at: 5.4, caption: "A harness times the rest one by one, not the model" },
+    { at: 9.6, caption: "Only a change that clears the 10% bar is kept" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, DUR, EASE } = G;
+    show($("baselabel"), t, 0.4);
+    $("base").style.opacity = seg(t, 0.6, DUR.word);
+    for (let i = 0; i < 4; i++) show($("c" + i), t, 0.8 + i * DUR.dash);
+    $("limit").style.opacity = seg(t, 1.6, DUR.word);
+    $("limitlabel").style.opacity = seg(t, 1.6, DUR.word);
+
+    // Correctness: the failing candidate is marked and dimmed, the others show their pass.
+    for (let i = 0; i < 4; i++) {
+      const s = $("cs" + i);
+      const at = 3.4 + i * DUR.dash;
+      const failed = i === 0;
+      s.textContent = t >= at ? CORRECT[i] : "";
+      s.className = "g-status " + (failed ? "danger" : "ok");
+      s.style.opacity = t >= at ? 1 : 0;
+      $("c" + i).classList.toggle("is-fail", failed && t >= at);
+      $("c" + i).classList.toggle("is-ok", !failed && t >= at);
+    }
+    $("c0").style.opacity = t >= 5.2 ? 0.45 : Math.min(1, seg(t, 0.8, DUR.dash * 2));
+
+    // Timing: bars grow linearly one by one, then each shows its verdict word.
+    const kept = t >= 9.6;
+    for (const r of RUNS) {
+      const bar = $(r.bar);
+      const k = seg(t, r.t0, r.t1 - r.t0, EASE.linear);
+      bar.style.opacity = t >= r.t0 ? 1 : 0;
+      bar.style.inlineSize = `${r.w * k}px`;
+      const note = $(r.note);
+      note.style.insetInlineStart = `${640 + r.w + 28}px`;
+      note.style.opacity = t >= r.t1 ? 1 : 0;
+    }
+    $("b2").style.background = kept ? "var(--signal)" : "var(--ink)";
+    for (const id of ["b1", "b3", "n1", "n3", "c1", "c3"]) $(id).style.opacity = kept ? 0.4 : $(id).style.opacity;
+    $("c2").classList.toggle("is-turn", false);
+    show($("verdict"), t, 10.4);
+  },
+});
+</script>
+</body>
+</html>

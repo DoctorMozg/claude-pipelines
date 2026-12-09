@@ -1,0 +1,175 @@
+<!doctype html>
+<!--
+  README GIF: the orchestrate workflow. /orchestrate-attach turns other sessions into purpose-limited workers,
+  /orchestrate-plan fans a goal into units behind one approval gate, /orchestrate runs each unit in its own
+  worktree, merges it into its shipment's branch and opens one PR per shipment.
+  Gold marks the one event: the approval gate, then the bead that carries each shipment to its PR.
+  Render: ./render.sh wf-orchestrate   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-orchestrate GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .skill { left: 0; inline-size: 520px; block-size: 130px; box-sizing: border-box; padding: 14px 24px; display: flex; flex-direction: column; justify-content: center; }
+  .skill .g-code { color: var(--ink-dim); }
+  .skill .g-text { color: var(--ink-dim); }
+  .skill.on { border-color: var(--ink); }
+  .skill.on .g-code, .skill.on .g-text { color: var(--ink); }
+  .worker { block-size: 112px; inline-size: 540px; white-space: nowrap; box-sizing: border-box; display: flex; align-items: center; gap: 20px; padding: 0 24px; }
+  .worker .g-pin { margin-inline-start: auto; }
+  .unit { inline-size: 270px; block-size: 80px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 12px; }
+  .unit span { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
+  .unit.run { border-color: var(--ink); }
+  .abs { position: absolute; }
+  .pill { inline-size: 180px; justify-content: center; box-sizing: border-box; padding-inline: 0; }
+  .gate { inset-inline-start: 1100px; inset-block-start: 136px; inline-size: 660px; display: flex; flex-direction: column; gap: 8px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="bus" d="M710 280 V322 H1625" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="d1" d="M755 322 V360" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="d2" d="M1045 322 V360" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="d3" d="M1335 322 V360" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="d4" d="M1625 322 V360" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="trkA" d="M620 520 H1130" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="trkB" d="M1160 520 H1720" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="m1" d="M810 440 V520" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="m2" d="M1100 440 V520" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="m3" d="M1390 440 V520" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="m4" d="M1680 440 V520" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="prA" d="M1130 520 V600" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <path id="prB" d="M1720 520 V600" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box skill" id="k1" style="top:20px"><span class="g-code">/orchestrate-attach</span><span class="g-text">optional</span></div>
+    <div class="g-box skill" id="k2" style="top:190px"><span class="g-code">/orchestrate-plan</span><span class="g-text">plan + DAG</span></div>
+    <div class="g-box skill" id="k3" style="top:360px"><span class="g-code">/orchestrate</span><span class="g-text">worktree per unit</span></div>
+
+    <div class="g-box worker abs" id="w1" style="left:620px"><i data-icon="user"></i><span class="g-label" style="color:var(--ink)">Session 1</span><span class="g-pin">Only UI</span></div>
+    <div class="g-box worker abs" id="w2" style="left:1190px"><i data-icon="user"></i><span class="g-label" style="color:var(--ink)">Session 2</span><span class="g-pin">Only review</span></div>
+
+    <div class="g-box abs" id="goal" style="left:620px;top:190px;inline-size:180px;box-sizing:border-box;padding:16px 24px"><span class="g-title">Goal</span></div>
+    <div class="g-box abs" id="planmd" style="left:830px;top:190px;inline-size:240px;box-sizing:border-box;padding:18px 24px"><span class="g-code">plan.md</span></div>
+    <div class="g-box gate" id="gate">
+      <span class="g-label">Plan · 4 units · 2 shipments</span>
+      <span class="g-title">Approve the DAG once</span>
+      <span class="g-status live" id="gate-wait">Your turn</span>
+      <span class="g-status ok" id="gate-ok" style="position:absolute;right:24px;bottom:16px">Approved</span>
+    </div>
+
+    <div class="g-box unit abs" id="u1" style="left:620px;top:360px"><i data-icon="bot"></i><span>Unit 1</span></div>
+    <div class="g-box unit abs" id="u2" style="left:910px;top:360px"><i data-icon="bot"></i><span>Unit 2</span></div>
+    <div class="g-box unit abs" id="u3" style="left:1200px;top:360px"><i data-icon="bot"></i><span>Unit 3</span></div>
+    <div class="g-box unit abs" id="u4" style="left:1490px;top:360px"><i data-icon="bot"></i><span>Unit 4</span></div>
+    <span class="g-pin read abs" id="wt1" style="left:620px;top:448px;--pin:var(--ink)">Worktree</span>
+    <span class="g-pin abs" id="wt2" style="left:910px;top:448px">Worktree</span>
+    <span class="g-pin abs" id="wt3" style="left:1200px;top:448px">Worktree</span>
+    <span class="g-pin abs" id="wt4" style="left:1490px;top:448px">Worktree</span>
+
+    <span class="g-pin abs" id="shA" style="left:620px;top:548px">Shipment api</span>
+    <span class="g-pin abs" id="shB" style="left:1160px;top:548px">Shipment ui</span>
+    <span class="g-status ok abs" id="rvA" style="left:910px;top:550px">Reviewed</span>
+    <span class="g-status ok abs" id="rvB" style="left:1490px;top:550px">Reviewed</span>
+    <div class="g-verdict pill abs" id="vA" style="left:870px;top:616px">PR api</div>
+    <div class="g-verdict pill abs" id="vB" style="left:1540px;top:616px">PR ui</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "/orchestrate-attach" },
+  { at: 3.2, text: "/orchestrate-plan" },
+  { at: 6.0, text: "/orchestrate" },
+];
+// Units run in parallel in their own worktrees, then merge into their shipment.
+const UNITS = [
+  { n: 1, t0: 6.4, t1: 7.8 },
+  { n: 2, t0: 6.6, t1: 8.4 },
+  { n: 3, t0: 6.8, t1: 8.0 },
+  { n: 4, t0: 7.0, t1: 8.8 },
+];
+G.start({
+  cmd: "/orchestrate-attach",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Other sessions become purpose-limited workers" },
+    { at: 3.2, caption: "A goal fans out into units behind one approval" },
+    { at: 6.0, caption: "Each unit runs in its own worktree" },
+    { at: 8.9, caption: "Finished units merge into their shipment" },
+    { at: 10.6, caption: "Each shipment passes its suite and a review" },
+    { at: 12.0, caption: "Then it opens as one pull request each" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, type, DUR, EASE } = G;
+    let cmd = CMDS[0];
+    CMDS.forEach((c) => { if (t >= c.at) cmd = c; });
+    type(s.g.cmdNode, cmd.text, t, cmd.at);
+
+    const phase = t >= 6.0 ? 2 : t >= 3.2 ? 1 : 0;
+    ["k1", "k2", "k3"].forEach((id, i) => {
+      show($(id), t, 0.2 + i * DUR.dash);
+      $(id).classList.toggle("on", phase === i);
+      $(id).classList.toggle("is-ok", phase > i);
+    });
+    // Step 1: workers arrive mid-stage, then slide up to the top row.
+    const lift = seg(t, 3.0, DUR.phrase, EASE.track);
+    ["w1", "w2"].forEach((id, i) => {
+      $(id).style.top = `${200 * (1 - lift)}px`;
+      show($(id), t, 0.8 + i * 0.5);
+    });
+    // Step 2: the goal fans out; the gate is the one gold event until approved.
+    show($("goal"), t, 3.6);
+    show($("planmd"), t, 3.6 + DUR.dash);
+    draw($("bus"), seg(t, 4.0, DUR.word, EASE.track));
+    ["d1", "d2", "d3", "d4"].forEach((id, i) => draw($(id), seg(t, 4.2 + i * 0.1, DUR.word, EASE.track)));
+    ["u1", "u2", "u3", "u4"].forEach((id, i) => show($(id), t, 4.4 + i * DUR.dash));
+    const gateIn = show($("gate"), t, 4.6);
+    const approved = seg(t, 5.4, DUR.dash);
+    $("gate").classList.toggle("is-turn", gateIn > 0.5 && approved < 0.5);
+    $("gate").style.opacity = gateIn * (1 - seg(t, 5.9, DUR.word));
+    $("gate-wait").style.opacity = 1 - approved;
+    $("gate-ok").style.opacity = approved;
+    // Steps 3-4: units run in worktrees, then merge up.
+    for (const u of UNITS) {
+      const box = $("u" + u.n);
+      const running = t >= u.t0 && t < u.t1;
+      box.classList.toggle("run", running);
+      box.classList.toggle("is-ok", t >= u.t1);
+      $("wt" + u.n).style.opacity = running ? 1 : 0;
+      draw($("m" + u.n), seg(t, u.t1, DUR.word, EASE.track));
+    }
+    draw($("trkA"), seg(t, 8.0, DUR.phrase, EASE.track));
+    draw($("trkB"), seg(t, 8.0, DUR.phrase, EASE.track));
+    show($("shA"), t, 8.4);
+    show($("shB"), t, 8.4);
+    show($("rvA"), t, 10.6);
+    show($("rvB"), t, 10.8);
+    // Step 6: one bead carries each shipment to its PR in turn.
+    const kA = seg(t, 12.0, DUR.word * 1.4, EASE.track);
+    const kB = seg(t, 12.0 + DUR.word * 1.4, DUR.word * 1.4, EASE.track);
+    const pa = draw($("prA"), kA);
+    const pb = draw($("prB"), kB);
+    const onB = kB > 0;
+    $("bead").setAttribute("cx", onB ? pb.x : pa.x);
+    $("bead").setAttribute("cy", onB ? pb.y : pa.y);
+    $("bead").style.opacity = t >= 12.0 ? 1 : 0;
+    show($("vA"), t, 12.0 + DUR.word * 1.4);
+    show($("vB"), t, 12.0 + DUR.word * 2.8);
+  },
+});
+</script>
+</body>
+</html>

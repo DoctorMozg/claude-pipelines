@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>build-tdd GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .scene { position: absolute; inset-inline: 0; inset-block-start: 110px; opacity: 0; }
+  .stg { position: absolute; inset-block-start: 28px; display: flex; align-items: center; gap: 12px; }
+  .row { position: absolute; inset-inline-start: 0; inline-size: 1792px; block-size: 120px; display: flex; align-items: center; gap: 24px; padding: 0 24px; }
+  .row .g-code { inline-size: 640px; font-size: 40px; }
+  .row .who { inline-size: 360px; display: flex; align-items: center; gap: 12px; opacity: 0; }
+  .row .g-status { margin-inline-start: auto; }
+  .big { padding: 24px 32px; display: flex; flex-direction: column; gap: 16px; }
+  .big .line { display: flex; align-items: center; gap: 16px; }
+  .rd { display: flex; align-items: center; gap: 20px; border-inline-start: 8px solid var(--read); }
+  .rd .g-icon { color: var(--read-text); inline-size: 56px; block-size: 56px; }
+  .src { font-family: var(--font-code); font-size: 36px; color: var(--read-text); }
+  .plan { inset-inline-start: 0; inset-block-start: 0; inline-size: 880px; block-size: 400px; }
+  .plan i.ln { display: block; block-size: 6px; background: var(--ink); margin-block: 22px; inline-size: 0; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M0 8 H1792" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="trk" d="M0 8 H1792" stroke="var(--ink)" stroke-width="4" fill="none"/>
+    </svg>
+    <span class="g-pin idle stg" id="n0" style="left:0">Research</span>
+    <span class="g-pin idle stg" id="n1" style="left:236px">Plan</span>
+    <span class="g-pin idle stg" id="n2" style="left:446px">Approve</span>
+    <span class="g-pin idle stg" id="n3" style="left:716px">Tests</span>
+    <span class="g-pin idle stg" id="n4" style="left:944px">Code</span>
+    <span class="g-pin idle stg" id="n5" style="left:1164px">Review</span>
+    <span class="g-pin idle stg" id="n6" style="left:1426px">Complete</span>
+
+    <div class="scene" id="sc-research">
+      <div class="line" style="position:absolute;left:0;top:0;display:flex;align-items:center;gap:16px"><i data-icon="bot"></i><span class="g-title">Researcher reads your codebase</span></div>
+      <div class="g-box rd" id="r1" style="left:0;top:90px;width:560px;height:260px"><i data-icon="folder-open"></i><span class="src">src/api/</span></div>
+      <div class="g-box rd" id="r2" style="left:616px;top:90px;width:560px;height:260px"><i data-icon="file-text"></i><span class="src">CLAUDE.md</span></div>
+      <div class="g-box rd" id="r3" style="left:1232px;top:90px;width:560px;height:260px"><i data-icon="file-text"></i><span class="src">tests/conftest.py</span></div>
+      <span class="g-text" id="rt" style="position:absolute;left:0;top:410px">Conventions, patterns and the test setup, before any plan</span>
+    </div>
+
+    <div class="scene" id="sc-plan">
+      <div class="g-box big" style="left:0;top:0;width:1000px;height:480px" id="planbox">
+        <div class="line"><i data-icon="scroll-text"></i><span class="g-title">plan.md</span></div>
+        <i class="pl" id="pl1" style="display:block;height:10px;background:var(--ink);width:0"></i>
+        <i class="pl" id="pl2" style="display:block;height:10px;background:var(--ink-dim);width:0"></i>
+        <i class="pl" id="pl3" style="display:block;height:10px;background:var(--ink);width:0"></i>
+        <i class="pl" id="pl4" style="display:block;height:10px;background:var(--ink-dim);width:0"></i>
+      </div>
+      <div class="g-box big" style="left:1064px;top:0;width:728px" id="rev">
+        <div class="line"><i data-icon="shield-check"></i><span class="g-title">Plan reviewer</span></div>
+        <span class="g-status ok" id="revok">Plan holds up</span>
+      </div>
+    </div>
+
+    <div class="scene" id="sc-gate">
+      <div class="g-box big" id="gate" style="left:0;top:0;width:1792px;height:440px;justify-content:center;gap:28px">
+        <span class="g-label">plan.md · 4 units</span>
+        <span class="g-title" style="font-size:72px;line-height:80px">No code until you approve</span>
+        <span class="g-status live" id="gw">Your turn</span>
+        <span class="g-status ok" id="ga" style="position:absolute;right:40px;bottom:32px">Approved</span>
+      </div>
+    </div>
+
+    <div class="scene" id="sc-code">
+      <div class="g-box row" id="c1" style="top:0"><span class="g-code">test_limiter</span><span class="who"><i data-icon="bot"></i><span class="g-pin">Coder 1</span></span><span class="g-status danger">Failing</span></div>
+      <div class="g-box row" id="c2" style="top:144px"><span class="g-code">test_burst</span><span class="who"><i data-icon="bot"></i><span class="g-pin">Coder 2</span></span><span class="g-status danger">Failing</span></div>
+      <div class="g-box row" id="c3" style="top:288px"><span class="g-code">test_config</span><span class="who"><i data-icon="bot"></i><span class="g-pin">Coder 3</span></span><span class="g-status danger">Failing</span></div>
+      <div class="g-box row" id="c4" style="top:432px"><span class="g-code">test_headers</span><span class="who"><i data-icon="bot"></i><span class="g-pin">Coder 4</span></span><span class="g-status danger">Failing</span></div>
+    </div>
+
+    <div class="scene" id="sc-end">
+      <div class="g-box big" id="e1" style="left:0;top:0;width:860px;height:260px"><div class="line"><i data-icon="shield-check"></i><span class="g-title">Code review</span></div><span class="g-status ok">No findings left</span></div>
+      <div class="g-box big" id="e2" style="left:932px;top:0;width:860px;height:260px"><div class="line"><i data-icon="list-checks"></i><span class="g-title">Completeness check</span></div><span class="g-status ok">Every requirement met</span></div>
+      <div class="g-verdict" id="done" style="position:absolute;left:0;top:380px;font-size:64px;padding:20px 40px">/build is done</div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const NODES = [0.8, 3.0, 5.4, 7.2, 8.8, 11.0, 12.4];
+const XS = [0, 236, 446, 716, 944, 1164, 1426];
+const CODERS = [{ id: "c1", at: 9.6 }, { id: "c2", at: 10.0 }, { id: "c3", at: 10.4 }, { id: "c4", at: 10.7 }];
+// A scene is visible from a to b with a quick fade on both edges.
+const vis = (t, a, b) => G.seg(t, a, G.DUR.dash) * (1 - G.seg(t, b, G.DUR.dash));
+G.start({
+  cmd: "/build add rate limiting to the API",
+  duration: 14,
+  steps: [
+    { at: 0.8, caption: "A researcher reads the codebase first" },
+    { at: 3.0, caption: "A planner writes the plan, a reviewer checks it" },
+    { at: 5.4, caption: "No code until you approve" },
+    { at: 7.2, caption: "Tests come first, and they fail" },
+    { at: 8.8, caption: "Parallel coders turn them green" },
+    { at: 11.2, caption: "Review, then a final completeness check" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    // Stage pins: grey until reached, ink while current, green once passed.
+    NODES.forEach((at, i) => {
+      const n = $(`n${i}`);
+      const passed = i < NODES.length - 1 ? t >= NODES[i + 1] : t >= 13.2;
+      n.className = `g-pin stg ${t < at ? "idle" : passed ? "ok" : ""}`;
+      show(n, t, 0.3 + i * 0.1);
+    });
+    const track = NODES.filter((at) => t >= at).length;
+    draw($("trk"), track ? (XS[track - 1] + 130) / 1728 : 0);
+
+    $("sc-research").style.opacity = vis(t, 0.8, 3.0);
+    show($("r1"), t, 1.2); show($("r2"), t, 1.7); show($("r3"), t, 2.2);
+    $("sc-plan").style.opacity = vis(t, 3.0, 5.2);
+    [["pl1", 3.4, 900], ["pl2", 3.8, 700], ["pl3", 4.2, 820], ["pl4", 4.6, 520]].forEach(([id, at, w]) => { $(id).style.width = `${w * seg(t, at, DUR.word)}px`; });
+    $("rev").style.opacity = seg(t, 4.0, DUR.dash * 2);
+    $("revok").style.opacity = seg(t, 4.8, DUR.dash);
+    $("sc-gate").style.opacity = vis(t, 5.4, 7.0);
+    const approved = seg(t, 6.3, DUR.dash);
+    $("gate").classList.toggle("is-turn", approved < 0.5);
+    $("gate").classList.toggle("is-ok", approved >= 0.5);
+    $("gw").style.opacity = 1 - approved;
+    $("ga").style.opacity = approved;
+    CODERS.forEach((c, i) => {
+      const row = $(c.id);
+      show(row, t, 7.4 + i * 0.2);
+      const who = row.querySelector(".who");
+      who.style.opacity = seg(t, 8.8 + i * 0.1, DUR.dash);
+      const st = row.querySelector(".g-status");
+      const green = t >= c.at;
+      st.className = `g-status ${green ? "ok" : "danger"}`;
+      st.textContent = green ? "Passing" : "Failing";
+      row.classList.toggle("is-ok", green);
+      row.classList.toggle("is-fail", !green && t >= 7.4 + i * 0.2 + 0.3);
+    });
+    show($("rt"), t, 2.4);
+    $("sc-end").style.opacity = seg(t, 11.0, DUR.dash);
+    $("sc-code").style.opacity = vis(t, 7.2, 11.0);
+    show($("e1"), t, 11.2); show($("e2"), t, 12.2);
+    show($("done"), t, 13.0);
+  },
+});
+</script>
+</body>
+</html>

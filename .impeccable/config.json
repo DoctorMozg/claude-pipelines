@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreFiles": [],
+    "ignoreRules": [],
+    "ignoreValues": [
+      {
+        "createdAt": "2026-12-09T15:21:29.798Z",
+        "files": [
+          "assets/gifs/src/gif.css"
+        ],
+        "reason": "SGON brand book sanctions a start edge for state (sgon-brand/css/sgon.css:338 Notice); .is-turn/.is-ok/.is-fail are that pattern",
+        "rule": "side-tab",
+        "value": "*"
+      }
+    ]
+  }
+}

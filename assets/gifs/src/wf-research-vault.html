@@ -1,0 +1,158 @@
+<!doctype html>
+<!--
+  README GIF: the research-to-vault workflow. /deep-research sends scouts to web pages (teal: read) and
+  gathers a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note,
+  /vault-answer answers from cited notes and lists unknowns. Gold marks the answer waiting on the user.
+  Render: ./render.sh wf-research-vault   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-research-vault GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .scene { position: absolute; inset: 0; }
+  .src { inline-size: 440px; block-size: 100px; box-sizing: border-box; border-inline-start: 8px solid var(--read); display: flex; align-items: center; padding: 0 24px; }
+  .scout { inline-size: 300px; block-size: 100px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+  .scout span, .head span { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
+  .tile { inline-size: 320px; block-size: 128px; box-sizing: border-box; padding: 12px 24px 0; }
+  .tile .g-code { display: block; }
+  .tile .g-pin { margin-block-start: 6px; }
+  .tile.cite { border-color: var(--read); }
+  .tile.pop { background: var(--surface); }
+  #vault { left: 680px; top: 0; inline-size: 1112px; block-size: 460px; padding: 0; }
+  .answer { inline-size: 600px; box-sizing: border-box; left: 0; top: 200px; display: flex; flex-direction: column; gap: 14px; }
+  .pins { display: flex; gap: 32px; flex-wrap: wrap; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="r1" d="M448 90 H560" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="r2" d="M448 240 H560" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="r3" d="M448 390 H560" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="o1" d="M860 90 H1000" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="o2" d="M860 240 H1000" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="o3" d="M860 390 H1000" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="feed" d="M400 170 H680" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="k1" d="M1004 152 H1076" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="k2" d="M1396 152 H1428" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="k3" d="M1096 216 V248" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="k4" d="M1416 216 V248" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="k5" d="M1396 312 H1428" stroke="var(--idle)" stroke-width="3" fill="none"/>
+      <path id="q1" d="M724 152 H644 V300 H600" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="q2" d="M724 312 H660 V340 H600" stroke="var(--read)" stroke-width="4" fill="none"/>
+    </svg>
+
+    <div class="scene" id="S1">
+      <div class="g-box src abs" id="a1" style="left:0;top:40px"><span class="g-code">docs.cache.dev</span></div>
+      <div class="g-box src abs" id="a2" style="left:0;top:190px"><span class="g-code">blog.redis.io</span></div>
+      <div class="g-box src abs" id="a3" style="left:0;top:340px"><span class="g-code">paper.lru.org</span></div>
+      <div class="g-box scout abs head" id="b1" style="left:560px;top:40px"><i data-icon="bot"></i><span>Scout 1</span></div>
+      <div class="g-box scout abs head" id="b2" style="left:560px;top:190px"><i data-icon="bot"></i><span>Scout 2</span></div>
+      <div class="g-box scout abs head" id="b3" style="left:560px;top:340px"><i data-icon="bot"></i><span>Scout 3</span></div>
+      <div class="g-box abs" id="rep" style="left:1000px;top:40px;inline-size:640px;block-size:400px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:0 32px">
+        <i data-icon="file-text" style="inline-size:64px;block-size:64px"></i>
+        <span class="g-title">Structured report</span><span class="g-text">3 sources, every claim cited</span>
+      </div>
+      <span class="g-pin read abs" id="webl" style="left:0;top:480px">Web sources read</span>
+    </div>
+
+    <div class="scene" id="S2">
+      <div class="g-box abs" id="rep2" style="left:0;top:120px;inline-size:400px;block-size:100px;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:0 24px"><i data-icon="file-text"></i><span class="g-title">Report</span></div>
+      <div class="g-box" id="vault"><span class="g-label abs" style="left:24px;top:16px">Vault</span></div>
+      <div class="g-box tile abs" id="n0" style="left:704px;top:88px"><span class="g-code">Cache-aside</span><span class="g-pin" id="p0">First-hand</span></div>
+      <div class="g-box tile abs" id="n1" style="left:1076px;top:88px"><span class="g-code">TTL</span><span class="g-pin read" id="p1">Cited</span></div>
+      <div class="g-box tile abs" id="n2" style="left:1428px;top:88px"><span class="g-code">Stampede</span><span class="g-pin idle" id="p2">Inferred</span></div>
+      <div class="g-box tile abs" id="n3" style="left:704px;top:248px"><span class="g-code">Eviction</span><span class="g-pin" id="p3">First-hand</span></div>
+      <div class="g-box tile abs" id="n4" style="left:1076px;top:248px"><span class="g-code">Write-back</span><span class="g-pin read" id="p4">Cited</span></div>
+      <div class="g-box tile abs" id="n5" style="left:1428px;top:248px"><span class="g-code">Hit ratio</span><span class="g-pin idle" id="p5">Inferred</span></div>
+      <div class="abs" id="legend" style="left:0;top:290px;display:flex;flex-direction:column;gap:14px">
+        <span class="g-label">Epistemic status</span>
+        <span class="g-pin">First-hand</span><span class="g-pin read">Cited</span><span class="g-pin idle">Inferred</span>
+      </div>
+      <div class="g-box abs" id="ask" style="left:0;top:0;inline-size:600px;box-sizing:border-box"><span class="g-text" style="color:var(--ink)">What does my vault say about caching?</span></div>
+      <div class="g-box answer abs" id="ans">
+        <span class="g-label">Answer</span>
+        <div class="pins"><span class="g-pin read">Cache-aside</span><span class="g-pin read">Eviction</span></div>
+        <span class="g-status warn" id="unk">Unknown: stampede limits</span>
+        <span class="g-status live" id="turn">Your turn</span>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "/deep-research" },
+  { at: 3.8, text: "/vault-research" },
+  { at: 7.0, text: "/vault-provenance" },
+  { at: 10.2, text: "/vault-answer" },
+];
+G.start({
+  cmd: "/deep-research",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Scouts gather web pages into one report" },
+    { at: 3.8, caption: "The report is atomized into linked notes" },
+    { at: 7.0, caption: "Each note is stamped with its epistemic status" },
+    { at: 10.2, caption: "Answers cite notes and list what is unknown" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, type, DUR, EASE } = G;
+    let cmd = CMDS[0];
+    CMDS.forEach((c) => { if (t >= c.at) cmd = c; });
+    type(s.g.cmdNode, cmd.text, t, cmd.at);
+
+    // Scene 1: web pages are read (teal), scouts hand findings to the report (ink).
+    const out1 = 1 - seg(t, 3.4, DUR.word);
+    $("S1").style.opacity = out1;
+    ["a1", "a2", "a3"].forEach((id, i) => show($(id), t, 0.6 + i * 0.3));
+    show($("webl"), t, 1.0);
+    ["r1", "r2", "r3"].forEach((id, i) => draw($(id), seg(t, 1.2 + i * 0.3, DUR.word, EASE.track)));
+    ["b1", "b2", "b3"].forEach((id, i) => show($(id), t, 1.5 + i * 0.3));
+    ["o1", "o2", "o3"].forEach((id, i) => draw($(id), seg(t, 2.2 + i * 0.3, DUR.word, EASE.track)));
+    show($("rep"), t, 2.4);
+    ["r1","r2","r3","o1","o2","o3"].forEach((id) => { $(id).style.opacity = out1; });
+
+    // Scene 2: atomize into the vault, link, stamp, then answer.
+    const in2 = seg(t, 3.8, DUR.word);
+    $("S2").style.opacity = in2;
+    const cleared = 1 - seg(t, 10.0, DUR.word);
+    show($("rep2"), t, 3.9);
+    $("rep2").style.opacity = in2 * (t < 7.0 ? 1 : cleared * (1 - seg(t, 7.0, DUR.word)));
+    show($("vault"), t, 4.0);
+    draw($("feed"), seg(t, 4.3, DUR.word, EASE.track));
+    $("feed").style.opacity = t < 7.0 ? 1 : 0;
+    for (let i = 0; i < 6; i++) show($("n" + i), t, 4.8 + i * 0.35);
+    for (let i = 1; i <= 5; i++) draw($("k" + i), seg(t, 7.0 - 0.6 + i * 0.1 - 0.3, DUR.word, EASE.track));
+    // stamps arrive after the notes
+    for (let i = 0; i < 6; i++) $("p" + i).style.opacity = seg(t, 7.6 + i * 0.4, DUR.dash);
+    for (let i = 0; i < 6; i++) if (t < 7.4) $("p" + i).style.opacity = 0;
+    show($("legend"), t, 7.4);
+    $("legend").style.opacity = seg(t, 7.4, DUR.dash) * cleared;
+    // answer: question, notes read (teal), answer waits on the user (gold)
+    show($("ask"), t, 10.4);
+    $("ask").style.opacity = seg(t, 10.4, DUR.dash);
+    $("n0").classList.toggle("cite", t >= 11.0);
+    $("n3").classList.toggle("cite", t >= 11.0);
+    draw($("q1"), seg(t, 11.0, DUR.word, EASE.track));
+    draw($("q2"), seg(t, 11.2, DUR.word, EASE.track));
+    const ans = show($("ans"), t, 11.6);
+    $("ans").classList.toggle("is-turn", ans > 0.5);
+    $("unk").style.opacity = seg(t, 12.4, DUR.dash);
+    $("turn").style.opacity = seg(t, 12.8, DUR.dash);
+  },
+});
+</script>
+</body>
+</html>

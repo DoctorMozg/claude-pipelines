@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>deep-research GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .sub { inline-size: 600px; block-size: 140px; padding: 0 24px; display: flex; align-items: center; }
+  .res { position: absolute; inline-size: 320px; block-size: 140px; display: flex; align-items: center; gap: 16px; opacity: 0; }
+  .res .g-icon { color: var(--read-text); inline-size: 48px; block-size: 48px; }
+  .res .n { font-family: var(--font-display); font-weight: 800; font-size: 56px; color: var(--read-text); font-feature-settings: "tnum" 1; inline-size: 56px; }
+  .res .w { font-family: var(--font-display); font-weight: 600; font-size: 32px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; color: var(--read-text); }
+  .topic { inset-inline-start: 0; inset-block-start: 200px; inline-size: 340px; block-size: 240px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .gate { inset-inline-start: 1090px; inset-block-start: 130px; inline-size: 702px; block-size: 440px; display: flex; flex-direction: column; justify-content: center; gap: 20px; }
+  .rep { inset-inline-start: 1520px; inset-block-start: 255px; inline-size: 272px; block-size: 240px; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .rep .g-icon { inline-size: 56px; block-size: 56px; }
+  .tag { position: absolute; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="t0" d="M340 320 H385 V120 H430" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="t1" d="M385 320 V290 H430" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="t2" d="M385 320 V460 H430" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="t3" d="M385 320 V630 H430" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="bus" d="M1390 120 H1430 V630 M1390 290 H1430 M1390 460 H1430 M1390 630 H1430" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="out" d="M1430 375 H1520" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box topic" id="topic"><span class="g-label">Topic</span><span class="g-title">WebAssembly in 2026</span></div>
+
+    <div class="g-box sub" id="b0" style="left:430px;top:50px"><span class="g-title">Runtime performance</span></div>
+    <div class="g-box sub" id="b1" style="left:430px;top:220px"><span class="g-title">Language support</span></div>
+    <div class="g-box sub" id="b2" style="left:430px;top:390px"><span class="g-title">Browser adoption</span></div>
+    <div class="g-box sub" id="b3" style="left:430px;top:560px"><span class="g-title">Server-side WASM</span></div>
+
+    <div class="res" id="q0" style="left:1060px;top:50px"><i data-icon="search"></i><span class="n" id="n0">0</span><span class="w">sources</span></div>
+    <div class="res" id="q1" style="left:1060px;top:220px"><i data-icon="search"></i><span class="n" id="n1">0</span><span class="w">sources</span></div>
+    <div class="res" id="q2" style="left:1060px;top:390px"><i data-icon="search"></i><span class="n" id="n2">0</span><span class="w">sources</span></div>
+    <div class="res" id="q3" style="left:1060px;top:560px"><i data-icon="search"></i><span class="n" id="n3">0</span><span class="w">sources</span></div>
+
+    <div class="g-box gate" id="gate">
+      <span class="g-label">4 subtopics</span>
+      <span class="g-title" style="font-size:56px;line-height:64px">Approve before the web is searched</span>
+      <span class="g-status live" id="gw">Your turn</span>
+      <span class="g-status ok" id="ga" style="position:absolute;right:32px;bottom:28px">Approved</span>
+    </div>
+
+    <span class="g-pin read tag" id="xref" style="left:1330px;top:670px">Cross-reference</span>
+    <div class="g-box rep" id="rep"><i data-icon="file-text"></i><span class="g-title">Report</span><span class="g-status ok">Cited</span></div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const FINAL = [5, 4, 6, 3];
+G.start({
+  cmd: "/deep-research State of WebAssembly in 2026",
+  duration: 14,
+  steps: [
+    { at: 0.4, caption: "A topic is split into four subtopics" },
+    { at: 4.6, caption: "You approve the subtopics first" },
+    { at: 6.8, caption: "One web researcher per subtopic" },
+    { at: 10.0, caption: "Findings are cross-referenced" },
+    { at: 11.6, caption: "A sourced report is written" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    show($("topic"), t, 2.6);
+    ["t0", "t1", "t2", "t3"].forEach((id, i) => draw($(id), seg(t, 3.0 + i * 0.2, DUR.word, EASE.track)));
+    [0, 1, 2, 3].forEach((i) => show($(`b${i}`), t, 3.3 + i * 0.25));
+
+    const gateIn = show($("gate"), t, 4.6);
+    const approved = seg(t, 6.0, DUR.dash);
+    $("gate").classList.toggle("is-turn", approved < 0.5);
+    $("gate").classList.toggle("is-ok", approved >= 0.5);
+    $("gate").style.opacity = gateIn * (1 - seg(t, 6.6, DUR.word));
+    $("gw").style.opacity = 1 - approved;
+    $("ga").style.opacity = approved;
+
+    [0, 1, 2, 3].forEach((i) => {
+      const q = $(`q${i}`);
+      show(q, t, 6.8 + i * 0.2);
+      const k = seg(t, 7.2 + i * 0.2, 2.6, EASE.linear);
+      $(`n${i}`).textContent = String(Math.floor(FINAL[i] * k));
+    });
+    show($("xref"), t, 10.0);
+    draw($("bus"), seg(t, 10.0, DUR.phrase, EASE.track));
+    const k = seg(t, 11.6, DUR.word, EASE.track);
+    const pt = draw($("out"), k);
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 11.6 ? 1 : 0;
+    show($("rep"), t, 11.6 + DUR.word);
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+/* Shared style of the SGON video pages. Sizes are in --u: one pixel of a 1080-px short side.
+   Video scale doubles brand strokes (a 3px signal edge is 6u), so hairlines survive compression. */
+html, body { margin: 0; inline-size: 100%; block-size: 100%; overflow: hidden; background: transparent; }
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+html[dir="rtl"] { --font-display: "Readex Pro", "Archivo", system-ui, sans-serif; }
+
+/* A card page owns the whole frame; an overlay page stays transparent for alpha. */
+body.v-card { background: var(--bg); }
+
+.v-safe {
+  position: absolute;
+  inset-block-start: var(--safe-t); inset-inline-start: var(--safe-l);
+  inline-size: var(--safe-w); block-size: var(--safe-h);
+}
+
+.v-display {
+  font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; line-height: 1;
+  text-wrap: balance; color: var(--ink); margin: 0;
+}
+.v-label {
+  font-family: var(--font-display); font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.08em; font-variation-settings: "wdth" 88; color: var(--ink-dim);
+  font-size: calc(var(--u) * 24); line-height: calc(var(--u) * 32);
+}
+html[dir="rtl"] .v-label, html[dir="rtl"] .v-display { letter-spacing: 0; }
+
+/* Pinned label at video scale: a 14u square, caps, on a paper plate. */
+.v-pin {
+  position: absolute; display: inline-flex; align-items: center; gap: calc(var(--u) * 12);
+  padding: calc(var(--u) * 6) calc(var(--u) * 12);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  font-family: var(--font-display); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  font-variation-settings: "wdth" 88; font-size: calc(var(--u) * 24); line-height: 1; color: var(--ink); white-space: nowrap;
+}
+.v-pin::before { content: ""; inline-size: calc(var(--u) * 14); block-size: calc(var(--u) * 14); background: var(--pin, var(--ink)); flex: none; }
+.v-pin.signal { --pin: var(--signal); }
+.v-pin.read { --pin: var(--read); }
+
+/* Instrument frame ticks around any box. */
+.v-frame { position: absolute; pointer-events: none; }
+.v-frame i { position: absolute; inline-size: calc(var(--u) * 28); block-size: calc(var(--u) * 28); border: 0 solid var(--tick, var(--ink)); }
+.v-frame i:nth-child(1) { inset-block-start: 0; inset-inline-start: 0; border-block-start-width: calc(var(--u) * 2); border-inline-start-width: calc(var(--u) * 2); }
+.v-frame i:nth-child(2) { inset-block-start: 0; inset-inline-end: 0; border-block-start-width: calc(var(--u) * 2); border-inline-end-width: calc(var(--u) * 2); }
+.v-frame i:nth-child(3) { inset-block-end: 0; inset-inline-start: 0; border-block-end-width: calc(var(--u) * 2); border-inline-start-width: calc(var(--u) * 2); }
+.v-frame i:nth-child(4) { inset-block-end: 0; inset-inline-end: 0; border-block-end-width: calc(var(--u) * 2); border-inline-end-width: calc(var(--u) * 2); }
+
+/* Morse row: dots gold and short, dashes full height in the surrounding ink. */
+.v-morse { display: inline-flex; align-items: flex-end; gap: var(--mu); block-size: calc(var(--mu) * 5.33); }
+.v-morse i { display: block; inline-size: var(--mu); border-radius: calc(var(--mu) / 2); }
+.v-morse i.dot { block-size: 33.3%; background: var(--signal); }
+.v-morse i.dash { block-size: 100%; background: currentColor; }
+.v-morse i.gap { inline-size: var(--mu); background: none; }

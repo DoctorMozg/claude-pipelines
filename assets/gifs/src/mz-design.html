@@ -1,0 +1,124 @@
+<!doctype html>
+<!--
+  README GIF: /design-document. A writer drafts design.md, four critics review it in parallel, the WCAG
+  contrast gate stays red until everything passes in iteration 2 of 5. Gold marks the one event: the
+  approval waiting on the user once all critics pass. Render: ./render.sh mz-design
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-design GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .tick { position: absolute; }
+  .doc { left: 0; top: 70px; inline-size: 440px; block-size: 380px; display: flex; flex-direction: column; gap: 20px; }
+  .doc .name { display: flex; align-items: center; gap: 14px; }
+  .doc .bar { block-size: 14px; background: var(--rule-strong); }
+  .doc .bar.dark { background: var(--ink); block-size: 22px; }
+  .critic { inline-size: 760px; block-size: 100px; display: flex; align-items: center; gap: 20px; padding: 0 24px; left: 520px; }
+  .critic .g-title { flex: 1; }
+  .crit-status { position: relative; inline-size: 190px; block-size: 40px; }
+  .crit-status > span { position: absolute; inset-inline-end: 0; inset-block-start: 5px; }
+  .fig { font-family: var(--font-display); font-weight: 800; font-size: 104px; line-height: 104px; letter-spacing: -0.02em; }
+  .contrast { left: 1340px; top: 70px; inline-size: 452px; block-size: 300px; display: flex; flex-direction: column; justify-content: space-between; }
+  .approve { left: 520px; top: 600px; inline-size: 1272px; display: flex; align-items: center; gap: 32px; }
+  .approve .g-title { flex: 1; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <span class="g-label tick" id="iter" style="left:0;top:8px">Iteration 1 / 5</span>
+
+    <div class="g-box doc tick" id="doc">
+      <div class="name"><i data-icon="file-text"></i><span class="g-code">design.md</span></div>
+      <span class="bar dark" style="inline-size:70%"></span>
+      <span class="bar" style="inline-size:100%"></span><span class="bar" style="inline-size:92%"></span>
+      <span class="bar" style="inline-size:100%"></span><span class="bar" style="inline-size:64%"></span>
+      <span class="g-pin idle" id="writer" style="margin-top:auto">Draft writer</span>
+    </div>
+    <span class="g-pin tick" id="revwriter" style="left:0;top:480px">Revision writer</span>
+
+    <div class="g-box critic tick" id="k0" style="top:70px"><i data-icon="layout-template"></i><span class="g-title">Layout</span><span class="crit-status"><span class="g-status idle" id="s0">Reviewing</span></span></div>
+    <div class="g-box critic tick" id="k1" style="top:190px"><i data-icon="workflow"></i><span class="g-title">Flows</span><span class="crit-status"><span class="g-status idle" id="s1">Reviewing</span></span></div>
+    <div class="g-box critic tick" id="k2" style="top:310px"><i data-icon="palette"></i><span class="g-title">Color + type</span><span class="crit-status"><span class="g-status idle" id="s2">Reviewing</span></span></div>
+    <div class="g-box critic tick" id="k3" style="top:430px"><i data-icon="contrast"></i><span class="g-title">WCAG 2.2 AA</span><span class="crit-status"><span class="g-status idle" id="s3">Reviewing</span></span></div>
+
+    <div class="g-box contrast tick" id="contrast">
+      <span class="g-label">Contrast gate</span>
+      <span class="fig" id="ratio">2.4:1</span>
+      <span class="g-text">min 4.5:1</span>
+      <span class="g-status danger" id="gate-s">Blocked</span>
+    </div>
+
+    <div class="g-box approve is-turn tick" id="approve">
+      <i data-icon="user"></i>
+      <span class="g-title">All pass, zero violations: approve design.md</span>
+      <span class="g-status live">Your turn</span>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+// Verdicts per critic and iteration: [word, class]. Iteration 1 blocks on flows and contrast.
+const PASS = ["Pass", "ok"], FAIL = ["Fail", "danger"];
+const ITER1 = [PASS, FAIL, PASS, FAIL];
+const ITER2 = [PASS, PASS, PASS, PASS];
+
+function verdict(i, iter, t, at) {
+  const node = $("s" + i);
+  const [word, cls] = (iter === 1 ? ITER1 : ITER2)[i];
+  const shown = t >= at + i * G.DUR.dash;
+  node.textContent = shown ? word : "Reviewing";
+  node.className = "g-status " + (shown ? cls : "idle");
+}
+
+G.start({
+  cmd: '/design-document "team admin settings page"',
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A writer drafts design.md" },
+    { at: 3.0, caption: "Four critics review it in parallel" },
+    { at: 5.4, caption: "A critical finding or a contrast miss blocks" },
+    { at: 7.4, caption: "The revision writer applies the fixes" },
+    { at: 9.0, caption: "Iteration 2: the critics start fresh" },
+    { at: 11.0, caption: "All pass in iteration 2 of 5, and you approve" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, DUR } = G;
+    show($("iter"), t, 0.4);
+    const iter = t >= 8.4 ? 2 : 1;
+    $("iter").textContent = `Iteration ${iter} / 5`;
+    show($("doc"), t, 0.6);
+    for (let i = 0; i < 4; i++) show($("k" + i), t, 3.0 + i * DUR.dash);
+    $("writer").style.opacity = t < 3.0 ? 1 : 0.35;
+
+    const reviewed = iter === 1 ? 4.8 : 9.8;
+    for (let i = 0; i < 4; i++) verdict(i, iter, t, reviewed);
+
+    show($("contrast"), t, 3.6);
+    const ratioOn = iter === 1 ? t >= 5.2 : t >= 10.4;
+    $("ratio").textContent = ratioOn ? (iter === 1 ? "2.4:1" : "6.1:1") : "…:1";
+    $("ratio").style.color = ratioOn ? (iter === 1 ? "var(--danger)" : "var(--ok)") : "var(--ink-dim)";
+    const gate = $("gate-s");
+    const gateOn = iter === 1 ? t >= 5.6 : t >= 10.8;
+    gate.textContent = !gateOn ? "Checking" : iter === 1 ? "Blocked" : "Passed";
+    gate.className = "g-status " + (!gateOn ? "idle" : iter === 1 ? "danger" : "ok");
+    $("contrast").classList.toggle("is-fail", gateOn && iter === 1);
+    $("contrast").classList.toggle("is-ok", gateOn && iter === 2);
+
+    $("revwriter").style.opacity = seg(t, 7.4, DUR.dash * 2) * (1 - seg(t, 9.0, DUR.dash));
+    $("revwriter").style.translate = "0 0";
+    show($("approve"), t, 11.0);
+  },
+});
+</script>
+</body>
+</html>

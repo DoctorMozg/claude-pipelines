@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- README hero banner, 1600x678. Query: ?title=&tagline=&id=&art=<png in drawings/>&main=1 -->
+<html lang="en"><head><meta charset="utf-8"><title>hero</title>
+<link rel="stylesheet" href="../../gifs/src/kit/fonts.css"><link rel="stylesheet" href="../../gifs/src/kit/tokens.css">
+<style>
+  html, body { margin: 0; inline-size: 1600px; block-size: 678px; background: var(--bg); overflow: hidden; }
+  body { position: relative; color: var(--ink); font-family: var(--font-body); }
+  .text { position: absolute; inset-inline-start: 96px; inset-block-start: 0; block-size: 100%; inline-size: 600px;
+    display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+  h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 64px; line-height: 64px; letter-spacing: -0.03em; text-wrap: balance; }
+  .lockup { block-size: 46px; inline-size: auto; align-self: flex-start; }
+  p { margin: 0; font-size: 28px; line-height: 36px; color: var(--ink-soft); max-inline-size: 30ch; }
+  .rule { inline-size: 96px; block-size: 3px; background: var(--ink); }
+  .id { font-family: var(--font-display); font-weight: 600; font-size: 20px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88;
+    text-transform: uppercase; color: var(--ink-dim); display: inline-flex; align-items: center; gap: 10px; }
+  .id::before { content: ""; inline-size: 10px; block-size: 10px; background: var(--ink); }
+  .art { position: absolute; inset-inline-end: 48px; inset-block-start: 64px; inline-size: 825px; block-size: 550px; }
+  .art img { inline-size: 100%; block-size: 100%; object-fit: contain; mix-blend-mode: multiply; }
+</style></head>
+<body>
+  <div class="text" id="text"></div>
+  <div class="art"><img id="art" alt=""></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const text = document.getElementById("text");
+  if (q.get("main")) {
+    text.innerHTML = '<img class="lockup" src="../../logo/mozg-pipelines-lockup-paper.svg" alt="mozg-pipelines by SGON.AI">';
+  } else {
+    text.innerHTML = '<span class="id"></span><h1></h1>';
+    text.querySelector(".id").textContent = q.get("id");
+    text.querySelector("h1").textContent = q.get("title");
+  }
+  const rule = document.createElement("div"); rule.className = "rule"; text.append(rule);
+  const p = document.createElement("p"); p.textContent = q.get("tagline"); text.append(p);
+  document.getElementById("art").src = "drawings/" + q.get("art") + ".webp";
+</script>
+</body></html>

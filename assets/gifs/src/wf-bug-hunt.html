@@ -1,0 +1,164 @@
+<!doctype html>
+<!--
+  README GIF: bug-hunt workflow. /debug fixes a bug test-first, the blast radius of the patch is mapped,
+  /debug certainty:low tests a hypothesis without touching code, /polish loops until the criteria are met.
+  Red marks the bug and the confirmed race, green what passes; gold is the one trace that carries the result.
+  Render: ./render.sh wf-bug-hunt   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-bug-hunt GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .row { position: absolute; left: 0; inline-size: 1792px; block-size: 164px; box-sizing: border-box; padding: 0 28px; display: flex; align-items: center; gap: 28px; }
+  .row .who { inline-size: 560px; flex: none; display: flex; align-items: center; gap: 20px; }
+  .row .who .g-code { font-size: 32px; }
+  .row .main { position: relative; flex: 1; block-size: 100%; }
+  .flow { display: flex; align-items: center; gap: 20px; }
+  .flow .link { inline-size: 28px; block-size: 3px; background: var(--rule-strong); flex: none; }
+  .tag { position: absolute; }
+  .row .g-pin { font-size: 36px; }
+  .row .g-label { white-space: nowrap; }
+  .row .g-status { font-size: 32px; }
+  .mini { position: static; padding: 6px 20px; display: inline-flex; align-items: center; gap: 12px; }
+  .bars { display: flex; flex-direction: column; gap: 10px; inline-size: 100px; }
+  .bars i { display: block; block-size: 12px; background: var(--rule-strong); }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+    </svg>
+
+    <!-- Row 1: /debug -->
+    <div class="g-box row" id="row1" style="top:0">
+      <div class="who"><i data-icon="bug"></i><span class="g-code">/debug</span></div>
+      <div class="main">
+        <div class="flow tag" style="top:30px;left:0" id="flow1">
+          <span class="g-pin idle" id="p1">repro</span><i class="link"></i>
+          <span class="g-pin idle" id="p2">test</span><i class="link"></i>
+          <span class="g-pin idle" id="p3">diagnose</span><i class="link"></i>
+          <span class="g-pin idle" id="p4">fix</span><i class="link"></i>
+          <span class="g-pin idle" id="p5">verify</span>
+        </div>
+        <div class="tag" style="top:86px;left:0;display:flex;gap:20px;align-items:center">
+          <span class="g-status danger" id="reg-bad">Regression test fails</span>
+          <span class="g-status ok" id="reg-ok" style="position:absolute;left:0">Regression test passes</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: blast radius -->
+    <div class="g-box row" id="row2" style="top:193px">
+      <div class="who"><i data-icon="radar"></i><span class="g-code">/audit depth:deep</span></div>
+      <div class="main">
+        <div class="flow tag" style="top:34px;left:0">
+          <span class="g-box mini" id="b0" style="background:var(--ink);color:var(--bg);border-color:var(--ink)"><span class="g-pin" style="color:var(--bg)">patch</span></span><i class="link" id="k1"></i>
+          <span class="g-box mini" id="b1"><span class="g-pin">callers</span></span><i class="link" id="k2"></i>
+          <span class="g-box mini" id="b2"><span class="g-pin">types</span></span><i class="link" id="k3"></i>
+          <span class="g-box mini" id="b3"><span class="g-pin">tests</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 3: hypothesis -->
+    <div class="g-box row" id="row3" style="top:386px">
+      <div class="who"><i data-icon="search"></i><span class="g-code">/debug certainty:low</span></div>
+      <div class="main">
+        <div class="tag" style="top:22px;left:0;display:flex;align-items:center;gap:28px">
+          <span class="g-box mini g-text" id="hyp" style="color:var(--ink);font-size:36px">Same race on the refund path?</span>
+          <span class="g-status danger" id="race">Race confirmed</span>
+        </div>
+        <div class="tag" style="top:92px;left:0;display:flex;align-items:center;gap:16px" id="lock"><i data-icon="lock" style="inline-size:36px;block-size:36px"></i><span class="g-status idle">No code touched</span></div>
+      </div>
+    </div>
+
+    <!-- Row 4: /polish -->
+    <div class="g-box row" id="row4" style="top:579px">
+      <div class="who"><i data-icon="hammer"></i><span class="g-code">/polish</span></div>
+      <div class="main">
+        <svg class="g-draw" viewBox="0 0 1148 164" width="1148" height="164" style="inset:0"><path id="gold" d="M654 82 H736" stroke="var(--signal)" stroke-width="6" fill="none"/><circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/></svg>
+        <div class="g-box tag" id="loop" style="left:0;top:40px;inline-size:650px;block-size:84px;box-sizing:border-box;border-style:dashed;padding:0 24px;display:flex;align-items:center;gap:20px">
+          <span class="g-pin">fix</span><i class="link" style="inline-size:28px;block-size:3px;background:var(--rule-strong)"></i>
+          <span class="g-pin">test</span><i class="link" style="inline-size:28px;block-size:3px;background:var(--rule-strong)"></i>
+          <span class="g-pin">review</span>
+          <span class="g-label" id="round" style="margin-inline-start:12px">Round 1</span>
+        </div>
+        <div class="g-box tag" id="crit" style="left:740px;top:6px;padding:12px 24px;display:flex;align-items:center;gap:24px;box-sizing:border-box">
+          <div><span class="g-label">Criteria</span><div class="bars" style="margin-top:8px"><i id="cb1"></i><i id="cb2"></i><i id="cb3"></i></div></div>
+          <span class="g-status ok" id="met">All met</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0, text: "/debug" },
+  { at: 4.0, text: "/audit depth:deep" },
+  { at: 7.2, text: "/debug certainty:low" },
+  { at: 10.0, text: "/polish" },
+];
+function setPin(id, state) { $(id).className = `g-pin ${state}`; }
+G.start({
+  cmd: "/debug",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "/debug reproduces, tests, diagnoses and fixes the bug" },
+    { at: 4.0, caption: "The blast radius covers every caller, type and test" },
+    { at: 7.2, caption: "A hypothesis is proved or disproved, no code touched" },
+    { at: 10.0, caption: "/polish loops fix, test, review until criteria hold" },
+    { at: 12.2, caption: "Bug fixed, mapped, confirmed and polished" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    // The band shows whichever command is running.
+    const cur = [...CMDS].reverse().find((c) => t >= c.at);
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at + (cur.at ? 0 : 0.3), 0.04);
+    s.g.cursor.style.opacity = typing ? 1 : 0;
+
+    // Row 1: the five steps turn green one by one; the regression test fails first, passes after the fix.
+    show($("row1"), t, 0.5);
+    ["p1", "p2", "p3", "p4", "p5"].forEach((id, i) => setPin(id, t >= 1.0 + i * 0.5 ? (t < 1.0 + i * 0.5 + 0.5 && i < 4 ? "" : "ok") : "idle"));
+    const reg = t >= 1.9 ? 1 : 0;
+    $("reg-bad").style.opacity = reg && t < 3.0 ? 1 : 0;
+    $("reg-ok").style.opacity = t >= 3.0 ? 1 : 0;
+
+    // Row 2: the patch spreads to the things that depend on it.
+    show($("row2"), t, 4.2);
+    ["b0", "b1", "b2", "b3"].forEach((id, i) => show($(id), t, 4.6 + i * 0.55));
+    ["k1", "k2", "k3"].forEach((id, i) => { $(id).style.opacity = t >= 4.9 + i * 0.55 ? 1 : 0; });
+
+    // Row 3: the hypothesis is tested; the race is confirmed while the lock note stays.
+    show($("row3"), t, 7.4);
+    show($("hyp"), t, 7.8);
+    $("race").style.opacity = seg(t, 8.8, DUR.dash);
+    show($("lock"), t, 9.1);
+
+    // Row 4: loop rounds, criteria bars fill, the gold trace carries the result.
+    show($("row4"), t, 10.2);
+    $("round").textContent = t >= 11.6 ? "Round 3" : t >= 11.0 ? "Round 2" : "Round 1";
+    ["cb1", "cb2", "cb3"].forEach((id, i) => { $(id).style.background = t >= 11.2 + i * 0.4 ? "var(--ok)" : ""; });
+    show($("crit"), t, 10.6);
+    $("met").style.opacity = seg(t, 12.4, DUR.dash);
+    const k = seg(t, 12.2, DUR.phrase, EASE.track);
+    const pt = draw($("gold"), k);
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 12.2 ? 1 : 0;
+  },
+});
+</script>
+</body>
+</html>

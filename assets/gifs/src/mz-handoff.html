@@ -1,0 +1,150 @@
+<!doctype html>
+<!--
+  README GIF: /mz-handoff:handoff. Each compaction summarizes the last summary and the page fades; after 3 a
+  handoff is written from transcript and git (teal: what it reads), you /clear, and a fresh session picks it up.
+  Gold marks the one trace that carries the handoff into the fresh session. Render: ./render.sh mz-handoff
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-handoff GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .tick { position: absolute; }
+  .flex { display: flex; align-items: center; gap: 20px; }
+  .counter { left: 0; top: 0; display: flex; align-items: baseline; gap: 24px; }
+  .counter .fig { font-family: var(--font-display); font-weight: 800; font-size: 96px; line-height: 96px; }
+  .page { inline-size: 380px; block-size: 340px; top: 150px; display: flex; flex-direction: column; gap: 22px; padding: 28px 28px; }
+  .page .ln { block-size: 14px; background: var(--ink); }
+  .name { top: 510px; inline-size: 380px; }
+  .src { inline-size: 440px; block-size: 110px; padding: 0 24px; }
+  .src.read { border-color: var(--read); border-inline-start: 8px solid var(--read); }
+  .src .g-title { flex: 1; }
+  .doc { left: 1240px; top: 30px; inline-size: 552px; block-size: 640px; }
+  .doc .row { position: absolute; inset-inline: 32px; display: flex; align-items: center; }
+  .sess { inline-size: 460px; block-size: 120px; padding: 0 28px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="a1" d="M390 320 H470" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="a2" d="M860 320 H940" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="a3" d="M1330 320 H1410" stroke="var(--danger)" stroke-width="4" fill="none"/>
+      <path id="rd0" d="M440 155 L680 290" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="rd1" d="M440 475 L680 340" stroke="var(--read)" stroke-width="4" fill="none"/>
+      <path id="wr" d="M1100 315 H1240" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="gold" d="M1240 340 H1020" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="counter tick" id="counter"><span class="g-label">Compactions</span><span class="fig" id="n">0</span><span class="g-code" style="color:var(--ink-dim)">MZ_HANDOFF_AFTER=3</span></div>
+
+    <div class="g-box page tick" id="pg0" style="left:0"><i class="ln" style="inline-size:100%"></i><i class="ln" style="inline-size:86%"></i><i class="ln" style="inline-size:100%"></i><i class="ln" style="inline-size:72%"></i><i class="ln" style="inline-size:94%"></i><i class="ln" style="inline-size:60%"></i></div>
+    <div class="g-box page tick" id="pg1" style="left:470px"><i class="ln" style="inline-size:100%"></i><i class="ln" style="inline-size:70%"></i><i class="ln" style="inline-size:92%"></i><i class="ln" style="inline-size:58%"></i><i class="ln" style="inline-size:76%"></i></div>
+    <div class="g-box page tick" id="pg2" style="left:940px"><i class="ln" style="inline-size:84%"></i><i class="ln" style="inline-size:52%"></i><i class="ln" style="inline-size:70%"></i><i class="ln" style="inline-size:40%"></i></div>
+    <div class="g-box page tick" id="pg3" style="left:1410px"><i class="ln" style="inline-size:60%"></i><i class="ln" style="inline-size:36%"></i><i class="ln" style="inline-size:48%"></i></div>
+    <span class="g-label tick name" id="nm0" style="left:0">Session</span>
+    <span class="g-label tick name" id="nm1" style="left:470px">1st summary</span>
+    <span class="g-label tick name" id="nm2" style="left:940px">2nd summary</span>
+    <span class="g-label tick name" id="nm3" style="left:1410px">3rd summary</span>
+    <span class="g-status danger tick" id="drift" style="left:1410px;top:580px">Drift is real</span>
+
+    <div class="g-box src read tick flex" id="tr" style="left:0;top:100px"><i data-icon="file-text"></i><span class="g-title">Transcript</span></div>
+    <div class="g-box src read tick flex" id="gt" style="left:0;top:420px"><i data-icon="git-branch"></i><span class="g-title">Git</span></div>
+    <div class="g-box tick flex" id="writer" style="left:680px;top:260px;inline-size:420px;block-size:110px;padding:0 28px"><i data-icon="pen-line"></i><span class="g-title">Handoff writer</span></div>
+    <div class="g-box doc tick" id="doc">
+      <span class="g-label" style="position:absolute;left:32px;top:28px">Handoff</span>
+      <div class="row g-title" style="top:120px"><span class="g-pin">Goal</span></div>
+      <div class="row g-title" style="top:230px"><span class="g-pin ok">Done</span></div>
+      <div class="row g-title" style="top:340px"><span class="g-pin">Next steps</span></div>
+      <div class="row g-title" style="top:450px"><span class="g-pin">Commit</span></div>
+    </div>
+
+    <div class="g-box sess tick is-idle flex" id="old" style="left:0;top:250px"><i data-icon="bot"></i><span class="g-title">Old session</span></div>
+    <span class="g-status idle tick" id="cleared" style="left:0;top:394px">Cleared</span>
+    <div class="g-box sess tick flex" id="fresh" style="left:560px;top:290px"><i data-icon="bot"></i><span class="g-title">Fresh session</span></div>
+    <span class="g-text tick" id="reads" style="left:560px;top:430px;color:var(--read-text)">Reads the goal, next steps and commit</span>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const PAGE_OPACITY = [1, 0.8, 0.55, 0.3];
+const sets = (ids, fn) => ids.forEach((id, i) => fn($(id), i));
+
+G.start({
+  cmd: "/mz-handoff:handoff",
+  typeAt: 6.2,
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Each compaction summarizes the last summary" },
+    { at: 4.2, caption: "After 3, drift is real: time to hand off" },
+    { at: 6.2, caption: "The handoff is built from transcript and git" },
+    { at: 9.0, caption: "You type /clear: nothing can do it for you" },
+    { at: 10.6, caption: "A fresh session picks the handoff up" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    // The band holds three commands in this story: handoff (typed by G), then /clear, then resume.
+    const node = s.g.cmdNode;
+    if (t >= 9.2 && t < 10.7) { G.type(node, "/clear", t, 9.2, 0.08); s.g.cursor.style.opacity = 1; }
+    else if (t >= 10.7) { const typing = G.type(node, "/mz-handoff:handoff resume", t, 10.7, 0.04); s.g.cursor.style.opacity = typing ? 1 : 0; }
+
+    // Phase 1: compactions 0 to 3, each page a fading copy of the one before.
+    const p1 = 1 - seg(t, 5.6, DUR.word);
+    show($("counter"), t, 0.4);
+    $("counter").style.opacity = $("counter").style.opacity * p1;
+    const compactions = t >= 3.4 ? 3 : t >= 2.4 ? 2 : t >= 1.4 ? 1 : 0;
+    $("n").textContent = compactions;
+    const times = [0.6, 1.4, 2.4, 3.4];
+    for (let i = 0; i < 4; i++) {
+      show($("pg" + i), t, times[i]);
+      $("pg" + i).style.opacity = $("pg" + i).style.opacity * PAGE_OPACITY[i] * p1;
+      show($("nm" + i), t, times[i] + DUR.dash);
+      $("nm" + i).style.opacity = $("nm" + i).style.opacity * p1;
+    }
+    [["a1", 1.4], ["a2", 2.4], ["a3", 3.4]].forEach(([id, at]) => {
+      draw($(id), seg(t, at - DUR.word, DUR.word, EASE.track));
+      $(id).style.opacity = p1;
+    });
+    $("drift").style.opacity = seg(t, 4.4, DUR.dash) * p1;
+
+    // Phase 2: transcript and git are read, the writer builds the handoff.
+    const p2 = 1 - seg(t, 9.0, DUR.word);
+    show($("tr"), t, 6.4);
+    show($("gt"), t, 6.4 + DUR.dash);
+    show($("writer"), t, 7.0);
+    draw($("rd0"), seg(t, 7.2, DUR.word, EASE.track));
+    draw($("rd1"), seg(t, 7.2, DUR.word, EASE.track));
+    draw($("wr"), seg(t, 7.8, DUR.word, EASE.track));
+    show($("doc"), t, 8.0);
+    ["tr", "gt", "writer"].forEach((id) => { $(id).style.opacity = $(id).style.opacity * p2; });
+    ["rd0", "rd1"].forEach((id) => { $(id).style.opacity = p2; });
+    $("wr").style.opacity = p2;
+
+    // Phase 3: /clear empties the old session; phase 4: the fresh one reads the handoff.
+    show($("old"), t, 9.2);
+    $("cleared").style.opacity = seg(t, 9.8, DUR.dash);
+    const p3 = 1 - seg(t, 10.6, DUR.word);
+    $("old").style.opacity = $("old").style.opacity * (t >= 10.6 ? 0.4 : 1);
+    show($("fresh"), t, 10.8);
+    const k = seg(t, 11.2, DUR.phrase, EASE.track);
+    const pt = draw($("gold"), k);
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 11.2 ? 1 : 0;
+    $("reads").style.opacity = seg(t, 11.2 + DUR.phrase, DUR.dash * 2);
+    void p3;
+  },
+});
+</script>
+</body>
+</html>

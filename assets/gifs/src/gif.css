@@ -1,0 +1,89 @@
+/* README GIF frame on the SGON instrument style. Pages draw on a 1920x1080 stage that is scaled
+   to the render size, so every number below is a stage pixel. Paper ground, ink, one gold signal. */
+html, body { background: var(--bg); }
+.g-stage {
+  position: absolute; inset-block-start: 0; inset-inline-start: 0;
+  inline-size: 1920px; block-size: 1080px; transform-origin: 0 0;
+  background: var(--bg); color: var(--ink); overflow: hidden;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+}
+
+/* Command band: enamel strip with the slash command typed in mono, the product lockup at the end. */
+.g-band {
+  position: absolute; inset-inline: 0; inset-block-start: 0; block-size: 112px;
+  display: flex; align-items: center; gap: 24px; padding-inline: 64px;
+  background: var(--c-enamel, #0e0f12); color: #f3f4f2;
+}
+.g-prompt { font-family: var(--font-code); font-size: 40px; color: #9aa0a9; }
+.g-cmd { font-family: var(--font-code); font-size: 40px; font-weight: 500; white-space: pre; }
+.g-cursor { display: inline-block; inline-size: 22px; block-size: 44px; background: var(--signal); vertical-align: -8px; margin-inline-start: 4px; }
+.g-lockup { margin-inline-start: auto; block-size: 30px; }
+
+/* Body: the measured view, with instrument ticks inset from the band and the caption rule. */
+.g-body { position: absolute; inset-inline: 64px; inset-block-start: 160px; block-size: 744px; }
+.g-ticks { position: absolute; inset: -16px; pointer-events: none; }
+.g-ticks i { position: absolute; inline-size: 28px; block-size: 28px; border: 0 solid var(--ink); }
+.g-ticks i:nth-child(1) { inset-block-start: 0; inset-inline-start: 0; border-block-start-width: 3px; border-inline-start-width: 3px; }
+.g-ticks i:nth-child(2) { inset-block-start: 0; inset-inline-end: 0; border-block-start-width: 3px; border-inline-end-width: 3px; }
+.g-ticks i:nth-child(3) { inset-block-end: 0; inset-inline-start: 0; border-block-end-width: 3px; border-inline-start-width: 3px; }
+.g-ticks i:nth-child(4) { inset-block-end: 0; inset-inline-end: 0; border-block-end-width: 3px; border-inline-end-width: 3px; }
+
+/* Caption: one sentence per step under a 2px ink rule, with the step readout at the end. */
+.g-foot {
+  position: absolute; inset-inline: 64px; inset-block-start: 944px; block-size: 96px;
+  border-block-start: 3px solid var(--ink); display: flex; align-items: center; gap: 32px;
+}
+.g-caption { position: relative; flex: 1; block-size: 56px; }
+.g-caption p {
+  position: absolute; inset: 0; margin: 0; font-family: var(--font-display); font-weight: 700;
+  font-size: 44px; line-height: 56px; letter-spacing: -0.015em; white-space: nowrap;
+}
+.g-step { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: 0.08em;
+  font-variation-settings: "wdth" 88; text-transform: uppercase; color: var(--ink-dim); }
+
+/* Text roles at stage scale. */
+.g-label { font-family: var(--font-display); font-weight: 600; font-size: 32px; line-height: 40px;
+  letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; color: var(--ink-dim); }
+.g-title { font-family: var(--font-display); font-weight: 700; font-size: 40px; line-height: 48px; letter-spacing: -0.015em; }
+.g-text { font-size: 32px; line-height: 44px; color: var(--ink-soft); }
+.g-code { font-family: var(--font-code); font-size: 34px; line-height: 44px; }
+
+/* Pinned label: a 14px square in the track colour, condensed caps. */
+.g-pin { display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 600;
+  font-size: 32px; line-height: 1; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+.g-pin::before { content: ""; inline-size: 14px; block-size: 14px; background: var(--pin, var(--ink)); flex: none; }
+.g-pin.signal { --pin: var(--signal); }
+.g-pin.read { --pin: var(--read); }
+.g-pin.idle { --pin: var(--idle); color: var(--ink-dim); }
+.g-pin.ok { --pin: var(--ok); color: var(--ok); }
+.g-pin.danger { --pin: var(--danger); color: var(--danger); }
+
+/* Box: flat white surface, hairline border; .is-turn is the one gold event, .is-ok / .is-fail carry a start edge. */
+.g-box { position: absolute; background: var(--surface); border: 2px solid var(--rule-strong); border-radius: 2px; padding: 16px 24px; }
+.g-box.is-turn { background: var(--signal-tint); border-color: var(--signal); border-inline-start: 8px solid var(--signal); }
+.g-box.is-ok { border-inline-start: 8px solid var(--ok); }
+.g-box.is-fail { border-inline-start: 8px solid var(--danger); }
+.g-box.is-ink { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.g-box.is-idle { color: var(--ink-dim); border-style: dashed; }
+
+/* Status word with its square: never colour alone. */
+.g-status { display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 700; white-space: nowrap;
+  font-size: 30px; letter-spacing: 0.08em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
+.g-status::before { content: ""; inline-size: 14px; block-size: 14px; background: currentColor; }
+.g-status.ok { color: var(--ok); }
+.g-status.danger { color: var(--danger); }
+.g-status.warn { color: var(--warn); }
+.g-status.live { color: var(--signal-text); }
+.g-status.live::before { background: var(--signal); }
+.g-status.idle { color: var(--ink-dim); }
+
+/* Verdict stamp: an ink plate with one word, used once at the payoff. */
+.g-verdict { display: inline-flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--ink); color: var(--bg);
+  font-family: var(--font-display); font-weight: 800; font-size: 44px; letter-spacing: -0.01em; border-radius: 2px; white-space: nowrap; }
+.g-verdict::before { content: ""; inline-size: 16px; block-size: 16px; background: var(--signal); }
+
+/* Lucide icons, inlined by G.icons(): 24-grid, square caps, stroke scales with the box. */
+.g-icon { display: inline-block; inline-size: 40px; block-size: 40px; flex: none; }
+.g-icon svg { inline-size: 100%; block-size: 100%; stroke-width: 1.75; stroke-linecap: square; stroke-linejoin: miter; }
+
+svg.g-draw { position: absolute; inset: 0; overflow: visible; pointer-events: none; }

@@ -1,0 +1,101 @@
+<!doctype html>
+<!--
+  README GIF: /do-roast. The pirate builds a findings dossier first, roasts one finding with a citation,
+  a line that is not in the dossier is stamped, then the seven personas line up.
+  Teal marks the citation back into the dossier. Render: ./render.sh mz-funny
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mz-funny GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .tick { position: absolute; }
+  .dossier { left: 0; top: 30px; inline-size: 700px; block-size: 560px; padding: 32px 36px; }
+  .finding { position: absolute; inset-inline-start: 36px; display: flex; align-items: center; gap: 20px; }
+  .finding .num { font-family: var(--font-display); font-weight: 700; font-size: 40px; inline-size: 32px; color: var(--ink-dim); }
+  .finding .g-title { font-size: 48px; line-height: 56px; }
+  .roast { left: 800px; inline-size: 992px; block-size: 270px; padding: 28px 36px; }
+  .roast .who { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .roast .line { font-family: var(--font-read); font-size: 46px; line-height: 62px; color: var(--ink); }
+  .roast .foot { margin-top: 28px; block-size: 40px; position: relative; }
+  .roast .foot > * { position: absolute; inset-inline-start: 0; }
+  .persona { inline-size: 420px; block-size: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+  .persona .g-icon { inline-size: 120px; block-size: 120px; }
+  .persona .g-icon svg { stroke-width: 1.5; }
+  .persona span { font-family: var(--font-display); font-weight: 700; font-size: 40px; letter-spacing: 0.06em; font-variation-settings: "wdth" 88; text-transform: uppercase; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="cite" d="M800 178 H702" stroke="var(--read)" stroke-width="4" fill="none"/>
+    </svg>
+
+    <div class="g-box dossier tick" id="dossier"><span class="g-label">Dossier · invoice.py</span></div>
+    <div class="finding tick" id="f1" style="top:150px"><span class="num">1</span><span class="g-title">Bare except</span></div>
+    <div class="finding tick" id="f2" style="top:290px"><span class="num">2</span><span class="g-title">Doc/code drift</span></div>
+    <div class="finding tick" id="f3" style="top:430px"><span class="num">3</span><span class="g-title">Giant function</span></div>
+
+    <div class="g-box roast tick is-ok" id="r1" style="top:30px">
+      <div class="who"><i data-icon="anchor"></i><span class="g-pin">Pirate</span></div>
+      <div class="line">A bare except be bilge in the hold, matey!</div>
+      <div class="foot"><span class="g-pin read">Finding 1</span></div>
+    </div>
+    <div class="g-box roast tick is-fail" id="r2" style="top:340px">
+      <div class="who"><i data-icon="anchor"></i><span class="g-pin">Pirate</span></div>
+      <div class="line">Yer variable names be scurvy.</div>
+      <div class="foot"><span class="g-status danger" id="stamp" style="font-size:36px">Not in dossier</span></div>
+    </div>
+
+    <div class="g-box persona tick" id="p0" style="left:0;top:20px"><i data-icon="bone"></i><span>Caveman</span></div>
+    <div class="g-box persona tick" id="p1" style="left:457px;top:20px"><i data-icon="skull"></i><span>Wh40k ork</span></div>
+    <div class="g-box persona tick" id="p2" style="left:914px;top:20px"><i data-icon="anchor"></i><span>Pirate</span></div>
+    <div class="g-box persona tick" id="p3" style="left:1372px;top:20px"><i data-icon="swords"></i><span>Viking</span></div>
+    <div class="g-box persona tick" id="p4" style="left:229px;top:390px"><i data-icon="pickaxe"></i><span>Dwarf</span></div>
+    <div class="g-box persona tick" id="p5" style="left:686px;top:390px"><i data-icon="megaphone"></i><span>Drill sergeant</span></div>
+    <div class="g-box persona tick" id="p6" style="left:1143px;top:390px"><i data-icon="sparkles"></i><span>Yoda</span></div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+G.start({
+  cmd: "/do-roast pirate src/billing/invoice.py",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "A dossier comes first: real findings only" },
+    { at: 3.2, caption: "The pirate roasts one finding and cites it" },
+    { at: 6.2, caption: "A made-up line is stamped NOT IN DOSSIER" },
+    { at: 9.0, caption: "Seven personas roast code, never people" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const dossierOut = 1 - seg(t, 8.6, DUR.word);
+    const keep = (id, k) => { $(id).style.opacity = k * dossierOut; };
+    show($("dossier"), t, 0.6);
+    ["f1", "f2", "f3"].forEach((id, i) => show($(id), t, 1.2 + i * DUR.word));
+    ["dossier", "f1", "f2", "f3"].forEach((id) => { $(id).style.opacity = $(id).style.opacity * dossierOut; });
+
+    const r1 = show($("r1"), t, 3.4);
+    draw($("cite"), seg(t, 4.0, DUR.word, EASE.track));
+    $("cite").style.opacity = dossierOut;
+    $("r1").style.opacity = r1 * dossierOut;
+
+    const r2 = show($("r2"), t, 6.2);
+    $("r2").style.opacity = r2 * dossierOut;
+    $("stamp").style.opacity = seg(t, 7.2, DUR.dash);
+
+    for (let i = 0; i < 7; i++) show($("p" + i), t, 9.2 + i * DUR.dash);
+  },
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>review-branch GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .diff { inset-inline-start: 0; inset-block-start: 250px; inline-size: 340px; block-size: 220px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+  .diff .line { display: flex; align-items: center; gap: 12px; }
+  .lens { inline-size: 600px; block-size: 96px; display: flex; align-items: center; gap: 16px; padding: 0 20px; opacity: 0; }
+  .blind { inline-size: 600px; block-size: 130px; display: flex; align-items: center; gap: 20px; padding: 0 24px; opacity: 0; }
+  .blind .g-icon { inline-size: 56px; block-size: 56px; }
+  .rep { inset-inline-start: 1180px; inset-block-start: 60px; inline-size: 612px; block-size: 500px; display: flex; flex-direction: column; justify-content: center; gap: 28px; opacity: 0; }
+  .rep .g-status { opacity: 0; font-size: 40px; }
+  .tag { position: absolute; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <g id="fan1" fill="none" stroke="var(--ink)" stroke-width="3">
+        <path id="f1" d="M340 360 H380 V48 V628"/>
+        <path id="f2" d="M380 48 H420 M380 164 H420 M380 280 H420 M380 396 H420 M380 512 H420 M380 628 H420"/>
+      </g>
+      <g id="fan2" fill="none" stroke="var(--ink)" stroke-width="3">
+        <path id="g1" d="M340 360 H380 V195 V535"/>
+        <path id="g2" d="M380 195 H420 M380 365 H420 M380 535 H420"/>
+      </g>
+      <g id="mg1" fill="none" stroke="var(--ink)" stroke-width="3">
+        <path id="m1" d="M1020 48 H1060 M1020 164 H1060 M1020 280 H1060 M1020 396 H1060 M1020 512 H1060 M1020 628 H1060 M1060 48 V628"/>
+      </g>
+      <g id="mg2" fill="none" stroke="var(--ink)" stroke-width="3">
+        <path id="m2" d="M1020 195 H1060 M1020 365 H1060 M1020 535 H1060 M1060 195 V535"/>
+      </g>
+      <path id="out0" d="M1060 310 H1180" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="out" d="M1060 310 H1180" stroke="var(--signal)" stroke-width="6" fill="none"/>
+      <circle id="bead" r="12" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box diff" id="diff">
+      <div class="line"><i data-icon="git-branch"></i><span class="g-label">Branch diff</span></div>
+      <span class="g-code" style="font-size:30px;color:var(--ink-soft)">main...feature</span>
+    </div>
+    <span class="g-pin read tag" id="ctx" style="left:0;top:500px">Repo context</span>
+    <span class="g-pin idle tag" id="bl" style="left:0;top:500px;opacity:0">Raw diff only</span>
+
+    <div id="w1">
+    <div class="g-box lens" id="l0" style="left:420px;top:0px"><i data-icon="bug"></i><span class="g-pin">Bugs</span></div>
+    <div class="g-box lens" id="l1" style="left:420px;top:116px"><i data-icon="lock"></i><span class="g-pin">Security</span></div>
+    <div class="g-box lens" id="l2" style="left:420px;top:232px"><i data-icon="layers"></i><span class="g-pin">Architecture</span></div>
+    <div class="g-box lens" id="l3" style="left:420px;top:348px"><i data-icon="zap"></i><span class="g-pin">Performance</span></div>
+    <div class="g-box lens" id="l4" style="left:420px;top:464px"><i data-icon="wrench"></i><span class="g-pin">Maintainability</span></div>
+    <div class="g-box lens" id="l5" style="left:420px;top:580px"><i data-icon="scissors"></i><span class="g-pin">Over-engineering</span></div>
+    </div>
+    <div id="w2" style="opacity:0">
+    <div class="g-box blind" id="k0" style="left:420px;top:130px"><i data-icon="eye-off"></i><span class="g-pin">Production reliability</span></div>
+    <div class="g-box blind" id="k1" style="left:420px;top:300px"><i data-icon="eye-off"></i><span class="g-pin">Security</span></div>
+    <div class="g-box blind" id="k2" style="left:420px;top:470px"><i data-icon="eye-off"></i><span class="g-pin">Ops / SRE</span></div>
+    </div>
+
+    <div class="g-box rep" id="rep">
+      <span class="g-label">Review report</span>
+      <span class="g-status danger" id="p1">1 critical</span>
+      <span class="g-status warn" id="p2">3 optional</span>
+      <span class="g-status idle" id="p3">4 nits</span>
+      <span class="g-status idle" id="p4">2 notes</span>
+    </div>
+    <div class="g-verdict" id="vd" style="position:absolute;left:1180px;top:620px;font-size:44px">Needs changes</div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+G.start({
+  cmd: "/review-branch",
+  duration: 14,
+  steps: [
+    { at: 0.8, caption: "The branch diff fans out to six lenses" },
+    { at: 3.6, caption: "Each lens reads it with full repo context" },
+    { at: 6.0, caption: "Their findings merge into one report" },
+    { at: 7.8, caption: "Three blindfolded reviewers see only the raw diff" },
+    { at: 11.0, caption: "One report ends with a verdict" },
+  ],
+  setup() {},
+  render(t) {
+    const { seg, show, draw, DUR, EASE } = G;
+    show($("diff"), t, 0.8);
+    draw($("f1"), seg(t, 1.2, DUR.word, EASE.track));
+    draw($("f2"), seg(t, 1.6, DUR.word, EASE.track));
+    const gone = 1 - seg(t, 7.4, DUR.dash);
+    ["w1", "fan1", "mg1"].forEach((id) => { $(id).style.opacity = gone; });
+    for (let i = 0; i < 6; i++) show($(`l${i}`), t, 1.8 + i * 0.25);
+    $("ctx").style.opacity = seg(t, 3.6, DUR.dash) * gone;
+
+    show($("rep"), t, 6.0);
+    draw($("m1"), seg(t, 5.4, DUR.word, EASE.track));
+    draw($("out0"), t < 7.6 ? seg(t, 6.0, DUR.word, EASE.track) : seg(t, 9.8, DUR.word, EASE.track));
+    show($("p1"), t, 6.4); show($("p2"), t, 6.6); show($("p3"), t, 6.8);
+
+    $("w2").style.opacity = seg(t, 7.8, DUR.dash);
+    $("bl").style.opacity = seg(t, 7.8, DUR.dash);
+    draw($("g1"), seg(t, 7.8, DUR.word, EASE.track));
+    draw($("g2"), seg(t, 8.0, DUR.word, EASE.track));
+    ["k0", "k1", "k2"].forEach((id, i) => show($(id), t, 8.4 + i * 0.3));
+    draw($("m2"), seg(t, 9.8, DUR.word, EASE.track));
+    show($("p4"), t, 10.4);
+    const pt = draw($("out"), seg(t, 11.0, DUR.word, EASE.track));
+    $("bead").setAttribute("cx", pt.x);
+    $("bead").setAttribute("cy", pt.y);
+    $("bead").style.opacity = t >= 11.0 ? 1 : 0;
+    show($("vd"), t, 11.0 + DUR.word);
+  },
+});
+</script>
+</body>
+</html>

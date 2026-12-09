@@ -1,0 +1,123 @@
+<!doctype html>
+<!--
+  README GIF: the security workflow. /audit flags weak spots with file:line evidence, /debug certainty:low
+  verifies them and drops false alarms, /debug fixes each real breach behind a regression test, /review-branch
+  catches fallout elsewhere. Gold marks the one row waiting on the user: the fallout.
+  Render: ./render.sh wf-security   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-security GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  .stage-item { position: absolute; top: 0; display: flex; align-items: center; gap: 16px; }
+  .stage-item .g-label { color: inherit; }
+  .row { left: 0; inline-size: 1650px; block-size: 96px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+  .row .num { font-family: var(--font-display); font-weight: 700; font-size: 40px; inline-size: 40px; color: var(--ink-dim); }
+  .row .g-code { inline-size: 350px; }
+  .row .what { inline-size: 330px; }
+  .row .st { inline-size: 270px; }
+  .row .test { inline-size: 420px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <div class="stage-item" id="p1" style="left:0"><i data-icon="search"></i><span class="g-label">Audit</span></div>
+    <div class="stage-item" id="p2" style="left:440px"><i data-icon="flask-conical"></i><span class="g-label">Verify</span></div>
+    <div class="stage-item" id="p3" style="left:880px"><i data-icon="hammer"></i><span class="g-label">Fix</span></div>
+    <div class="stage-item" id="p4" style="left:1320px"><i data-icon="shield-check"></i><span class="g-label">Review</span></div>
+    <div id="rows"></div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const FINDINGS = [
+  { code: "auth/login.py:42", what: "SQL injection", real: true },
+  { code: "api/upload.py:17", what: "Path traversal", real: false },
+  { code: "web/render.js:88", what: "XSS", real: true },
+  { code: "core/keys.py:9", what: "Hardcoded key", real: false },
+];
+const FALLOUT = { code: "cart/total.py:64", what: "Null price" };
+const ROW_TOP = (i) => 80 + i * 112;
+const rows = $("rows");
+[...FINDINGS, FALLOUT].forEach((r, i) => {
+  rows.insertAdjacentHTML("beforeend",
+    `<div class="g-box row abs" id="r${i}" style="top:${ROW_TOP(i)}px">
+       <span class="num">${i + 1}</span><span class="g-code">${r.code}</span>
+       <span class="g-label what" style="color:var(--ink)">${r.what}</span>
+       <span class="g-status danger st" id="s${i}">Flagged</span>
+       <span class="g-status test" id="t${i}"></span>
+     </div>`);
+});
+const CMDS = [
+  { at: 0.3, text: "/audit" },
+  { at: 4.3, text: "/debug certainty:low" },
+  { at: 7.2, text: "/debug" },
+  { at: 10.4, text: "/review-branch" },
+];
+const set = (node, cls, text) => { node.className = `g-status ${cls}`; node.textContent = text; };
+G.start({
+  cmd: "/audit",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Audit flags weak spots with file:line evidence" },
+    { at: 4.3, caption: "Low-certainty findings are verified or dropped" },
+    { at: 7.2, caption: "Real breaches get a regression test, then a fix" },
+    { at: 10.4, caption: "A review checks the branch for fallout" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, type, DUR } = G;
+    let cmd = CMDS[0];
+    CMDS.forEach((c) => { if (t >= c.at) cmd = c; });
+    type(s.g.cmdNode, cmd.text, t, cmd.at);
+
+    const stage = t >= 10.4 ? 3 : t >= 7.2 ? 2 : t >= 4.3 ? 1 : 0;
+    ["p1", "p2", "p3", "p4"].forEach((id, i) => {
+      show($(id), t, 0.3 + i * DUR.dash);
+      $(id).style.color = stage > i ? "var(--ok)" : stage === i ? "var(--ink)" : "var(--ink-dim)";
+    });
+
+    FINDINGS.forEach((r, i) => {
+      const box = $("r" + i), st = $("s" + i), te = $("t" + i);
+      show(box, t, 0.8 + i * 0.4);
+      const vAt = 5.0 + i * 0.4;
+      const fAt = 7.8 + i * 0.5;
+      let opacity = 1;
+      box.classList.remove("is-fail", "is-ok", "is-idle");
+      te.textContent = "";
+      if (t >= fAt + 1.4 && r.real) {
+        set(st, "ok", "Fixed"); box.classList.add("is-ok");
+        set(te, "ok", "Test passes");
+      } else if (t >= fAt && r.real) {
+        set(st, "danger", "Verified"); box.classList.add("is-fail");
+        set(te, "danger", "Test fails");
+      } else if (t >= vAt) {
+        if (r.real) { set(st, "danger", "Verified"); box.classList.add("is-fail"); }
+        else { set(st, "idle", "False alarm"); box.classList.add("is-idle"); opacity = 0.5; }
+      } else {
+        set(st, "danger", "Flagged");
+      }
+      te.style.display = te.textContent ? "" : "none";
+      box.style.opacity = Math.min(+box.style.opacity, 1) * opacity;
+    });
+    // The fallout row is the one gold event: it waits on the user.
+    const fb = $("r4"), k = show(fb, t, 11.0);
+    fb.classList.toggle("is-turn", k > 0.5);
+    set($("s4"), "warn", "Fallout");
+    set($("t4"), "live", "Your turn");
+    $("t4").style.opacity = seg(t, 12.0, DUR.dash);
+  },
+});
+</script>
+</body>
+</html>

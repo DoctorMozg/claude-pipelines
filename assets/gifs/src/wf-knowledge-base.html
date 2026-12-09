@@ -1,0 +1,119 @@
+<!doctype html>
+<!--
+  README GIF: knowledge-base workflow. /obsidian-init lays out the vault, /vault-ingest fills the inbox with
+  fleeting notes, /vault-triage promotes or discards them, /vault-connect links the permanent notes and
+  /vault-schema validates them. Teal marks the sources it reads. Render: ./render.sh wf-knowledge-base   Duration: 14 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wf-knowledge-base GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .abs { position: absolute; }
+  svg.g-draw { z-index: 5; }
+  .chips { left: 0; top: 0; display: flex; align-items: center; gap: 20px; }
+  .chip { position: static; padding: 6px 20px; }
+  .bed { top: 100px; inline-size: 800px; block-size: 640px; box-sizing: border-box; padding: 20px 28px; }
+  .bed .g-label { display: block; }
+  .note { position: absolute; inline-size: 744px; block-size: 84px; box-sizing: border-box; display: flex; align-items: center; gap: 18px; padding: 0 20px; }
+  .note .g-icon { inline-size: 40px; block-size: 40px; }
+  .note .g-code { font-size: 34px; }
+  .note .g-status { margin-inline-start: auto; font-size: 30px; }
+  .note.src { border-inline-start: 8px solid var(--read); }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path id="pr1" d="M772 262 H1020" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="pr2" d="M772 362 H1020" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="pr3" d="M772 462 H1020" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="lk" d="M1740 262 V462" stroke="var(--ink)" stroke-width="3" fill="none"/>
+      <path id="lk1" d="M1692 262 H1740 M1692 362 H1740 M1692 462 H1740" stroke="var(--ink)" stroke-width="3" fill="none"/>
+    </svg>
+
+    <div class="abs chips" id="chips">
+      <span class="g-label" style="margin-inline-end:4px">Scaffold</span>
+      <span class="g-box chip g-code" id="c1">CLAUDE.md</span>
+      <span class="g-box chip g-code" id="c2">folders</span>
+      <span class="g-box chip g-code" id="c3">schema</span>
+      <span class="g-box chip g-code" id="c4">templates</span>
+    </div>
+
+    <div class="g-box bed" id="bed1" style="left:0"><span class="g-label">Inbox</span></div>
+    <div class="g-box bed" id="bed2" style="left:992px"><span class="g-label">Permanent</span></div>
+
+    <div class="g-box note src" id="i1" style="left:28px;top:220px"><i data-icon="file-text"></i><span class="g-code">memo.md</span><span class="g-status ok" id="v1">Promote</span></div>
+    <div class="g-box note src" id="i2" style="left:28px;top:320px"><i data-icon="file-text"></i><span class="g-code">screenshot.png</span><span class="g-status ok" id="v2">Promote</span></div>
+    <div class="g-box note src" id="i3" style="left:28px;top:420px"><i data-icon="file-text"></i><span class="g-code">report.pdf</span><span class="g-status ok" id="v3">Promote</span></div>
+    <div class="g-box note src" id="i4" style="left:28px;top:520px"><i data-icon="file-text"></i><span class="g-code">talk.youtube</span><span class="g-status idle" id="v4">Discard</span></div>
+
+    <div class="g-box note" id="p1" style="left:1020px;top:220px;inline-size:672px"><i data-icon="file-text"></i><span class="g-code">edge-auth</span><span class="g-status ok" id="m1">Valid</span></div>
+    <div class="g-box note" id="p2" style="left:1020px;top:320px;inline-size:672px"><i data-icon="file-text"></i><span class="g-code">gw-layers</span><span class="g-status warn" id="m2">Migrate</span></div>
+    <div class="g-box note" id="p3" style="left:1020px;top:420px;inline-size:672px"><i data-icon="file-text"></i><span class="g-code">throttle</span><span class="g-status ok" id="m3">Valid</span></div>
+    <span class="g-pin abs" id="sup" style="left:1020px;top:560px">supports</span>
+    <span class="g-code abs" id="wl" style="left:1280px;top:556px;font-size:32px">[[wikilinks]]</span>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0, text: "/obsidian-init" },
+  { at: 3.2, text: "/vault-ingest" },
+  { at: 5.8, text: "/vault-triage" },
+  { at: 8.4, text: "/vault-connect" },
+  { at: 11.0, text: "/vault-schema" },
+];
+G.start({
+  cmd: "/obsidian-init",
+  duration: 14,
+  steps: [
+    { at: 0, caption: "Init lays the beds: CLAUDE.md, folders, schema" },
+    { at: 3.2, caption: "Ingest sows fleeting notes into the inbox" },
+    { at: 5.8, caption: "Triage weeds the inbox and promotes notes" },
+    { at: 8.4, caption: "Connect grows wikilinks between permanent notes" },
+    { at: 11.0, caption: "Schema validates every note and migrates drift" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, show, draw, DUR, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at);
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at + (cur.at ? 0 : 0.3), 0.045);
+    s.g.cursor.style.opacity = typing ? 1 : 0;
+
+    // /obsidian-init: scaffold chips, then the two beds.
+    ["c1", "c2", "c3", "c4"].forEach((id, i) => show($(id), t, 0.8 + i * 0.35));
+    show($("bed1"), t, 2.0);
+    show($("bed2"), t, 2.3);
+    // /vault-ingest: sources land in the inbox.
+    ["i1", "i2", "i3", "i4"].forEach((id, i) => show($(id), t, 3.5 + i * 0.35));
+    // /vault-triage: verdicts, then promoted notes move to the permanent bed.
+    ["v1", "v2", "v3", "v4"].forEach((id, i) => { $(id).style.opacity = seg(t, 6.0 + i * 0.3, DUR.dash); });
+    $("i4").style.opacity = Math.min(seg(t, 3.5 + 3 * 0.35, DUR.dash * 2), 1 - 0.5 * seg(t, 7.4, DUR.word));
+    ["pr1", "pr2", "pr3"].forEach((id, i) => draw($(id), seg(t, 6.8 + i * 0.35, DUR.word, EASE.track)));
+    ["p1", "p2", "p3"].forEach((id, i) => show($(id), t, 7.3 + i * 0.35));
+    // /vault-connect: wikilinks join the permanent notes.
+    draw($("lk"), seg(t, 8.8, DUR.word, EASE.track));
+    draw($("lk1"), seg(t, 8.6, DUR.dash, EASE.track));
+    show($("sup"), t, 9.4);
+    show($("wl"), t, 9.8);
+    // /vault-schema: every note validates, one is migrated first.
+    ["m1", "m2", "m3"].forEach((id, i) => { $(id).style.opacity = seg(t, 11.4 + i * 0.35, DUR.dash); });
+    const migrated = t >= 12.8;
+    const m2 = $("m2");
+    m2.className = `g-status ${migrated ? "ok" : "warn"}`;
+    m2.textContent = migrated ? "Valid" : "Migrate";
+    $("p2").classList.toggle("is-ok", migrated);
+  },
+});
+</script>
+</body>
+</html>
