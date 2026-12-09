@@ -4,7 +4,7 @@
 
 mz-creative adds five skills and 22 agents to Claude Code. Two run a panel of thinkers over your idea: `/brainstorm` generates options and `/expert` critiques a proposal. Three write: `/document` for technical docs, `/copywrite` for promotional copy, and `/naturalize` for text that reads like AI wrote it. It's for developers, founders and writers who want an idea pressure-tested from several angles, or docs and copy grounded in their own repo.
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-creative.gif" alt="Five lens robots at a round table ideate and vote across rounds until one idea reaches 3 votes, then the other creative skills appear" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/mz-creative.gif" alt="/brainstorm: you approve a panel of five lenses, they ideate in parallel, synthesis merges the ideas into A, B and C, and voting stops when one idea reaches 3 votes" width="100%"></p>
 
 **Works in:** Claude Code and Cowork. All five skills dispatch agents, and claude.ai chat loads skills without their agents, so the pipelines don't run there.
 

@@ -15,7 +15,7 @@ claude plugin install mz-gov
 
 ## How it works
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-govern-build.gif" alt="An ADR scroll is signed off in /govern, handed to /build where a robot lays a brick wall, then audited in /gov-review" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-govern-build.gif" alt="/govern shapes a decision into an ADR that waits for your sign-off, /build implements the approved decision, and /gov-review audits the record on every axis" width="100%"></p>
 
 An agent **proposes** a decision, a human **approves** it. Every governed decision carries machine-readable provenance (agent, model, timestamp, trigger) and a recorded sign-off, which closes the rubber-stamp gap that AI-authored changes are prone to.
 

@@ -11,6 +11,7 @@ This repository is a public plugin registry for Claude Code. It provides agents 
 - `plugins/<name>/skills/` — Skill definitions (standard Claude Code skill format)
 - `plugins/<name>/hooks/hooks.json` — Optional lifecycle hooks; the scripts they run, and any scripts the plugin's skills call, live in `plugins/<name>/scripts/`
 - `evals/<plugin>/` — `claude plugin eval` 1.1 cases for each plugin, which `make eval PLUGIN=<name>` converts and runs with mzeval. They stay outside `plugins/`, because Anthropic's directory screens every file in a plugin and read a grader regex as a plugin command
+- `assets/` — README images in the SGON brand style: `hero/` banners, rendered by `hero/src/render.sh` from `hero/src/hero.html` and the plates in `hero/src/drawings/`; `gifs/`, each rendered by `gifs/src/render.sh <name>` from `gifs/src/<name>.html` (needs ffkit from the mozg-video ffmpeg-render plugin); and the `logo/` lockups. Edit the source and rerender; never edit a `.webp` or `.gif` by hand
 - `plugins/mz-base/shared/` — Rule files shared across plugins. Each consumer plugin carries a generated copy at `shared/` in its root, because Anthropic's directory blocks symlinks. Edit only mz-base's copy, then run `make vendor-shared`; `tests/plugin_lint/test_shared_copies.py` fails on drift
 
 ## Adding a New Plugin
@@ -18,7 +19,8 @@ This repository is a public plugin registry for Claude Code. It provides agents 
 1. Create a new directory under `plugins/`
 1. Add `.claude-plugin/plugin.json` with `name`, `version` (the marketplace's current `metadata.version`), `description`, `license` and `author`, plus `dependencies` if it dispatches another plugin's agents. Also add a `displayName` ("Mozg …") and the directory listing links, which `tests/plugin_lint/test_directory_listing.py` checks: `homepage`, `repository`, `supportUrl` (the repo's issues), `documentationUrl` (the plugin's README on GitHub), `privacyPolicyUrl` (`PRIVACY.md`) and `termsOfServiceUrl` (`LICENSE`)
 1. Add agent/skill files in their respective subdirectories
-1. Add `.claude-plugin/icon.png`: a square PNG of 512 px, under 256 KiB of printable bytes, in the clay style of the existing icons. `tests/plugin_lint/test_directory_listing.py` fails without one
+1. Add `.claude-plugin/icon.png`: a square PNG of 512 px, under 256 KiB of printable bytes, drawn like the existing icons in the SGON brand style: an axonometric line drawing in black ink hairlines on paper `#f3f4f2`, exactly one object in flat gold `#cba344`, and no text or people. `tests/plugin_lint/test_directory_listing.py` fails without one
+1. Give the plugin's README a hero banner: draw a 1440 px Drafting-sheet plate into `assets/hero/src/drawings/<name>.webp`, then run `assets/hero/src/render.sh <name> <name> "<displayName>" "<tagline>"`
 1. Register the plugin in `.claude-plugin/marketplace.json` with `name`, `source`, `category` and `keywords`
 1. Give each skill a row in the routing table of `plugins/mz-base/skills/using-mozg-pipelines/SKILL.md`, with its plugin in the last column. Skills marked `user-invocable: false` or `disable-model-invocation: true` are exempt. `tests/plugin_lint/test_router_table.py` fails until every other skill has a row, and fails on a row whose skill no longer ships
 1. Add a `[[packages]]` entry for it to `data/codex_migration.toml`, with the same `dependencies` as its manifest. `tests/codex_migration/test_inventory.py` pins the plugin list, the dependency map and the skill and agent counts, so update it in the same change

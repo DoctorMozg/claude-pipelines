@@ -20,7 +20,7 @@ Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomou
 > [!TIP]
 > Skills compose. Most real tasks span 3–4 commands across multiple plugins: chain them end-to-end instead of reaching for any single skill in isolation. Click any workflow below to see the flow.
 
-<p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea rides a conveyor through /deep-research, /build and /review-branch and ends as a cited report, tested code and a VERDICT: PASS" width="100%"></p>
+<p align="center"><img src="assets/gifs/ship-feature.gif" alt="A feature idea moves down a conveyor through /deep-research, /build and /review-branch and comes out as a cited report, tested code and a VERDICT: PASS" width="100%"></p>
 
 <details open>
 <summary><b>Ship a new feature end-to-end</b> &nbsp;·&nbsp; <code>mz-research-pipe</code> + <code>mz-dev-pipe</code> + <code>mz-dev-git</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
@@ -43,7 +43,7 @@ flowchart LR
 <details>
 <summary><b>Govern a decision, then build it</b> &nbsp;·&nbsp; <code>mz-gov</code> + <code>mz-dev-pipe</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-govern-build.gif" alt="An ADR scroll is signed off in /govern, handed to /build where a robot lays a brick wall, then audited in /gov-review" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-govern-build.gif" alt="/govern shapes a decision into an ADR that waits for your sign-off, /build implements the approved decision, and /gov-review audits the record on every axis" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -80,7 +80,7 @@ flowchart LR
 <details>
 <summary><b>Hunt a production bug</b> &nbsp;·&nbsp; <code>mz-dev-pipe</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-bug-hunt.gif" alt="A detective robot squashes a bug with /debug, a radar maps the blast radius, /debug certainty:low confirms the same race, and /polish loops until criteria are met" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-bug-hunt.gif" alt="/debug reproduces and fixes a bug test-first, the blast radius maps every caller, /debug certainty:low confirms the same race without touching code, and /polish loops until the criteria hold" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -100,7 +100,7 @@ flowchart LR
 <details>
 <summary><b>Take over a legacy codebase</b> &nbsp;·&nbsp; <code>mz-rules</code> + <code>mz-research-pipe</code> + <code>mz-dev-pipe</code> &nbsp;&nbsp;<i>3 plugins</i></summary>
 
-<p align="center"><img src="assets/gifs/wf-legacy.gif" alt="A crumbling building gets rules scaffolding, a blueprint walkthrough, ranked landmines and a wrecking-ball blast-radius preview before the refactor PR" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-legacy.gif" alt="/init-rules scaffolds rules, /explain maps the module, /audit ranks the landmines and previews the blast radius, then the refactor PR opens with the risk known" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,7 @@ flowchart LR
 <details>
 <summary><b>Security sweep and remediation</b> &nbsp;·&nbsp; <code>mz-dev-pipe</code> + <code>mz-dev-git</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-security.gif" alt="A guard robot flags a castle's weak walls, drops false alarms, patches the real breaches behind tests, then a reviewer checks for fallout" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-security.gif" alt="/audit flags weak spots with file:line evidence, /debug certainty:low drops the false alarms, each real breach gets a regression test and a fix, and /review-branch checks for fallout" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -183,7 +183,7 @@ flowchart LR
 <details>
 <summary><b>Build a knowledge base from scratch</b> &nbsp;·&nbsp; <code>mz-knowledge</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-knowledge-base.gif" alt="A garden grows a vault: /obsidian-init lays beds, /vault-ingest sows seeds, /vault-triage weeds and promotes, /vault-connect grows vines, /vault-schema validates" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-knowledge-base.gif" alt="/obsidian-init scaffolds the vault, /vault-ingest fills the inbox, /vault-triage promotes or discards notes, /vault-connect links the permanent notes, and /vault-schema validates them" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -205,7 +205,7 @@ flowchart LR
 <details>
 <summary><b>Ingest research into a knowledge base</b> &nbsp;·&nbsp; <code>mz-knowledge</code> + <code>mz-research-pipe</code></summary>
 
-<p align="center"><img src="assets/gifs/wf-research-vault.gif" alt="Scouts gather web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, /vault-answer cites notes" width="100%"></p>
+<p align="center"><img src="assets/gifs/wf-research-vault.gif" alt="/deep-research gathers web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, and /vault-answer cites notes and lists unknowns" width="100%"></p>
 
 ```mermaid
 flowchart LR
@@ -403,7 +403,7 @@ ______________________________________________________________________
 
 Two flavors of skill share this plugin. **Panels** (`/brainstorm` and `/expert`) drive a unified roster of **16 lens agents** (engineer, artist, philosopher, mathematician, scientist, economist, storyteller, futurist, psychologist, historian, cto, data, devops, product, security, seo) through ideation or Delphi-style critique. **Writing pipelines** (`/document`, `/naturalize`, `/copywrite`) produce technical documentation, naturalize AI-generated prose, and write promotional copy, with the `document` and `copywrite` skills running an automatic naturalize pass on every output.
 
-<p align="center"><img src="assets/gifs/mz-creative.gif" alt="Five lens robots at a round table ideate and vote across rounds until one idea reaches 3 votes, then the other creative skills appear" width="100%"></p>
+<p align="center"><img src="assets/gifs/mz-creative.gif" alt="/brainstorm: you approve a panel of five lenses, they ideate in parallel, synthesis merges the ideas into A, B and C, and voting stops when one idea reaches 3 votes" width="100%"></p>
 
 | Skill          | Command                     | What it does                                                                                                                                |
 | -------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -72,9 +72,9 @@ Homebrew: `brew install whisper-cpp tesseract poppler yt-dlp`. On macOS, `ocrit`
 
 ## Workflows
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-knowledge-base.gif" alt="A garden grows a vault: /obsidian-init lays beds, /vault-ingest sows seeds, /vault-triage weeds and promotes, /vault-connect grows vines, /vault-schema validates" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-knowledge-base.gif" alt="/obsidian-init scaffolds the vault, /vault-ingest fills the inbox, /vault-triage promotes or discards notes, /vault-connect links the permanent notes, and /vault-schema validates them" width="100%"></p>
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-research-vault.gif" alt="Scouts gather web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, /vault-answer cites notes" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-research-vault.gif" alt="/deep-research gathers web pages into a report, /vault-research atomizes it into linked notes, /vault-provenance stamps each note, and /vault-answer cites notes and lists unknowns" width="100%"></p>
 
 ```
 /obsidian-init ~/Obsidian/MyVault

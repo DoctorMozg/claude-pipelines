@@ -71,7 +71,7 @@ Report-only. Scans code through five independent lenses (correctness, security, 
 
 ### `/debug`: Reactive Bug Investigation & Hypothesis Verification
 
-<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-bug-hunt.gif" alt="A detective robot squashes a bug with /debug, a radar maps the blast radius, /debug certainty:low confirms the same race, and /polish loops until criteria are met" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/DoctorMozg/claude-pipelines/master/assets/gifs/wf-bug-hunt.gif" alt="/debug reproduces and fixes a bug test-first, the blast radius maps every caller, /debug certainty:low confirms the same race without touching code, and /polish loops until the criteria hold" width="100%"></p>
 
 Two modes, selected by the `certainty:` parameter.
 
