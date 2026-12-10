@@ -66,7 +66,7 @@ Critics, claim auditors and probe agents use new instances with explicit drafts,
   │     └─ pipeline-researcher (code) + pipeline-web-researcher per outside technology → research.md
   ├─ Phase 2: Propose
   │     └─ gov-router (sonnet) — which artifact, how heavy; draft.md from brief + research
-  ├─ Phase 3: Discuss  (scaled by decision weight, max 6 iterations)
+  ├─ Phase 3: Discuss  (scaled by decision weight, max 4 iterations)
   │     ├─ heavy → alternatives / reversibility / blast-radius / assumptions (opus, parallel)
   │     │          └─ gov-discussion-synthesizer (sonnet)
   │     └─ light → gov-critic-quick (sonnet, single pass)
@@ -95,7 +95,7 @@ Heavy means an RFD, a design doc, an ADR weighing three or more options, or an A
   ├─ Phase 3: Children
   │     ├─ per-decision research: options / prior-art / api topics, ≤6 web researchers per wave
   │     ├─ gov-router (sonnet) → draft each child ADR
-  │     ├─ govern's critics per child (light or heavy path, max 6 iterations)
+  │     ├─ govern's critics per child (light or heavy path, max 4 iterations)
   │     └─ gov-critic-consistency (opus) — do the drafts agree? (max 6 iterations)
   ├─ Phase 4: Compose
   │     └─ gov-design-composer (opus) — design doc from the ADR drafts and givens alone

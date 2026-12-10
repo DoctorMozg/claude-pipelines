@@ -39,7 +39,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, with one folder per child at `<TASK_DIR>/children/<Dn>/`.
 - **MAX_QUESTIONS**: 4 per AskUserQuestion call, one call plus at most one follow-up | **MAX_PROGRAM_RESEARCHERS**: 3 web researchers in Phase 1, on prior art and the outside APIs
 - **MAX_PROGRAM_WEB_TOPICS**: 12 per-decision research topics, so a large ledger can't fan out without bound; the rest go under `## Gaps`
-- **MAX_WAVE**: 6 agents per wave | **MAX_DISCUSS_ITERATIONS**: 6 per child | **MAX_CONSISTENCY_ITERATIONS**: 6
+- **MAX_WAVE**: 6 agents per wave | **MAX_DISCUSS_ITERATIONS**: 4 per child | **MAX_CONSISTENCY_ITERATIONS**: 6
 - **MAX_COVERAGE_ITERATIONS**: 6 | **MAX_PROBE_QUESTIONS**: 40 | **MAX_CHILDREN**: 15 decisions, beyond which the ledger is split into two programs at Gate 1
 - **DECISIONS_DIR**: `docs/decisions/` | **DESIGN_DIR**: `docs/design/`
 - **SCRIPT**: `${CLAUDE_PLUGIN_ROOT}/scripts/gov-program.sh`. **SKILL_DIR**: `${CLAUDE_SKILL_DIR}`. **PLUGIN_ROOT**: `${CLAUDE_PLUGIN_ROOT}`. Phase files write `<SCRIPT>`, `<SKILL_DIR>/...` and `<PLUGIN_ROOT>/...` because files opened with Read get no variable substitution; expand them before running a command or passing a path to an agent.

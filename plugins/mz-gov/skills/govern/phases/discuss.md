@@ -15,7 +15,7 @@ For software decisions, pass the applicable drafting criteria in `propose.md` St
 
 ## Constants (from SKILL.md)
 
-- `MAX_DISCUSS_ITERATIONS`: 6 | `MAX_PANEL_AGENTS`: 4
+- `MAX_DISCUSS_ITERATIONS`: 4 | `MAX_PANEL_AGENTS`: 4
 
 ## Branch on weight
 
@@ -49,6 +49,7 @@ Run the fast governance review on this light-weight decision draft.
 - <PROJECT_ROOT>/.mz/task/<task_name>/routing.md   (discussion context)
 - <PROJECT_ROOT>/.mz/task/<task_name>/brief.md     (the user's stage, options and priorities)
 - <PROJECT_ROOT>/.mz/task/<task_name>/research.md  (facts gathered for this decision; check claims against it before searching yourself)
+- <PROJECT_ROOT>/.mz/task/<task_name>/draft_<N-1>.diff  (iteration 2 on: what the last revision changed)
 
 ## Output
 Write your consolidated four-lens review to <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_quick.md.
@@ -111,6 +112,7 @@ Critique this decision draft from the considered-options lens only.
 - <PROJECT_ROOT>/.mz/task/<task_name>/routing.md   (discussion context)
 - <PROJECT_ROOT>/.mz/task/<task_name>/brief.md     (the user's stage, options and priorities)
 - <PROJECT_ROOT>/.mz/task/<task_name>/research.md  (facts gathered for this decision; check claims against it before searching yourself)
+- <PROJECT_ROOT>/.mz/task/<task_name>/draft_<N-1>.diff  (iteration 2 on: what the last revision changed)
 
 ## Output
 Write findings to <PROJECT_ROOT>/.mz/task/<task_name>/discuss_<N>_alternatives.md.
@@ -203,6 +205,14 @@ ______________________________________________________________________
 ## Step R — Orchestrator revises the draft
 
 The orchestrator applies the synthesized action items to `draft.md` itself — small markdown edits, no revision-writer agent (it saves a dispatch and the orchestrator already holds the context). Apply every `Critical:` action item from `discussion_<N>.md` (or the quick critic's findings on the light path); apply `Nit:`/`Optional:` where cheap. Touch only the flagged sections; preserve the rest verbatim. Overwrite `draft.md` in place — never fork a second draft file. Log a one-line change summary to `state.md`.
+
+Before the first edit, copy the judged draft to `draft_<N>.md`; after the last, write the revision diff and add both files to `FilesWritten`:
+
+```bash
+diff -u "<TASK_DIR>/draft_<N>.md" "<TASK_DIR>/draft.md" > "<TASK_DIR>/draft_<N>.diff" || [ $? -eq 1 ]
+```
+
+`draft_<N>.md` is a read-only snapshot for the diff, not a second working draft. The next iteration's critics read `draft_<N>.diff` to see what changed, and the Step E gate can cite it. The cost is one Bash call, no agent.
 
 ## Step E — Escalate at the iteration cap
 

@@ -78,7 +78,9 @@ Purpose: discussion iteration for <keys>
 - gov-critic-alternatives — D1
 ```
 
-After each wave, apply `discuss.md`'s rules per child. A heavy child's verdict and revision come from its `discussion_<N>.md`, so it is revised only after its synthesizer has returned, never from the four critic files alone. A pass sets the row to `passed`, and a fail revises that child's `draft.md` and queues its next iteration for a later wave, as `discussing:<N>`. A child at **MAX_DISCUSS_ITERATIONS** without a pass waits. When no other child has work left, ask once for all the waiting children with the escalation options in `discuss.md`, one question per child, in calls of at most 4 questions. Unattended, no AskUserQuestion, or the call denied → don't ask in chat and stop: mark them `unresolved` and carry their open findings to Gate 2, which still needs a person.
+After each wave, apply `discuss.md`'s rules per child. A heavy child's verdict and revision come from its `discussion_<N>.md`, so it is revised only after its synthesizer has returned, never from the four critic files alone. A pass sets the row to `passed`, and a fail revises that child's `draft.md` and queues its next iteration for a later wave, as `discussing:<N>`.
+
+Revise as `discuss.md` Step R describes: this orchestrator edits each failed child's `draft.md` itself and writes its `draft_<N>.diff`. Edits for several children can go in one message. Never hand a revision to a `fork` or any other subagent that inherits this conversation, because each copy re-reads the whole run's context. A child at **MAX_DISCUSS_ITERATIONS** without a pass waits. When no other child has work left, ask once for all the waiting children with the escalation options in `discuss.md`, one question per child, in calls of at most 4 questions. Unattended, no AskUserQuestion, or the call denied → don't ask in chat and stop: mark them `unresolved` and carry their open findings to Gate 2, which still needs a person.
 
 ## Step 3.5: Consistency across the children
 
