@@ -115,7 +115,7 @@ def approved_envelope(
     repo: Path,
     tmp_path: Path,
 ) -> Callable[..., Path]:
-    def _approved_envelope(*, invalid: str | None = None) -> Path:
+    def _approved_envelope(*, invalid: str | None = None, skill: str = "mz-dev-pipe:build") -> Path:
         source_plan = tmp_path / "plan.md"
         tooling = tmp_path / "tooling.md"
         source_plan.write_text("Approved mul implementation.\n")
@@ -125,7 +125,7 @@ def approved_envelope(
             "title": "mul module",
             "kind": "change",
             "repo": str(repo),
-            "skill": "mz-dev-pipe:build",
+            "skill": skill,
             "spec": "Add mul(a, b).",
             "owns": ["calc/mul.py", "tests/test_mul.py"],
             "verify": "true",
@@ -177,7 +177,7 @@ def approved_envelope(
             data["approved"] = False
         contract = tmp_path / "contract.json"
         contract.write_text(json.dumps(data))
-        message = envelope()
+        message = envelope(skill=skill)
         message.write_text(
             message.read_text().replace(
                 "deadline:",
@@ -199,6 +199,48 @@ class TestDispatch:
         brief = (tmp_path / "codex.brief").read_text()
         assert "execution-profile: approved-unit-v1" in brief
         assert f"execution-contract: {contract}" in brief
+
+    @pytest.mark.parametrize("skill", ["mz-dev-pipe:debug", "mz-dev-pipe:polish"])
+    def test_debug_and_polish_units_accept_the_approved_profile(
+        self, run: Run, approved_envelope: Callable[..., Path], tmp_path: Path, skill: str
+    ) -> None:
+        run(approved_envelope(skill=skill))
+        assert "execution-profile: approved-unit-v1" in (tmp_path / "codex.brief").read_text()
+
+    def test_other_skills_stay_refused_for_the_approved_profile(
+        self,
+        run: Run,
+        approved_envelope: Callable[..., Path],
+        repo: Path,
+        tmp_path: Path,
+    ) -> None:
+        result = run(approved_envelope(skill="mz-dev-pipe:optimize"))
+        assert fields(result.stdout)["status"] == "REFUSED"
+        assert not (tmp_path / "codex.args").exists()
+
+    def test_contract_for_another_skill_is_refused(
+        self, run: Run, approved_envelope: Callable[..., Path], tmp_path: Path
+    ) -> None:
+        message = approved_envelope(skill="mz-dev-pipe:debug")
+        message.write_text(
+            message.read_text().replace("skill: mz-dev-pipe:debug", "skill: mz-dev-pipe:polish")
+        )
+        assert fields(run(message).stdout)["status"] == "REFUSED"
+
+    @pytest.mark.parametrize(
+        ("skill", "first_phase"),
+        [("mz-dev-pipe:debug", "test_author"), ("mz-dev-pipe:polish", "red")],
+    )
+    def test_each_skill_is_checked_against_its_own_phase_list(
+        self,
+        run: Run,
+        approved_envelope: Callable[..., Path],
+        skill: str,
+        first_phase: str,
+    ) -> None:
+        result = run(approved_envelope(skill=skill))
+        assert fields(result.stdout)["status"] == "BLOCKED"
+        assert f"missing or stale {first_phase} evidence" in notes(result.stdout)
 
     @pytest.mark.parametrize("invalid", ["schema", "identity", "approval"])
     def test_invalid_selected_profile_is_refused_before_worktree_or_codex(

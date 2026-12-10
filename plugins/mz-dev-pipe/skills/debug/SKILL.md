@@ -45,6 +45,8 @@ A bug, error or failing test with an observable symptom and a reproducer (or one
   - GitHub issue URL: `https://github.com/owner/repo/issues/123`
 - `unit:<path>` — worker mode, set by mz-orchestrate. The task description is the brief's `## Spec`, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question and gate in this skill and its phase files.
 
+When the brief declares `execution-profile: approved-unit-v1` and an `execution-contract` path, read `<PLUGIN_ROOT>/skills/debug/phases/approved_unit.md` before Phase 0 and follow that execution profile instead of the full phases below. A malformed or incomplete selected profile is a blocker. Worker mode without that profile and standalone `/debug` keep the full pipeline; only a `certainty:high` fix unit is eligible.
+
 An `advisor:off` token is not part of the report: it skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`). If empty, ask the user what to investigate. If `certainty:` is omitted, default to `high`. If the input is phrased as a question or "might/may/could/possibly" hypothesis with no observed failure, prompt the user to confirm the mode before defaulting to `high`.
 
 ## Scope Parameter

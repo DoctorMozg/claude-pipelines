@@ -1156,7 +1156,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument(
         "--unit-deadline", type=int, default=45, help="minutes for a unit with no estimate"
     )
-    result.add_argument("--workers", type=int, default=3, help="parallel worker slots")
+    result.add_argument("--workers", type=int, default=5, help="parallel worker slots")
     return result
 
 

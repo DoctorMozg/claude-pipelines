@@ -1,6 +1,6 @@
 # Approved Unit Execution
 
-Use this procedure only for an orchestration change unit with `skill: mz-dev-pipe:build`, `execution-profile: approved-unit-v1` and a readable `execution-contract`. Standalone build and ordinary worker mode keep the full build pipeline. This profile replaces research, replanning and repeated production reviews with approved inputs, local TDD and later grouped reviews. It does not change initial planning.
+Use this procedure only for an orchestration change unit with `skill: mz-dev-pipe:build`, `execution-profile: approved-unit-v1` and a readable `execution-contract`. Standalone build and ordinary worker mode keep the full build pipeline. The debug and polish approved-unit procedures reuse several sections below by name. This profile replaces research, replanning and repeated production reviews with approved inputs, local TDD and later grouped reviews. It does not change initial planning.
 
 ## Entry and approved inputs
 
@@ -13,6 +13,8 @@ Write `plan.md` as an execution projection of the approved unit: its original sp
 Check test authorability before dispatch: the contract must identify observable behaviors, runnable test framework/command, expected interfaces and required fixtures or boundary substitutes. An infrastructure failure, absent runner or unclear interface is not an expected RED result. Missing authorability blocks implementation.
 
 ## Local command and phase receipts
+
+Every agent dispatched in this procedure gets the short-reply instruction from `<PLUGIN_ROOT>/shared/worker-mode.md`, "Subagent reports": write the full report to a named file, reply with `STATUS`, the path and at most 10 lines, and read the file only when detail is needed.
 
 Use the supplied absolute `helper_path` under the caller's authorized Bash permissions; the helper belongs to mz-orchestrate, not mz-dev-pipe. Do not add an unrestricted Python grant. If those permissions are unavailable, return the required command as a blocker. The worker's state is `<PROJECT_ROOT>/.mz/orchestrate/execution.json`, never the controller's writable sidecar. Controller DAG and metadata are read-only.
 
@@ -29,11 +31,11 @@ Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and
 
 After each completed stage, write a phase request containing `unit`, `phase`, `worktree`, nonempty `inputs` and `artifacts` path lists, `status: complete`, `procedure_version: v1` and `dependency_identity`. Dependency identity binds every dependency to its current semantic digest and head commit, or context result artifact hash; use `{}` only with no dependencies. Inputs include the approved contract, approved plan/context, relevant tooling and actual stage source/test files. Artifacts include the real stage report and output files. Never record an agent summary or a successful helper invocation as proof that a semantic gate passed.
 
-On retry in the same retained worktree, query `phase-resume` for `test_author`, `test_review`, `red`, `implementation` and `verification` in order. Read recovered artifacts and obey invalidation of changed stages and successors. A new worktree cannot reuse old worktree receipts. No agent is resumed or forked. If a review must run again, instantiate every reviewer fresh and qualify it again; valid artifact recovery is not an agent session continuation.
+On retry in the same retained worktree, query `phase-resume` for `test_author`, `test_review`, `red`, `implementation` and `verification` in order (debug and polish query only their own required phases). Read recovered artifacts and obey invalidation of changed stages and successors. A new worktree cannot reuse old worktree receipts. No agent is resumed or forked. If a review must run again, instantiate every reviewer fresh and qualify it again; valid artifact recovery is not an agent session continuation.
 
 ## test_author
 
-Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require realistic user scenarios, boundaries, errors and required cross-unit interactions, with expectations taken from the accepted behavior. Include an independently specified adjacent case for public contracts, persisted data or shared workflows when applicable. It may edit only owned test paths, never production code or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it. Map each case to its expected baseline outcome, including intended preservation passes.
+Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode, with `effort: medium` on the Agent call because the approved contract already carries the test strategy. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require realistic user scenarios, boundaries, errors and required cross-unit interactions, with expectations taken from the accepted behavior. Include an independently specified adjacent case for public contracts, persisted data or shared workflows when applicable. It may edit only owned test paths, never production code or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it. Map each case to its expected baseline outcome, including intended preservation passes.
 
 Write `tests.md` mapping each acceptance criterion to test files and test names, with any cross-unit integration cases called out. Re-read those test files. Save `test_author` receipt with the written tests and coverage map. Verify: every promised behavior has an executable test target and production code remains untouched.
 

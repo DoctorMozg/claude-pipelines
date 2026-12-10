@@ -111,11 +111,16 @@ fi
 case $profile in
 full) ;;
 approved-unit-v1)
-  if [ "$kind" != change ] || [ "$skill" != mz-dev-pipe:build ] || [ ! -r "$contract" ]; then
+  case $skill in
+  mz-dev-pipe:build | mz-dev-pipe:debug) lean_phases="test_author test_review red implementation" ;;
+  mz-dev-pipe:polish) lean_phases="red implementation" ;;
+  *) lean_phases="" ;;
+  esac
+  if [ "$kind" != change ] || [ -z "$lean_phases" ] || [ ! -r "$contract" ]; then
     result REFUSED not-run none "" "invalid approved-unit-v1 contract or skill"
   fi
   if ! jq -e --arg unit "$unit" --arg repo "$repo" --arg base "$base" \
-    --arg spec "$spec" --arg verify "$verify" --arg owns "$owns" \
+    --arg spec "$spec" --arg verify "$verify" --arg owns "$owns" --arg skill "$skill" \
     --arg helper "$script_dir/execution.py" \
     '.schema_version == 1 and .procedure_version == "v1" and .approved == true
      and .unit_id == $unit and .helper_path == $helper
@@ -128,7 +133,7 @@ approved-unit-v1)
      and ([.units[] | select(.id == $unit)][0] |
        .repo == $repo and .base_commit == $base and .spec == $spec
        and .verify == $verify and (.verify | length > 0)
-       and .skill == "mz-dev-pipe:build" and .kind == "change"
+       and .skill == $skill and .kind == "change"
        and (.owns | type == "array" and length > 0)
        and (.owns == ($owns | split(",") | map(gsub("^\\s+|\\s+$"; "")))))' "$contract" >/dev/null; then
     result REFUSED not-run none "" "approved execution identity does not match envelope"
@@ -202,7 +207,7 @@ if [ -n "$verify" ]; then
   verified=fail
   if [ "$profile" = approved-unit-v1 ]; then
     local_state=$wt/.mz/orchestrate/execution.json
-    for phase in test_author test_review red implementation; do
+    for phase in $lean_phases; do
       if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
         phase-resume --unit "$unit" --phase "$phase" --worktree "$wt" >"$out/phase-$phase.json"; then
         result BLOCKED not-run none "" "missing or stale $phase evidence; see $out/phase-$phase.json"

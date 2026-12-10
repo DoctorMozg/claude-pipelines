@@ -180,7 +180,7 @@ ______________________________________________________________________
 
 **Goal**: Verify the task is truly, fully complete.
 
-Spawn a `pipeline-completeness-checker` agent (model: **opus**) with:
+Spawn a `pipeline-completeness-checker` agent (model: **sonnet**) with:
 
 ```
 You are the final quality gate for a development task. Determine if the task is FULLY COMPLETE.

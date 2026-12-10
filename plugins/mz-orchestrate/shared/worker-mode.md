@@ -37,7 +37,25 @@ A `review` unit returns findings for the orchestrator's final summary, and a `co
 
 Worker mode changes who answers the gates, nothing else. Run every phase the skill defines and dispatch every agent it names, even for a small unit. The orchestrator chose this skill for its tests, reviews and checks, and the user approved the plan on the understanding that they would run. Doing the work inline skips the reviews that a merge relies on. If a phase truly doesn't apply, such as no linter detected, say so in the final message the way the skill already does.
 
-The explicit exception is `execution-profile: approved-unit-v1` for complete approved `mz-dev-pipe:build` change units. Follow the build skill's approved-unit procedure: reuse approved specification and context, retain local test authorship, both test reviews, RED, implementation and checks; defer production code/design reviews to orchestrator cohorts and integration completeness to the final review. Mechanical commands run through the execution helper rather than new runner agents. These are required phase substitutions, not discretionary skipped checks. Missing approval, contract evidence or mandatory reviewer isolation blocks the selected profile. All other skills and standalone invocations keep their normal phases and agents.
+The explicit exception is `execution-profile: approved-unit-v1` for complete approved `mz-dev-pipe:build`, `mz-dev-pipe:debug` and `mz-dev-pipe:polish` change units. Follow that skill's approved-unit procedure: reuse approved specification and context, retain the local stages the procedure names (test authorship, both test reviews, RED, implementation and checks for build and debug; the baseline, fix and checks for polish), and defer production code/design reviews to orchestrator cohorts and integration completeness to the final review. Mechanical commands run through the execution helper rather than new runner agents. These are required phase substitutions, not discretionary skipped checks. Missing approval, contract evidence or mandatory reviewer isolation blocks the selected profile. All other skills and standalone invocations keep their normal phases and agents.
+
+## Full-profile change units
+
+A `kind: change` unit on the `full` profile (or with no `execution-profile`) makes exactly these substitutions, and no others. The orchestrator's grouped review re-runs both reviews on the merged snapshot, so a second copy inside the unit only adds cost. They are required substitutions, not skipped checks, and the final message says so.
+
+- **Question review**: skip the skill's question-review step (the design questioner and answerer agents and their grading).
+- **Production code review**: run the skill's production code review once, with its normal reviewer agents. Fix the findings it reports, then go on without a re-review round. Findings still open after that fix go under `## Concerns`.
+- **Test reviews, RED, plans, research and every other agent** run as the skill defines.
+
+Standalone skills keep question review and the full review loops.
+
+## Tooling artifact
+
+When the brief names a tooling artifact (a `tooling: <absolute path>` line in the spec handoff), read it and run the known test, lint, format and type-check commands directly with Bash. Do not dispatch `pipeline-tooling-detector`, `pipeline-test-runner` or `pipeline-lint-runner`. Without that line, the skill's normal detection and runner agents apply.
+
+## Subagent reports
+
+Every subagent dispatched in worker mode gets this instruction in its prompt: write the full report to the named file, and reply with `STATUS`, the artifact path and at most 10 lines. Read the file only when the skill needs detail from it. This keeps the unit runner's context small across many dispatches; it applies to each agent the skill dispatches, whichever skill or profile is running.
 
 ## Deadline
 

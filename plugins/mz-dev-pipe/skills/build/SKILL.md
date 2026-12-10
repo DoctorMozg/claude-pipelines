@@ -169,7 +169,7 @@ Clean up dead code, debug artifacts, unused imports — the refactor leg of red-
 
 ### Phase 11: Completeness Check
 
-Final gate: `pipeline-completeness-checker` (model: opus) decides if the task is done. See `phases/finalization.md` → Phase 11. Max 2 iterations.
+Final gate: `pipeline-completeness-checker` (model: sonnet) decides if the task is done. See `phases/finalization.md` → Phase 11. Max 2 iterations.
 
 ## Common Rationalizations
 

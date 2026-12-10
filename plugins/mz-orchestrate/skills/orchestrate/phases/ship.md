@@ -143,6 +143,8 @@ Under `pr`, a naturalized `pr.md` must exist for the current tip. Write `<SHIP>/
 
 **Unattended**: emit Surface 1 and skip Surface 2, but never push and never land: both change something outside this machine or the user's branch. Leave the shipment `verified`, and log it under `## Auto-approvals` as not approved.
 
+**Fresh context.** The orchestrator's context only grows, and every later turn re-reads it. After a shipment is delivered, when no unit, check or review is running and other shipments still wait, end the message with one line: `Nothing is running: /clear, then /orchestrate resume <task_name>, continues from the state on disk with a fresh context.` Never suggest it while a subagent runs, because subagents die with the session.
+
 Journal the gate with `<SHIP>/gate.md` as the artifact. A `pr.md` edit after an approved gate, such as a restack note, always goes through naturalize again.
 
 ## Step 8: Report and finish

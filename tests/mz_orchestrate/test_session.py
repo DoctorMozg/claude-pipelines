@@ -400,13 +400,23 @@ class TestRecover:
         assert pending.read_text() == "uncommitted test\n"
         assert result == {"worktree": str(worktree), "worktree_branch": "orch/t/WU-1", "exit": "0"}
 
+    def test_debug_envelope_is_recoverable(
+        self, run: Run, repo: Path, retained: tuple[Path, Path], envelope: Path, log: Path
+    ) -> None:
+        worktree, _ = retained
+        envelope.write_text(envelope.read_text().replace("mz-dev-pipe:build", "mz-dev-pipe:debug"))
+        out = envelope.with_suffix(".json")
+        result = fields(run("recover", repo, worktree, "mz-dev-pipe:debug", envelope, out).stdout)
+        assert result["exit"] == "0"
+
     @pytest.mark.parametrize(
         ("problem", "diagnostic"),
         [
             ("main", "separate linked worktree"),
             ("foreign", "separate linked worktree"),
             ("base", "branch or base"),
-            ("profile", "approved build envelope"),
+            ("profile", "approved build or debug envelope"),
+            ("skill", "approved build or debug envelope"),
             ("escape", "existing finding receipt"),
             ("resume", "may not change"),
             ("footer", "closing marker"),
@@ -424,6 +434,7 @@ class TestRecover:
     ) -> None:
         worktree, evidence = retained
         env = {}
+        skill = "mz-dev-pipe:build"
         if problem == "main":
             worktree = repo
         elif problem == "foreign":
@@ -437,6 +448,10 @@ class TestRecover:
             )
         elif problem == "profile":
             envelope.write_text(envelope.read_text().replace("approved-unit-v1", "full"))
+        elif problem == "skill":
+            text = envelope.read_text()
+            envelope.write_text(text.replace("mz-dev-pipe:build", "mz-dev-pipe:polish"))
+            skill = "mz-dev-pipe:polish"
         elif problem == "escape":
             external = envelope.with_name(evidence.name)
             evidence.rename(external)
@@ -447,7 +462,7 @@ class TestRecover:
             envelope.write_text(envelope.read_text().replace("END ORCH-UNIT", ""))
 
         out = envelope.with_suffix(".json")
-        result = run("recover", repo, worktree, "mz-dev-pipe:build", envelope, out, code=1, env=env)
+        result = run("recover", repo, worktree, skill, envelope, out, code=1, env=env)
 
         assert diagnostic in result.stderr
         assert not log.with_suffix(".args").exists()

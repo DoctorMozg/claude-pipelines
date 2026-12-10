@@ -55,11 +55,12 @@ check_recovery() {
   awk 'NF { last = $0 } END { exit (last != "END ORCH-UNIT") }' "$envelope" ||
     fail "recovery envelope has no closing marker"
   command -v "$claude" >/dev/null || fail "the claude CLI '$claude' is not on PATH"
-  [[ $skill == mz-dev-pipe:build && $(envelope_field "$envelope" skill) == "$skill" &&
+  [[ ($skill == mz-dev-pipe:build || $skill == mz-dev-pipe:debug) &&
+    $(envelope_field "$envelope" skill) == "$skill" &&
     $(envelope_field "$envelope" kind) == change &&
     $(envelope_field "$envelope" execution-profile) == approved-unit-v1 &&
     $(envelope_field "$envelope" repo) == "$repo_root" ]] ||
-    fail "recovery requires an approved build envelope for $repo_root"
+    fail "recovery requires an approved build or debug envelope for $repo_root"
 
   common=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
     fail "$repo_root is not a git repository"

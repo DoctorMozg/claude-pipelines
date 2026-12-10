@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 PLUGINS = ROOT / "plugins"
 
@@ -14,6 +16,53 @@ def test_lean_build_has_explicit_profile_branch_before_full_setup() -> None:
     assert "red" in lean
     assert "implementation" in lean
     assert "verification" in lean
+
+
+LEAN_PHASES = {
+    "debug": ("test_author", "test_review", "red", "implementation", "verification"),
+    "polish": ("red", "implementation", "verification"),
+}
+
+
+@pytest.mark.parametrize("skill", sorted(LEAN_PHASES))
+def test_lean_debug_and_polish_have_profile_branch_before_full_setup(skill: str) -> None:
+    text = (PLUGINS / f"mz-dev-pipe/skills/{skill}/SKILL.md").read_text()
+    assert "approved-unit-v1" in text
+    assert text.index("approved_unit.md") < text.index("### Phase 0: Setup")
+    lean = (PLUGINS / f"mz-dev-pipe/skills/{skill}/phases/approved_unit.md").read_text()
+    for phase in LEAN_PHASES[skill]:
+        assert f"`{phase}`" in lean, phase
+    assert "skills/build/phases/approved_unit.md" in lean
+    assert "pipeline-researcher" in lean
+    assert "Never dispatch" in lean or "never dispatch" in lean
+
+
+def test_polish_lean_has_no_test_review_phases() -> None:
+    lean = (PLUGINS / "mz-dev-pipe/skills/polish/phases/approved_unit.md").read_text()
+    assert "no `test_author` or `test_review` receipt" in lean
+
+
+def test_lean_test_writer_runs_at_medium_effort() -> None:
+    for skill in ("build", "debug"):
+        lean = (PLUGINS / f"mz-dev-pipe/skills/{skill}/phases/approved_unit.md").read_text()
+        assert "effort: medium" in lean, skill
+
+
+def test_validators_name_the_same_skills_and_phase_lists() -> None:
+    codex = (PLUGINS / "mz-orchestrate/scripts/codex.sh").read_text()
+    assert (
+        "mz-dev-pipe:build | mz-dev-pipe:debug) "
+        'lean_phases="test_author test_review red implementation"' in codex
+    )
+    assert 'mz-dev-pipe:polish) lean_phases="red implementation"' in codex
+
+
+def test_worker_mode_rules_cover_lean_and_full_profile_substitutions() -> None:
+    rules = (PLUGINS / "mz-base/shared/worker-mode.md").read_text()
+    assert "`mz-dev-pipe:build`, `mz-dev-pipe:debug` and `mz-dev-pipe:polish`" in rules
+    assert "required substitutions, not skipped checks" in rules
+    assert "`pipeline-tooling-detector`, `pipeline-test-runner` or `pipeline-lint-runner`" in rules
+    assert "at most 10 lines" in rules
 
 
 def test_worker_transport_documentation_smoke_names_execution_identity() -> None:

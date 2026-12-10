@@ -205,7 +205,7 @@ Before this review, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify 
 
 Under T3 Code, also run one cross-family plan review per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. This orchestrator delegates, since a dispatched reviewer can't be woken by a child. Detect the host once and record `host:` and the `cross-family:` line in `state.md` (a worker run or a plain host records `unavailable (plain host)`; `reviewer-family:claude` records `off`). Before spawning the reviewer, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the reviewer prompt below with the task description and the full text of `plan.md` and `research.md` inline, and the same output format. Keep its `taskId` in `state.md`. Start a new child on every iteration.
 
-Spawn a `pipeline-plan-reviewer` agent (model: **opus**) with:
+Spawn a `pipeline-plan-reviewer` agent (model: **sonnet**) with:
 
 ```
 Review this TDD implementation plan for the task: <task description>

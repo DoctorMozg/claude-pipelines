@@ -44,6 +44,8 @@ Existing code that must meet specific criteria, such as failing tests, lint or o
   - Any combination of pass/fail criteria and behavioral requirements
 - `unit:<path>` — worker mode, set by mz-orchestrate. The task description is the brief's `## Spec`, and `<PLUGIN_ROOT>/shared/worker-mode.md` overrides every question and gate in this skill and its phase files.
 
+When the brief declares `execution-profile: approved-unit-v1` and an `execution-contract` path, read `<PLUGIN_ROOT>/skills/polish/phases/approved_unit.md` before Phase 0 and follow that execution profile instead of the full phases below. Validate its approved contract first; a malformed or incomplete selected profile is a blocker. Worker mode without that profile and standalone `/polish` retain the full pipeline. This selection never changes initial orchestration planning.
+
 If empty, ask the user what needs to be polished.
 
 ## Scope Parameter

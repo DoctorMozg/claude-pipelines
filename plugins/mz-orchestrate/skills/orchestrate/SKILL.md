@@ -53,7 +53,7 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_REVIEW_ROUNDS**: 3. A DAG that still fails review after three revisions has a problem the user should see.
 - **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns shipment worktrees, merges, pushes and local landing. The execution helper owns group snapshots and review/check evidence.
-- **MAX_WORKERS**: 3 units at once, T3 children included. Each worker runs a skill that dispatches about 6 agents of its own, and a session runs at most 20 subagents.
+- **MAX_WORKERS**: 5 units at once, T3 children included. A worker runs its agents mostly one at a time, so 5 workers stay under a session's 20 subagents.
 - **MAX_FINAL_ROUNDS**: 2, per shipment. A shipment's final review runs at most twice, so one round of fixes is checked before its gate.
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
@@ -84,7 +84,7 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: ingest`, `Status: running`, the source keys, `delivery` (`local` with the `local` input, otherwise `pr`), `unattended`, `dag: <TASK_DIR>/dag.json`. In a `claude --bg` session this Write is refused until the session isolates: call EnterWorktree with `name: orchestrate-<slug>`, resolve PROJECT_ROOT again inside it, and write there. From then on, name this repository by the worktree path, because `git -C` into the checkout the session left is refused; `integrate.sh init` still finds the user's branch.
 1. Read `<SKILL_DIR>/phases/plan.md` and follow it.
 
-Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__send_to_user`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says. Each watchdog fire, progress update, shipment gate and the final report regenerate and show `dag.html` through DAG_VIEW. Under `host: plain` the page is written the same way and its path is printed.
+Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__send_to_user`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says. Wave rollups, gates and the final report regenerate and show `dag.html` through DAG_VIEW. Watchdog fires and single results don't, since each render is another full-context turn. Under `host: plain` the page is written the same way and its path is printed.
 
 After the DAG gate approves, set `Phase: run` and read `<SKILL_DIR>/phases/run.md`. Each shipment that finishes its units goes through `<SKILL_DIR>/phases/ship.md` at once, while the others keep running: it checks the shipment, holds its gate, then opens the PR or lands it. When every shipment is open, landed, skipped or blocked, ship.md writes the report.
 

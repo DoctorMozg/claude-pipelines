@@ -2,7 +2,7 @@
 name: pipeline-plan-reviewer
 description: Pipeline-only. Dispatched by /build. Critically reviews implementation plans. Catches missing integration points, incorrect parallelism, incomplete test strategies, and architectural issues. Do not dispatch standalone.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 effort: medium
 maxTurns: 25
 color: blue

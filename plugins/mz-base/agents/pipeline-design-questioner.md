@@ -2,7 +2,7 @@
 name: pipeline-design-questioner
 description: Pipeline-only. Dispatched by branch-reviewer, /audit, /build, /debug and /polish for question review. In ask mode, writes up to 8 questions about the non-obvious choices in a change plus a private grading rubric; in grade mode, grades the answers as sound, unclear or not optimal and writes findings. Do not dispatch standalone, and do not use for answering the questions (use pipeline-design-answerer).
 tools: Read, Grep, Glob, Write
-model: opus
+model: sonnet
 effort: high
 maxTurns: 60
 color: blue
