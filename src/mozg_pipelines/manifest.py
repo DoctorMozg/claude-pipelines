@@ -95,6 +95,26 @@ class LegacyPluginManifest(ManifestModel):
     interface: PluginInterface
 
 
+class AntigravityManifest(ManifestModel):
+    schema_url: Literal["https://antigravity.google/schemas/v1/plugin.json"] = Field(
+        alias="$schema"
+    )
+    name: Identifier
+    display_name: NonEmptyText | None = Field(default=None, alias="displayName")
+    version: SemanticVersion | None = None
+    description: NonEmptyText | None = None
+    disabled: bool | None = None
+    logo: str | None = None
+    suggested_prompts: tuple[NonEmptyText, ...] = Field(default=(), alias="suggestedPrompts")
+    skills: str | tuple[str, ...] | None = None
+    author: str | ManifestAuthor | None = None
+    homepage: str | None = None
+    repository: str | None = None
+    license: str | None = None
+    keywords: tuple[NonEmptyText, ...] = ()
+    extensions: dict[str, dict[str, object]] | None = None
+
+
 class ManifestLoadFailure(StrEnum):
     MISSING = "missing"
     READ_ERROR = "read-error"
@@ -117,7 +137,11 @@ def load_legacy_manifest(path: Path) -> LegacyPluginManifest:
     return _load_manifest(path, LegacyPluginManifest)
 
 
-def _load_manifest[ManifestT: PortableManifest | LegacyPluginManifest](
+def load_antigravity_manifest(path: Path) -> AntigravityManifest:
+    return _load_manifest(path, AntigravityManifest)
+
+
+def _load_manifest[ManifestT: PortableManifest | LegacyPluginManifest | AntigravityManifest](
     path: Path,
     manifest_type: type[ManifestT],
 ) -> ManifestT:

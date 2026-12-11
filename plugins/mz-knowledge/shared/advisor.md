@@ -42,6 +42,7 @@ Pick the first row that works.
 | T3 Code (`host-t3.md`)             | `delegate_task` to the other model family, as "Choosing the advisor model" in `host-t3.md` says                                 |
 | Plain Claude Code, or a T3 failure | the `pipeline-advisor` agent (model: **fable**), dispatched typed, never as a fork                                              |
 | Plain Codex                        | the same role on GPT-6.2 Astra where the host lets the model be chosen, else the `pipeline-advisor` role on the run's own model |
+| Plain Antigravity                  | the `pipeline-advisor` agent via `invoke_subagent` (`model: pro`, or `gemini-4-carbon` when selectable)                         |
 
 **Fable refused.** When the host doesn't offer Fable, the dispatch fails on the model, or a user or project instruction rules Fable out for this consult, dispatch the same `pipeline-advisor` agent with `model: opus` instead of going without. A rule that keeps Fable or Astra off long tasks doesn't rule out the advisor, because a consult is short by design: one packet, at most eight turns.
 

@@ -422,6 +422,8 @@ def test_header_lists_providers_from_state(
     state.write_text(
         "Status: running\n\n## Providers\n"
         "- workers: codex/gpt-6.2-sol\n- workers.debug: antigravity/gemini-4-neon\n"
+        "- reviews: codex/gpt-6.2-sol (reasoningEffort high), "
+        "antigravity/gemini-4-neon (thought_level high)\n"
         "- fallback: codex -> claude-newo\n\n## Notes\n- reviews: not a provider line\n"
     )
 
@@ -431,6 +433,10 @@ def test_header_lists_providers_from_state(
     html = page()
     assert 'workers <b class="mono">codex/gpt-6.2-sol</b>' in html
     assert 'workers.debug <b class="mono">antigravity/gemini-4-neon</b>' in html
+    assert (
+        'reviews <b class="mono">codex/gpt-6.2-sol (reasoningEffort high), '
+        "antigravity/gemini-4-neon (thought_level high)</b>" in html
+    )
     assert "codex -&gt; claude-newo" in html
     assert "not a provider line" not in html
 

@@ -1,44 +1,42 @@
 import json
 import logging
 import re
-import shutil
-from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import model_validator
 
-from mozg_pipelines.manifest import NonEmptyText, PortableManifest, SemanticVersion
+from mozg_pipelines.manifest import PortableManifest
 from mozg_pipelines.models import (
-    Catalog,
     HookEvent,
     HookScriptAdapter,
     HookSpec,
     Provider,
-    ProviderPolicy,
+)
+from mozg_pipelines.render_common import (
+    MarkdownDocument as MarkdownDocument,
+)
+from mozg_pipelines.render_common import (
+    PackageSpec,
+    copy_source_tree,
+    read_markdown,
+    render_dependency_contract,
+)
+from mozg_pipelines.render_common import (
+    RenderError as RenderError,
+)
+from mozg_pipelines.render_common import (
+    RenderFailure as RenderFailure,
+)
+from mozg_pipelines.render_common import (
+    RenderResult as RenderResult,
+)
+from mozg_pipelines.render_common import (
+    SourceFrontmatter as SourceFrontmatter,
 )
 from mozg_pipelines.validation import validate_catalog, validate_package
 
 logger = logging.getLogger(__name__)
-
-_TEXT_SUFFIXES = frozenset(
-    {
-        "",
-        ".bash",
-        ".js",
-        ".json",
-        ".jsx",
-        ".md",
-        ".py",
-        ".sh",
-        ".toml",
-        ".ts",
-        ".tsx",
-        ".yaml",
-        ".yml",
-    }
-)
 _COMMON_CODEX_TRANSFORMS = (
     ("$ARGUMENTS", "the user's request"),
     ("AskUserQuestion", "ask the user directly"),
@@ -86,7 +84,6 @@ _CODEX_COMMAND_HANDLER_FIELDS = frozenset(
         "additionalContextLimit",
     }
 )
-_DEPENDENCY_CONTRACT_PATH = Path("mozg-dependencies.json")
 _CODEX_REVIEW_ISOLATION = """## Required review isolation
 
 The orchestrator must read the plugin's shared/review-isolation.md and qualify the
@@ -122,40 +119,7 @@ printf '%s' "$ENTRY" | journal_append "$JOURNAL_FILE" 2>/dev/null || exit 0
 """
 
 
-class FrozenModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class SourceFrontmatter(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    name: NonEmptyText
-    description: NonEmptyText
-    omit_claude_md: bool = Field(default=False, alias="omitClaudeMd", strict=True)
-    memory: str | None = None
-    skills: tuple[str, ...] | str | None = None
-
-    @model_validator(mode="after")
-    def isolated_roles_have_no_ambient_context(self) -> "SourceFrontmatter":
-        if self.omit_claude_md and (self.memory is not None or self.skills):
-            raise ValueError("isolated roles cannot enable persistent memory or preload skills")
-        return self
-
-
-class MarkdownDocument[FrontmatterT: SourceFrontmatter](FrozenModel):
-    frontmatter: FrontmatterT
-    body: str
-
-
-class CodexPackageSpec(FrozenModel):
-    catalog: Catalog
-    policy: ProviderPolicy
-    source_root: Path
-    package_root: Path
-    version: SemanticVersion
-    description: NonEmptyText
-    author_name: NonEmptyText
-
+class CodexPackageSpec(PackageSpec):
     @model_validator(mode="after")
     def policy_matches_catalog(self) -> "CodexPackageSpec":
         if self.policy.provider is not Provider.CODEX:
@@ -163,31 +127,6 @@ class CodexPackageSpec(FrozenModel):
         if self.policy.plugin_name != self.catalog.suite_name:
             raise ValueError("provider plugin_name must match catalog suite_name")
         return self
-
-
-class RenderResult(FrozenModel):
-    package_root: Path
-    skill_paths: tuple[Path, ...]
-    role_resource_paths: tuple[Path, ...]
-    hook_paths: tuple[Path, ...]
-    script_paths: tuple[Path, ...]
-    shared_path: Path | None
-    dependency_contract_path: Path | None
-
-
-class RenderFailure(StrEnum):
-    TARGET_EXISTS = "target-exists"
-    INVALID_SOURCE = "invalid-source"
-    INVALID_FRONTMATTER = "invalid-frontmatter"
-    INVALID_PACKAGE = "invalid-package"
-    IO_ERROR = "io-error"
-
-
-class RenderError(RuntimeError):
-    def __init__(self, path: Path, kind: RenderFailure, message: str) -> None:
-        super().__init__(f"Cannot render Codex package at {path}: {message}")
-        self.path = path
-        self.kind = kind
 
 
 def render_codex_package(spec: CodexPackageSpec) -> RenderResult:
@@ -582,36 +521,12 @@ def _adapt_handoff_facts(contents: str) -> str:
 
 
 def _render_dependency_contract(spec: CodexPackageSpec, staging_root: Path) -> Path | None:
-    if not spec.catalog.dependencies:
-        return None
-
-    contract_path = staging_root / _DEPENDENCY_CONTRACT_PATH
-    contract_path.write_text(
-        json.dumps(
-            {
-                "schema_version": 1,
-                "requires": [
-                    {
-                        "plugin": dependency,
-                        "installation": (
-                            f"Install and enable {dependency} before starting a new Codex session."
-                        ),
-                    }
-                    for dependency in spec.catalog.dependencies
-                ],
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    logger.info(
-        "Rendered %d explicit dependency contract entries for %s",
-        len(spec.catalog.dependencies),
+    return render_dependency_contract(
+        spec.catalog.dependencies,
         spec.catalog.suite_name,
+        staging_root,
+        provider_label="Codex",
     )
-    return _DEPENDENCY_CONTRACT_PATH
 
 
 def _write_manifest(spec: CodexPackageSpec, staging_root: Path) -> None:
@@ -655,105 +570,17 @@ def _read_markdown[FrontmatterT: SourceFrontmatter](
     *,
     strict_yaml: bool = False,
 ) -> MarkdownDocument[FrontmatterT]:
-    try:
-        contents = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        logger.error("Cannot read provider source %s: %s", path, error)
-        raise RenderError(path, RenderFailure.IO_ERROR, str(error)) from error
-
-    closing_marker = contents.find("\n---\n", 4) if contents.startswith("---\n") else -1
-    if closing_marker < 0:
-        raise RenderError(
-            path,
-            RenderFailure.INVALID_FRONTMATTER,
-            "markdown must start with closed YAML frontmatter",
-        )
-
-    frontmatter_text = contents[4:closing_marker]
-    try:
-        node = yaml.compose(frontmatter_text)
-        if isinstance(node, yaml.MappingNode):
-            seen_policy_keys: set[str] = set()
-            for key_node, _ in node.value:
-                if isinstance(key_node, yaml.ScalarNode) and key_node.value in {
-                    "omitClaudeMd",
-                    "memory",
-                    "skills",
-                }:
-                    if key_node.value in seen_policy_keys:
-                        logger.error(
-                            "Duplicate review policy field in %s: %s", path, key_node.value
-                        )
-                        raise RenderError(
-                            path,
-                            RenderFailure.INVALID_FRONTMATTER,
-                            f"duplicate review policy field: {key_node.value}",
-                        )
-                    seen_policy_keys.add(key_node.value)
-        payload: object = yaml.safe_load(frontmatter_text)
-    except yaml.YAMLError as error:
-        if strict_yaml:
-            # Required-field recovery would silently erase an agent's context policy.
-            logger.error("Cannot preserve role policy from malformed frontmatter in %s", path)
-            raise RenderError(
-                path,
-                RenderFailure.INVALID_FRONTMATTER,
-                "role frontmatter must be strict YAML",
-            ) from error
-        logger.warning(
-            "Provider frontmatter is not strict YAML in %s; extracting required fields: %s",
-            path,
-            error,
-        )
-        payload = _required_frontmatter_fields(frontmatter_text)
-
-    try:
-        frontmatter = frontmatter_type.model_validate(payload)
-    except ValidationError as error:
-        logger.error("Invalid provider frontmatter in %s: %s", path, error)
-        raise RenderError(path, RenderFailure.INVALID_FRONTMATTER, str(error)) from error
-
-    body = contents[closing_marker + len("\n---\n") :].lstrip("\n")
-    return MarkdownDocument[FrontmatterT](frontmatter=frontmatter, body=body)
-
-
-def _required_frontmatter_fields(frontmatter_text: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for line in frontmatter_text.splitlines():
-        key, separator, value = line.partition(":")
-        if separator and key in {"name", "description"}:
-            fields[key] = value.strip()
-    return fields
+    return read_markdown(path, frontmatter_type, strict_yaml=strict_yaml, provider_label="Codex")
 
 
 def _copy_source_tree(spec: CodexPackageSpec, source_root: Path, target_root: Path) -> None:
     """Copy a skill tree, writing each symlink's content in its place like Claude Code's cache."""
-    # validate_catalog has already rejected links that escape the marketplace, dangle or loop.
-    target_root.mkdir(parents=True, exist_ok=True)
-    for source_path in sorted(source_root.iterdir()):
-        target_path = target_root / source_path.name
-        if source_path.is_symlink():
-            logger.debug("Dereferencing %s -> %s", source_path, source_path.resolve())
-        if source_path.is_dir():
-            _copy_source_tree(spec, source_path, target_path)
-        elif source_path.is_file():
-            _copy_source_file(spec, source_path, target_path)
-        else:
-            raise RenderError(
-                source_path, RenderFailure.INVALID_SOURCE, "source is not a file or directory"
-            )
-
-
-def _copy_source_file(spec: CodexPackageSpec, source_path: Path, target_path: Path) -> None:
-    if source_path.suffix.lower() not in _TEXT_SUFFIXES:
-        shutil.copy2(source_path, target_path)
-        return
-    try:
-        contents = source_path.read_text(encoding="utf-8")
-        target_path.write_text(_adapt_contents(spec, source_path, contents), encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        logger.error("Cannot adapt provider source %s: %s", source_path, error)
-        raise RenderError(source_path, RenderFailure.IO_ERROR, str(error)) from error
+    copy_source_tree(
+        source_root,
+        target_root,
+        lambda path, text: _adapt_contents(spec, path, text),
+        provider_label="Codex",
+    )
 
 
 def _render_skill_markdown(

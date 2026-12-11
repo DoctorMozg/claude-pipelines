@@ -1,0 +1,71 @@
+schema_version = 1
+source_marketplace = ".claude-plugin/marketplace.json"
+
+[[packages]]
+name = "mz-base"
+disposition = "ready"
+
+[[packages]]
+name = "mz-dev-pipe"
+disposition = "dependent"
+dependencies = ["mz-base"]
+
+[[packages]]
+name = "mz-research-pipe"
+disposition = "dependent"
+dependencies = ["mz-base", "mz-dev-pipe"]
+
+[[packages]]
+name = "mz-dev-git"
+disposition = "dependent"
+dependencies = ["mz-base"]
+
+[[packages]]
+name = "mz-creative"
+disposition = "dependent"
+dependencies = ["mz-base"]
+
+[[packages]]
+name = "mz-funny"
+disposition = "ready"
+
+[[packages]]
+name = "mz-memory"
+disposition = "ready"
+
+[[packages]]
+name = "mz-handoff"
+disposition = "ready"
+
+[[packages]]
+name = "mz-design"
+disposition = "dependent"
+dependencies = ["mz-base"]
+
+[[packages]]
+name = "mz-knowledge"
+disposition = "ready"
+
+[[packages]]
+name = "mz-gov"
+disposition = "dependent"
+dependencies = ["mz-base"]
+
+[[packages]]
+name = "mz-rules"
+disposition = "blocked"
+blockers = [
+    "init-rules writes Claude settings.json hooks and permissions, and its AGENTS.md guard uses Claude @AGENTS.md imports.",
+]
+
+[[packages]]
+name = "mz-orchestrate"
+disposition = "blocked"
+dependencies = ["mz-base", "mz-creative", "mz-dev-git", "mz-dev-pipe", "mz-research-pipe"]
+blockers = [
+    "Relies on Claude Code ListAgents, cross-session SendMessage, claude --bg/--print session.sh, EnterWorktree/ExitWorktree, and the Skill tool.",
+]
+
+[[packages]]
+name = "mz-workspace"
+disposition = "ready"

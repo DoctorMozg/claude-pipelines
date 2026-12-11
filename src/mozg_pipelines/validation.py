@@ -7,9 +7,11 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from mozg_pipelines.manifest import (
+    AntigravityManifest,
     LegacyPluginManifest,
     ManifestLoadError,
     PortableManifest,
+    load_antigravity_manifest,
     load_legacy_manifest,
     load_portable_manifest,
 )
@@ -17,6 +19,7 @@ from mozg_pipelines.models import (
     Catalog,
     HookSpec,
     IssueSeverity,
+    Provider,
     ProviderPolicy,
     ScriptSpec,
     ValidationIssue,
@@ -224,6 +227,19 @@ def validate_package(
                     resource.role,
                 )
             )
+
+    if policy.provider is Provider.ANTIGRAVITY:
+        for role in catalog.roles:
+            rendered_agent = root / "agents" / f"{role.name}.md"
+            if not _is_contained(root, rendered_agent) or not rendered_agent.is_file():
+                issues.append(
+                    _error(
+                        "missing-rendered-agent",
+                        f"Rendered agent is missing: agents/{role.name}.md",
+                        f"agents/{role.name}.md",
+                        role.name,
+                    )
+                )
 
     for hook in catalog.hooks:
         rendered_hook = root / hook.target
@@ -463,6 +479,10 @@ def _validate_manifest(
     policy: ProviderPolicy,
     issues: list[ValidationIssue],
 ) -> None:
+    if policy.provider is Provider.ANTIGRAVITY:
+        _validate_antigravity_manifest(root, policy, issues)
+        return
+
     portable_path = root / "plugin.json"
     legacy_path = root / ".codex-plugin/plugin.json"
     manifest: PortableManifest | LegacyPluginManifest | None = None
@@ -499,6 +519,42 @@ def _validate_manifest(
                 "manifest-name-mismatch",
                 f"Manifest name {manifest.name!r} does not match {policy.plugin_name!r}.",
                 "plugin.json" if portable_path.is_file() else ".codex-plugin/plugin.json",
+                manifest.name,
+            )
+        )
+
+
+def _validate_antigravity_manifest(
+    root: Path,
+    policy: ProviderPolicy,
+    issues: list[ValidationIssue],
+) -> None:
+    nested_path = root / ".antigravity-plugin/plugin.json"
+    root_path = root / "plugin.json"
+    manifest_path = nested_path if nested_path.is_file() else root_path
+    relative = ".antigravity-plugin/plugin.json" if nested_path.is_file() else "plugin.json"
+    manifest: AntigravityManifest | None = None
+
+    if manifest_path.is_file():
+        try:
+            manifest = load_antigravity_manifest(manifest_path)
+        except ManifestLoadError as error:
+            issues.append(_error("invalid-manifest", str(error), relative))
+    else:
+        issues.append(
+            _error(
+                "missing-manifest",
+                "Rendered Antigravity package must contain plugin.json or "
+                ".antigravity-plugin/plugin.json.",
+            )
+        )
+
+    if manifest is not None and manifest.name != policy.plugin_name:
+        issues.append(
+            _error(
+                "manifest-name-mismatch",
+                f"Manifest name {manifest.name!r} does not match {policy.plugin_name!r}.",
+                relative,
                 manifest.name,
             )
         )

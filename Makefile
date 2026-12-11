@@ -1,4 +1,4 @@
-.PHONY: smoke contract-matrix pytest test validate vendor-shared gh-smoke hooks-smoke gate-smoke eval eval-mutants help
+.PHONY: smoke contract-matrix pytest test validate antigravity-validate vendor-shared gh-smoke hooks-smoke gate-smoke eval eval-mutants help
 
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 CLAUDE ?= claude
@@ -28,6 +28,7 @@ help:
 	@echo "  pytest            Run the Python test suite (hook scripts, Codex migration)"
 	@echo "  test              Run all checks (contract-matrix + smoke + pytest)"
 	@echo "  validate          Run claude plugin validate --strict on the marketplace and every plugin"
+	@echo "  antigravity-validate Render all Antigravity plugins and run agy plugin validate --strict"
 	@echo "  vendor-shared     Copy plugins/mz-base/shared into every other plugin that has a shared/ folder"
 	@echo "  gh-smoke          Run the mz-dev-git GitHub collectors live (needs gh auth, spends tokens)"
 	@echo "  hooks-smoke       Run the memory, tooling and vault hooks in live headless sessions (spends tokens)"
@@ -61,6 +62,9 @@ validate:
 	done; \
 	if [ -n "$$failed" ]; then echo "validate --strict failed:$$failed"; exit 1; fi; \
 	echo "validate --strict passed: marketplace and $$(ls -d plugins/*/ | wc -l) plugins"
+
+antigravity-validate:
+	@PYTHONPATH=src $(PYTHON) -m mozg_pipelines.antigravity validate --all
 
 # Anthropic's directory blocks plugins that load symlinks, so each consumer carries a real copy.
 # Edit only mz-base/shared; tests/plugin_lint/test_shared_copies.py fails when a copy drifts.

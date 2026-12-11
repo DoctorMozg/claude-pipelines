@@ -23,7 +23,7 @@ This repository is a public plugin registry for Claude Code. It provides agents 
 1. Give the plugin's README a hero banner: draw a 1440 px Drafting-sheet plate into `assets/hero/src/drawings/<name>.webp`, then run `assets/hero/src/render.sh <name> <name> "<displayName>" "<tagline>"`
 1. Register the plugin in `.claude-plugin/marketplace.json` with `name`, `source`, `category` and `keywords`
 1. Give each skill a row in the routing table of `plugins/mz-base/skills/using-mozg-pipelines/SKILL.md`, with its plugin in the last column. Skills marked `user-invocable: false` or `disable-model-invocation: true` are exempt. `tests/plugin_lint/test_router_table.py` fails until every other skill has a row, and fails on a row whose skill no longer ships
-1. Add a `[[packages]]` entry for it to `data/codex_migration.toml`, with the same `dependencies` as its manifest. `tests/codex_migration/test_inventory.py` pins the plugin list, the dependency map and the skill and agent counts, so update it in the same change
+1. Add a `[[packages]]` entry for it to `data/codex_migration.toml` and `data/antigravity_migration.toml`, with the same `dependencies` as its manifest. `tests/codex_migration/test_inventory.py` and `tests/antigravity_migration/test_inventory.py` pin the plugin list, the dependency map and the skill and agent counts, so update them in the same change
 1. Run `make validate`, which runs `claude plugin validate --strict` on the repo and every plugin, and `make test`, which runs the Python tests as well as the contract matrix and smoke test.
 
 ## Bumping Versions

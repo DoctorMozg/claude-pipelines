@@ -41,6 +41,7 @@ class FrozenModel(BaseModel):
 class Provider(StrEnum):
     CLAUDE = "claude"
     CODEX = "codex"
+    ANTIGRAVITY = "antigravity"
 
 
 class ReasoningEffort(StrEnum):
@@ -66,6 +67,8 @@ class HookEvent(StrEnum):
     SESSION_START = "SessionStart"
     PRE_TOOL_USE = "PreToolUse"
     POST_TOOL_USE = "PostToolUse"
+    PRE_INVOCATION = "PreInvocation"
+    POST_INVOCATION = "PostInvocation"
     PRE_COMPACT = "PreCompact"
     POST_COMPACT = "PostCompact"
     SESSION_END = "SessionEnd"

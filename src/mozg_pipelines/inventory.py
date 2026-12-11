@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from mozg_pipelines.models import (
     ArgumentBinding,
     Catalog,
+    ExactTransformSpec,
     HookEvent,
     HookEventMapping,
     HookScriptAdapter,
@@ -36,6 +37,7 @@ from mozg_pipelines.models import (
 )
 
 if TYPE_CHECKING:
+    from mozg_pipelines.antigravity_rendering import AntigravityPackageSpec
     from mozg_pipelines.rendering import CodexPackageSpec
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,7 @@ class MarketplaceModel(BaseModel):
 class MarketplacePlugin(MarketplaceModel):
     name: Identifier
     source: RepositoryPath
+    keywords: tuple[NonEmptyText, ...] = ()
 
 
 class MarketplaceOwner(MarketplaceModel):
@@ -67,6 +70,10 @@ class SourcePluginManifest(MarketplaceModel):
     version: NonEmptyText
     description: NonEmptyText
     dependencies: tuple[Identifier, ...] = ()
+    display_name: NonEmptyText | None = Field(default=None, alias="displayName")
+    license: NonEmptyText | None = None
+    homepage: NonEmptyText | None = None
+    repository: NonEmptyText | None = None
 
 
 class RoleFrontmatter(MarketplaceModel):
@@ -84,6 +91,8 @@ class PackageInventory(MarketplaceModel):
     script_sources: tuple[RepositoryPath, ...] = ()
     shared_root: RepositoryPath | None = None
     references_root: RepositoryPath | None = None
+    icon_path: RepositoryPath | None = None
+    readme_path: RepositoryPath | None = None
 
 
 class MigrationPlanLoadFailure(StrEnum):
@@ -261,6 +270,8 @@ def discover_packages(plan: MigrationPlan, repository_root: Path) -> tuple[Packa
                 script_sources=_source_files(root, source_root / "scripts", "*"),
                 shared_root=_source_directory(root, source_root / "shared"),
                 references_root=_source_directory(root, source_root / "references"),
+                icon_path=_source_file(root, source_root / ".claude-plugin" / "icon.png"),
+                readme_path=_source_file(root, source_root / "README.md"),
             )
         )
     return tuple(packages)
@@ -352,6 +363,171 @@ def build_codex_package_spec(
         description=package.source_manifest.description,
         author_name=package.author_name,
     )
+
+
+def build_antigravity_package_spec(
+    package: PackageInventory,
+    repository_root: Path,
+    package_root: Path,
+) -> "AntigravityPackageSpec":
+    if package.plan.disposition is PackageDisposition.BLOCKED:
+        raise MigrationInventoryError(
+            f"Package {package.plan.name} is blocked from Antigravity rendering: "
+            f"{package.plan.disposition}."
+        )
+
+    repository = repository_root.resolve()
+    role_names = tuple(Path(source).stem for source in package.role_sources)
+    skills = tuple(
+        SkillSpec(
+            name=Path(source).parent.name,
+            plugin=package.plan.name,
+            source=Path(source).parent.as_posix(),
+            roles=role_names,
+        )
+        for source in package.skill_sources
+    )
+    roles = tuple(
+        RoleSpec(
+            name=Path(source).stem,
+            source=source,
+            reasoning_effort=_role_reasoning_effort(repository / source),
+        )
+        for source in package.role_sources
+    )
+    catalog = Catalog(
+        schema_version=1,
+        suite_name=package.plan.name,
+        skills=skills,
+        dependencies=package.plan.dependencies,
+        roles=roles,
+        role_resources=(),
+        hooks=_build_antigravity_hook_specs(package),
+        scripts=_build_antigravity_script_specs(package),
+        transforms=_antigravity_exact_transforms(package.plan.name),
+        shared_root=package.shared_root,
+        references_root=package.references_root,
+    )
+    policy = ProviderPolicy(
+        provider=Provider.ANTIGRAVITY,
+        plugin_name=package.plan.name,
+        progress_backend=ProgressBackend.STATE_FILE,
+        argument_binding=ArgumentBinding.USER_REQUEST,
+        model_efforts=ModelEffortPolicy(
+            fast=ReasoningEffort.LOW,
+            standard=ReasoningEffort.MEDIUM,
+            critical=ReasoningEffort.HIGH,
+        ),
+        forbidden_tokens=(
+            "$ARGUMENTS",
+            "AskUserQuestion",
+            "TaskCreate",
+            "TaskUpdate",
+            "TaskGet",
+            "TaskList",
+            "TaskStop",
+            "WebSearch",
+            "WebFetch",
+            "ToolSearch",
+            "SendMessage",
+            "run_in_background",
+            "${CLAUDE_PLUGIN_ROOT}",
+            "${CLAUDE_SKILL_DIR}",
+            "CLAUDE.md",
+            ".claude/rules",
+            ".claude/skills",
+            "mcp__t3-code__",
+        ),
+    )
+
+    from mozg_pipelines.antigravity_rendering import AntigravityPackageSpec
+
+    return AntigravityPackageSpec(
+        catalog=catalog,
+        policy=policy,
+        source_root=repository,
+        package_root=package_root,
+        version=package.source_manifest.version,
+        description=package.source_manifest.description,
+        author_name=package.author_name,
+        display_name=package.source_manifest.display_name,
+        homepage=package.source_manifest.homepage,
+        repository=package.source_manifest.repository,
+        license=package.source_manifest.license,
+        keywords=package.marketplace.keywords,
+        icon_path=package.icon_path,
+        readme_path=package.readme_path,
+    )
+
+
+def _build_antigravity_hook_specs(package: PackageInventory) -> tuple[HookSpec, ...]:
+    if package.hook_config is None:
+        return ()
+    return (
+        HookSpec(
+            source=package.hook_config,
+            target="hooks.json",
+            events=_antigravity_hook_event_mappings(package.plan.name),
+        ),
+    )
+
+
+def _build_antigravity_script_specs(package: PackageInventory) -> tuple[ScriptSpec, ...]:
+    package_source = Path(package.marketplace.source)
+    return tuple(
+        ScriptSpec(
+            source=source,
+            target=Path(source).relative_to(package_source).as_posix(),
+            adapter=HookScriptAdapter.PASSTHROUGH,
+        )
+        for source in package.script_sources
+    )
+
+
+def _antigravity_hook_event_mappings(package_name: str) -> tuple[HookEventMapping, ...]:
+    if package_name == "mz-memory":
+        return (
+            HookEventMapping(
+                source_event=HookEvent.POST_TOOL_USE,
+                target_event=HookEvent.PRE_INVOCATION,
+            ),
+            HookEventMapping(
+                source_event=HookEvent.USER_PROMPT_SUBMIT,
+                target_event=HookEvent.PRE_INVOCATION,
+            ),
+            HookEventMapping(
+                source_event=HookEvent.SESSION_END,
+                target_event=HookEvent.STOP,
+            ),
+        )
+    if package_name == "mz-handoff":
+        return (
+            HookEventMapping(
+                source_event=HookEvent.STOP,
+                target_event=None,
+            ),
+        )
+    return ()
+
+
+def _antigravity_exact_transforms(package_name: str) -> tuple[ExactTransformSpec, ...]:
+    if package_name == "mz-workspace":
+        return (
+            ExactTransformSpec(
+                source="plugins/mz-workspace/skills/workspace-init/SKILL.md",
+                match=(
+                    " Claude Code reads the same guidance through the "
+                    "`@AGENTS.md` import in `CLAUDE.md`."
+                ),
+                replacement="",
+            ),
+            ExactTransformSpec(
+                source="plugins/mz-workspace/skills/workspace-init/SKILL.md",
+                match=", and `CLAUDE.md` should import it.",
+                replacement=".",
+            ),
+        )
+    return ()
 
 
 def _build_hook_specs(package: PackageInventory) -> tuple[HookSpec, ...]:

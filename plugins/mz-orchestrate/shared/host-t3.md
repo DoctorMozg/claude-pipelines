@@ -6,6 +6,7 @@ T3 Code is a desktop and web app that runs Claude Code, Codex and other agents a
 
 - **In Claude Code:** call ToolSearch with `select:mcp__t3-code__<tool>` for the tool the step needs. The tools are deferred, so a tool missing from the first prompt still loads this way. When the result holds the tool's schema, the host is T3; when it doesn't, it isn't.
 - **In Codex:** T3 tools are already in the tool list, under their bare names (`send_to_user`, `delegate_task`, …) on the `t3-code` or `t3-code-direct` MCP server, so there is nothing to load. Their presence means the host is T3. This file and the skills name each tool by its Claude Code name; in Codex use the same tool by its bare name.
+- **In Antigravity:** T3 tools are exposed through the `t3-code` MCP server (invoked via `call_mcp_tool(ServerName="t3-code", ToolName="<tool>")`; deferred T3 tools like `send_to_user`, `html_preview`, `html_render`, `pull_request_*`, `schedule_task`, and `t3_background_wait` are discovered via `tool_search` and run via `tool_call`). Having the `t3-code` MCP server available means the host is T3.
 - **In a script:** `T3CODE_THREAD_ID` is set in the environment.
 - Check once per run and record `host: t3` or `host: plain` in `state.md`. A run that resumes checks again, since the user may have moved to another host.
 

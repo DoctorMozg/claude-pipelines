@@ -134,3 +134,18 @@ def test_early_design_and_review_recovery_keep_independent_evidence() -> None:
     assert "independent snapshot review" in group
     for gate in ("orchestrate/phases/plan.md", "orchestrate-plan/phases/gate_handoff.md"):
         assert "Design decisions before dispatch" in (orchestrate / "skills" / gate).read_text()
+
+
+def test_orchestrate_supports_multi_vendor_review_panels() -> None:
+    orchestrate = PLUGINS / "mz-orchestrate/skills/orchestrate/phases"
+    providers = (orchestrate / "providers.md").read_text()
+    review_groups = (orchestrate / "review_groups.md").read_text()
+    ship = (orchestrate / "ship.md").read_text()
+    backends = (orchestrate / "backends.md").read_text()
+    assert "multiSelect: true" in providers
+    assert "multi-vendor review panel" in providers
+    assert "multi-vendor review panel" in review_groups
+    assert "<group>.code_review.<providerInstanceId>.md" in review_groups
+    assert "FR<final_round>-<ship_index>_<providerInstanceId>_Review" in ship
+    assert "corroborated by multiple vendors" in ship
+    assert "invoke_subagent" in backends

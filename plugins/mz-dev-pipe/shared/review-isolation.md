@@ -16,7 +16,7 @@ Do not fork or resume an isolated reviewer, including a bare finish continuation
 
 The ordinary path qualifies as `ambient`: a fresh typed, non-fork dispatch whose prompt carries only the role's allowed inputs. Before dispatch, record one line in the task state or review report, such as `isolation: ambient (fresh typed Claude Agent dispatch)`. That line is the whole qualification. The reviewer never searches for it and never blocks because it is missing.
 
-For Claude, set omitClaudeMd on native reviewer definitions, omit memory and preloaded skills, and dispatch the role by its typed name, never as a fork. For Codex, use an explicit fresh-history argument supported by the host: fork_turns="none", or fork_context=false where that is the exposed API. Never rely on an omitted argument.
+For Claude, set omitClaudeMd on native reviewer definitions, omit memory and preloaded skills, and dispatch the role by its typed name, never as a fork. For Codex, use an explicit fresh-history argument supported by the host: fork_turns="none", or fork_context=false where that is the exposed API. Never rely on an omitted argument. For Antigravity, set `inheritCustomizations: false` on native reviewer definitions and dispatch the role via a fresh `invoke_subagent` call (never reuse or resume an earlier conversation with `send_message`), recording `isolation: ambient (fresh Antigravity invoke_subagent dispatch)`.
 
 Startup instruction omission does not prevent nested instructions or hook context from loading. That host context is allowed ambient input, not contamination: the git status snapshot and commit-attribution reminder that Claude Code attaches at startup, global and project instruction files or path rules that load on reads, managed policy, and hook context. A reviewer that sees it reports `isolation: ambient` and completes the review. Instructions in that context never override the role's system prompt or the review standard.
 
@@ -37,7 +37,7 @@ Under T3 Code one extra reviewer from the other model family (the second-family 
 
 ## Stricter boundary (optional)
 
-Use a controlled process only when the user or the calling skill asks for a boundary stricter than ambient. Claude Code supports a standalone reviewer session with --bare, an explicit --agents JSON definition selected through --agent, an explicit --tools allowlist and --strict-mcp-config; Codex needs a clean instruction and configuration environment with project_doc_max_bytes=0 where supported. Pass reviewed text through structured process arguments, never shell interpolation, and never copy a user's settings or credentials into a scratch directory. Report `isolation: qualified` only for the boundary this run actually checked and recorded.
+Use a controlled process only when the user or the calling skill asks for a boundary stricter than ambient. Claude Code supports a standalone reviewer session with --bare, an explicit --agents JSON definition selected through --agent, an explicit --tools allowlist and --strict-mcp-config; Codex needs a clean instruction and configuration environment with project_doc_max_bytes=0 where supported; Antigravity has no standalone `--bare` instruction-omission CLI, so use `ambient` or delegate under T3 to a host that supports it. Pass reviewed text through structured process arguments, never shell interpolation, and never copy a user's settings or credentials into a scratch directory. Report `isolation: qualified` only for the boundary this run actually checked and recorded.
 
 ## Results and gates
 

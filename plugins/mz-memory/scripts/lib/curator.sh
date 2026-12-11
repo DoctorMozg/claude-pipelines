@@ -25,6 +25,7 @@ curator_enabled() {
   case "${MZ_MEMORY_CURATOR_BACKEND:-claude}" in
     claude) command -v claude >/dev/null 2>&1 ;;
     codex) command -v codex >/dev/null 2>&1 ;;
+    agy|antigravity) command -v agy >/dev/null 2>&1 ;;
     *) return 1 ;;
   esac
 }
@@ -105,6 +106,10 @@ curator_call() {
   curator_enabled || return 1
   if [[ "${MZ_MEMORY_CURATOR_BACKEND:-claude}" == "codex" ]]; then
     curator_codex_call "$schema" "$system"
+    return $?
+  fi
+  if [[ "${MZ_MEMORY_CURATOR_BACKEND:-claude}" == "agy" || "${MZ_MEMORY_CURATOR_BACKEND:-claude}" == "antigravity" ]]; then
+    curator_agy_call "$schema" "$system"
     return $?
   fi
   runner=$(command -v timeout || command -v gtimeout || true)
@@ -216,6 +221,48 @@ curator_codex_call() {
       return 1
     fi
     jq -c . "$workdir/output.json"
+  )
+}
+
+curator_agy_call() {
+  (
+    local schema="$1" system="$2" runner workdir prompt raw status=0
+    runner=$(command -v timeout || command -v gtimeout || true)
+    workdir=$(mktemp -d) || return 1
+    # shellcheck disable=SC2317  # invoked by the EXIT trap below
+    cleanup_agy_call() {
+      rm -rf -- "$workdir"
+    }
+    trap cleanup_agy_call EXIT
+    trap 'exit 1' HUP INT TERM
+    printf '%s' "$schema" >"$workdir/schema.json"
+    printf '%s\n\n' "$system" >"$workdir/prompt.txt"
+    cat >>"$workdir/prompt.txt"
+    prompt=$(cat "$workdir/prompt.txt")
+    # Fresh empty workdir keeps project rules out of the curator's context.
+    raw=$(cd "$workdir" && MZ_MEMORY_CURATOR=1 MZ_MEMORY_COMPRESS=0 \
+      ${runner:+"$runner" --kill-after=5 "$MZ_CURATOR_TIMEOUT"} agy \
+      --output-format json --json-schema "$workdir/schema.json" \
+      --disable-slash-commands \
+      --model "${MZ_AGY_MEMORY_CURATOR_MODEL:-gemini-4-hydrogen}" \
+      -p "$prompt" 2>/dev/null) || status=$?
+    if [[ "$status" -ne 0 || -z "$raw" ]]; then
+      echo "memory curator: agy failed (exit $status)" >&2
+      return 1
+    fi
+    printf '%s' "$raw" | jq -ce '
+      def strings: type == "array" and all(.[]; type == "string");
+      select(.status == "SUCCESS") | .structured_output |
+      select(
+        type == "object" and keys == ["operations"] and (.operations | type) == "array"
+        and all(.operations[];
+          type == "object" and keys == ["inbox", "lessons", "op", "reason", "tags", "text"]
+          and (.op == "ADD" or .op == "MERGE" or .op == "SUPERSEDE" or .op == "DROP" or .op == "COMBINE")
+          and (.inbox | strings) and (.lessons | strings) and (.tags | strings)
+          and (.text | type) == "string" and (.reason | type) == "string"
+        )
+      )
+    ' 2>/dev/null
   )
 }
 
