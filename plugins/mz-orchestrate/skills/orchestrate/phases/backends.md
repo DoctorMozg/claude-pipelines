@@ -54,8 +54,8 @@ Codex runs the unit's skill from the mozg plugins installed in Codex, which it r
 
 Runs the unit as a child thread of this T3 session, on the orchestrator's provider or the one the unit names, on this machine or on the linked one named by `env`. Call `orchestrator_capabilities` once per run, as host-t3.md says, and resolve the target for each unit:
 
-- `t3`, and `auto` under T3: `inheritedProviderInstanceId` and `inheritedModel`, or the CLAUDE.md `T3 worker:` target.
-- `t3:<providerInstanceId>/<model>`: that instance and model, when `orchestrator_capabilities` lists it with `canRunChildTask: true` and no `constraints`, and `.mz/t3-providers.md` doesn't hold it as exhausted. Otherwise follow host-t3.md, "Providers out of quota", and when no instance is left go to the out-of-plan gate with the reason.
+- `t3`, and `auto` under T3: the `## Providers` target from `<SKILL_DIR>/phases/providers.md`: `reviews` for a `kind: review` unit, otherwise `workers.<skill>` when set, else `workers`. Without that section, `inheritedProviderInstanceId` and `inheritedModel`, or the CLAUDE.md `T3 worker:` target. A target that `.mz/t3-providers.md` holds as exhausted is replaced by its `fallback` line; with none, the unit waits, as providers.md, "Quota fallback", says.
+- `t3:<providerInstanceId>/<model>`: that instance and model, when `orchestrator_capabilities` lists it with `canRunChildTask: true` and no `constraints`, and `.mz/t3-providers.md` doesn't hold it as exhausted. Otherwise follow providers.md, "Quota fallback".
 - Read the target's `driverKind` from the same listing. It decides how the child is briefed.
 
 Write the envelope to `<TASK_DIR>/units/<id>.<attempt>.envelope`, then call `delegate_task` with `role: "implementation"`, `isolation: "worktree"` (a fresh checkout prepared from the parent commit, with the project's setup script run, so the unit's base is set by the child, not by T3), `mode: "async"`, `title: "unit <id>: <title>"`, `target: {providerInstanceId, model, environmentId}` (`environmentId` only when the unit has `env`) and a `task` that depends on the driver:
@@ -70,7 +70,7 @@ Record it at once: `dag.sh DAG mark <id> running backend_used=t3 task_id=<taskId
 - Claude child: the last `ORCH-RESULT` in `summary`. Record its `worktree` with `dag.sh DAG mark <id> running worktree=<path>` and go on to Step 3.
 - Other driver: write `summary` to `<TASK_DIR>/units/<id>.<attempt>.last.txt`, take the path from its `worktree:` line, record it as above, and run `codex.sh finish <worktree> <envelope file> <TASK_DIR>/units/<id>.<attempt>.codex <last.txt>`. Its stdout is the `ORCH-RESULT`; go on to Step 3. A non-zero exit, or a summary without a `worktree:` line, is a `FAILED` result with that note.
 - No `ORCH-RESULT` in the summary is `status: FAILED` with note `no result from the worker`.
-- A child that ends on a usage, rate or quota limit follows host-t3.md: record the instance in `.mz/t3-providers.md`, remove the failed child's worktree with `integrate.sh cleanup` when its branch added no commits, `dag.sh DAG requeue <id>`, and run the unit once on the next instance of the same family. With none left, fall back as for any failed T3 call: resolve the unit as it would outside T3 and record `t3: delegate_task failed, quota` in `state.md`.
+- A child that ends on a usage, rate or quota limit follows host-t3.md: record the instance in `.mz/t3-providers.md`, remove the failed child's worktree with `integrate.sh cleanup` when its branch added no commits, `dag.sh DAG requeue <id>`, and settle who takes its work as providers.md, "Quota fallback", says. Never move it to another instance unasked.
 
 The worktree is under T3's own folder (`~/.t3/worktrees/<project>/t3-<hash>/` was observed), outside `<repo>/.claude/worktrees`. `integrate.sh` takes any worktree of the repository, so merge, scope and cleanup work as for the other backends. T3 may have removed the folder already; `integrate.sh cleanup` accepts that.
 

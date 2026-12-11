@@ -86,6 +86,8 @@ When a finding is accepted and fixed, add a `- (review) WHEN … → … — WHY
 
 Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
 
+Under `host: t3`, read `<SKILL_DIR>/phases/providers.md` first and follow it: it settles which provider runs workers, reviews and merges, and adds its `Providers:` line to the gate.
+
 Build `<TASK_DIR>/gate.md`:
 
 ```markdown
@@ -94,6 +96,8 @@ Build `<TASK_DIR>/gate.md`:
 Source: <source path> (<source_kind>)
 
 Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull request; for `local`: nothing is pushed and each shipment lands into the start branch in tree order>. Reply `local` or `pr` to switch.
+
+<under host: t3, the Providers line and reply hint from providers.md, Step 5>
 
 <output of dag.sh <TASK_DIR>/dag.json render, which groups the units under the shipment tree>
 
@@ -165,6 +169,7 @@ Emit the full contents, never a path, summary or placeholder.
 - **Approve** → add `- DAG approved: <TASK_DIR>/dag.json (<N> units), <UTC date>` under `## Decisions` in state, clear `awaiting approval`, set `phase_complete: true`, and go on to Phase 2 as SKILL.md says.
 - **Reject** → set `Status: aborted_by_user` and stop.
 - **`local` or `pr`** as the whole answer switches the delivery mode only. Set `delivery` in state, resume the compiler (or dispatch it again with the Step 3 prompt) with `Revision: set delivery to <mode> and change nothing else`, run lint, rebuild `gate.md` and `dag.html`, and return to Surface 1. No review round runs, since nothing else changed.
+- **`<role> <family or instance/model>`** as the whole answer (`host: t3` only, a role from providers.md) changes that one line of `## Providers`, after the check providers.md Step 4 applies to a typed answer. Rebuild `gate.md` and `dag.html` and return to Surface 1. Nothing is compiled or reviewed again.
 - **Any other answer** is feedback. Resume the compiler with the feedback verbatim (or dispatch it again with the Step 3 prompt plus `Revision: apply this feedback from the user: <feedback>`), run lint, run the review loop from round 1, rebuild `gate.md`, and return to Surface 1 with the whole message. When the feedback corrects a mistake rather than a preference, add a `(correction)` line under `## Lessons`. Loop until Approve.
 - **No answer** → set `Status: blocked` with `awaiting approval: DAG gate`, and stop. A missing answer is never approval.
 

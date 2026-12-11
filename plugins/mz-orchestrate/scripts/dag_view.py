@@ -891,6 +891,8 @@ class PageRenderer:
         for key in ("status", "phase"):
             if key in self.state:
                 meta.append(f"<span>{esc(key)}: <b>{esc(self.state[key])}</b></span>")
+        for role, target in self.state.get("providers", {}).items():
+            meta.append(f'<span>{esc(role)} <b class="mono">{esc(target)}</b></span>')
         total_waves = len(dag.plan_waves())
         current = dag.current_wave()
         position = (
@@ -1111,17 +1113,29 @@ class PageRenderer:
 
 
 def read_state(path: Path | None) -> Obj:
-    """Pull `Status` and `Phase` from the key block at the top of state.md."""
+    """Pull `Status`, `Phase` and the `## Providers` role lines from state.md."""
     if path is None:
         return {}
     if not path.exists():
         log.info("state file not found, skipping: %s", path)
         return {}
+    lines = path.read_text(encoding="utf-8").splitlines()
     found: Obj = {}
-    for line in path.read_text(encoding="utf-8").splitlines()[:40]:
+    for line in lines[:40]:
         match = re.match(r"^(Status|Phase):\s*(.+?)\s*$", line)
         if match and match.group(1).lower() not in found:
             found[match.group(1).lower()] = match.group(2)
+    providers: dict[str, str] = {}
+    in_section = False
+    for line in lines:
+        if line.startswith("## "):
+            in_section = line.strip() == "## Providers"
+            continue
+        match = re.match(r"^- ([\w.-]+):\s*(.+?)\s*$", line) if in_section else None
+        if match:
+            providers[match.group(1)] = match.group(2)
+    if providers:
+        found["providers"] = providers
     return found
 
 

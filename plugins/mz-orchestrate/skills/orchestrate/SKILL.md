@@ -2,7 +2,7 @@
 name: orchestrate
 description: 'Runs an approved plan as parallel units on workers in their own worktrees. Use when the user says "orchestrate this plan" or "split this across agents", or hands over a plan.md or design doc to execute. Not for making the plan (use orchestrate-plan).'
 argument-hint: '[<plan file> | task:<task_name> | this plan | resume [<task_name>] | restack <task_name> | feedback <task_name> [<shipment>]] [local]'
-allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__t3_background_wait, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate
@@ -51,9 +51,9 @@ A path that doesn't exist is reported, and the skill asks for the right one in p
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`, the only writer of `dag.json` after the compiler. Never compute a ready set, lint result or status by hand.
 - **EXECUTION**: `python3 <PLUGIN_ROOT>/scripts/execution.py --dag <TASK_DIR>/dag.json --state <TASK_DIR>/execution.json`; filters DAG readiness by passing review evidence and records cohorts, checks and recoverable phases. Use its `ready` result for dispatch; a merged dependency alone is insufficient.
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
-- **MAX_REVIEW_ROUNDS**: 3. A DAG that still fails review after three revisions has a problem the user should see.
+- **MAX_REVIEW_ROUNDS**: 3; a DAG still failing after three revisions goes to the user.
 - **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns shipment worktrees, merges, pushes and local landing. The execution helper owns group snapshots and review/check evidence.
-- **MAX_WORKERS**: 5 units at once, T3 children included. A worker runs its agents mostly one at a time, so 5 workers stay under a session's 20 subagents.
+- **MAX_WORKERS**: 5 units at once, T3 children included; a worker runs its agents mostly one at a time, so 5 stay under 20 subagents.
 - **MAX_FINAL_ROUNDS**: 2, per shipment. A shipment's final review runs at most twice, so one round of fixes is checked before its gate.
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
@@ -116,7 +116,8 @@ Compile is done when `dag.sh <TASK_DIR>/dag.json lint` prints `lint: ok` and the
 ## References
 
 - `${CLAUDE_SKILL_DIR}/references/dag-schema.md`: the `dag.json` fields and the rules for a good unit. Pass it to the compiler and the reviewer.
-- `<PLUGIN_ROOT>/shared/host-t3.md`: detecting T3 Code, delegating to another provider, quota and failure rules for the `t3` backend, and the PR create, update and link tools.
+- `<PLUGIN_ROOT>/shared/host-t3.md`: detecting T3 Code, delegation, model tiers, quota and failure rules, and the PR tools.
+- `${CLAUDE_SKILL_DIR}/phases/providers.md`: under T3, who runs workers, reviews and merges, and the quota fallback.
 - `<PLUGIN_ROOT>/shared/approval-gate.md`: the two-surface gate, unattended mode and the journal entry.
 - `<PLUGIN_ROOT>/shared/resume-protocol.md`: the resume gate for an existing task.
 - `<PLUGIN_ROOT>/skills/orchestrate-worker/references/protocol.md`: the `ORCH-UNIT` and `ORCH-RESULT` envelopes the run builds and reads.

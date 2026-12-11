@@ -65,11 +65,29 @@ T3 doesn't report a provider's remaining usage; `orchestrator_capabilities` only
 
 - Skip any instance whose `constraints` is not empty or whose `canRunChildTask` is false.
 - Before picking a target, read `<PROJECT_ROOT>/.mz/t3-providers.md`. Skip an instance listed there as `exhausted` whose `until` time hasn't passed yet.
-- When a child ends with a usage, rate or quota limit error (its status is failed, or its `summary` says it hit a limit), add or replace a line `- <providerInstanceId>: exhausted until <UTC time>` in that file. Use the reset time the error gives; when it gives none, use one hour from now. Then run the same task once on the next instance of the same family, such as `codex-newo` after `codex`. When no instance of that family is left, the use falls back as for any failed T3 call.
+- When a child ends with a usage, rate or quota limit error (its status is failed, or its `summary` says it hit a limit), add or replace a line `- <providerInstanceId>: exhausted until <UTC time>` in that file. Use the reset time the error gives; when it gives none, use one hour from now.
+- Never switch to another instance on your own, even one of the same family. Instances are separate accounts, and which of them may stand in for which is the user's call. A cross-family reviewer or advisor falls back as for any failed T3 call; `/orchestrate` asks the user which instance takes over, as its `phases/providers.md` says.
+
+### Model tiers across providers
+
+A role that moves to another provider keeps its tier. Find the role's row, then take the target's model from that row in its driver's column, when `orchestrator_capabilities` lists it:
+
+| Tier   | Claude (`claudeAgent`) | Codex (`codex`) | Gemini (`antigravity`) |
+| ------ | ---------------------- | --------------- | ---------------------- |
+| Top    | `claude-fable-5-2`     | `gpt-6.2-astra` | `gemini-4-carbon`      |
+| Strong | `claude-opus-5-5`      | `gpt-6.2-sol`   | `gemini-4-neon`        |
+| Mid    | `claude-sonnet-5-5`    | `gpt-6.1-terra` | `gemini-4-hydrogen`    |
+| Small  | `claude-haiku-5-5`     | `gpt-6-luna`    | `gemini-4-hydrogen`    |
+
+The row comes from the caller, or from the role's pin (`opus` is Strong, `sonnet` Mid, `haiku` Small; a pin rendered for another vendor maps by the same row). Never pick the Top row unless the user chose it for this run.
+
+For a driver without a column (OpenCode, Pi, a new vendor), use a listed model whose id ends with one of that row's model ids (`opencode/claude-opus-5-5`); failing that, the model a line in CLAUDE.md or the user names. Never guess a tier from a model's name alone.
+
+Give effort through the reasoning option the chosen model lists in `orchestrator_capabilities`, whatever its id (`effort`, `reasoningEffort`, `thought_level`, `variant`, `thinking`): the role's effort when that value is offered, else the nearest offered one. A model with no such option gets none.
 
 ### Choosing an orchestrate worker
 
-An orchestrate unit runs on the orchestrator's own provider and model (`inheritedProviderInstanceId`, `inheritedModel`) unless the unit names `t3:<providerInstanceId>/<model>` or CLAUDE.md has a line `T3 worker: <providerInstanceId>/<model>`.
+An orchestrate unit runs on the orchestrator's own provider and model (`inheritedProviderInstanceId`, `inheritedModel`) unless the unit names `t3:<providerInstanceId>/<model>`, the run's `## Providers` section in `state.md` assigns one, or CLAUDE.md has a line `T3 worker: <providerInstanceId>/<model>`. `/orchestrate`'s `phases/providers.md` fills that section.
 
 ## GitHub reads: reply fields
 

@@ -414,6 +414,27 @@ def test_renders_with_execution_and_state(
     assert "status: <b>running</b>" in html
 
 
+def test_header_lists_providers_from_state(
+    dump: Dump, render: Render, page: Callable[[], str], tmp_path: Path
+) -> None:
+    dag = dump([unit("A_Unit")], [ship("S1_Main")])
+    state = tmp_path / "state.md"
+    state.write_text(
+        "Status: running\n\n## Providers\n"
+        "- workers: codex/gpt-6.2-sol\n- workers.debug: antigravity/gemini-4-neon\n"
+        "- fallback: codex -> claude-newo\n\n## Notes\n- reviews: not a provider line\n"
+    )
+
+    result = render(dag, "--state", str(state))
+
+    assert result.returncode == 0, result.stderr
+    html = page()
+    assert 'workers <b class="mono">codex/gpt-6.2-sol</b>' in html
+    assert 'workers.debug <b class="mono">antigravity/gemini-4-neon</b>' in html
+    assert "codex -&gt; claude-newo" in html
+    assert "not a provider line" not in html
+
+
 def test_missing_optional_files_are_fine(dump: Dump, render: Render, tmp_path: Path) -> None:
     dag = dump([unit("A_Unit")], [ship("S1_Main")])
 

@@ -1,0 +1,67 @@
+# Providers: Who Runs Workers, Reviews and Merges
+
+Read by `phases/plan.md` Step 5 before it builds `gate.md`, and by `backends.md`, `review_groups.md`, `run.md` and `restack.md` when a child runs out of quota. Only under `host: t3`; on a plain host skip this file and write no `## Providers` section. It moves the run's heavy work off the orchestrator's own provider, so a run doesn't spend one account's quota on everything. Model choice, quota records and delegation rules come from `<PLUGIN_ROOT>/shared/host-t3.md`.
+
+## Roles
+
+| Role      | What it runs                                                                               | Tier   | Effort   |
+| --------- | ------------------------------------------------------------------------------------------ | ------ | -------- |
+| `workers` | every change unit's worker; `workers.<skill>` overrides it for one skill                   | Strong | `medium` |
+| `reviews` | the grouped code review in `review_groups.md` and every `kind: review` unit (final review) | Strong | `high`   |
+| `merge`   | the merge-conflict resolver in `run.md` Step 4 and `restack.md`                            | Strong | `medium` |
+
+`<skill>` is `build`, `debug`, `polish` or `other` (any other skill of a change unit). A target is `<providerInstanceId>/<model>`; the model is the role's tier on that provider and the effort goes in that model's reasoning option, both as host-t3.md, "Model tiers across providers", says. Nothing here depends on which vendor the orchestrator runs on: "own family" below means the `driverKind` of `inheritedProviderInstanceId`. A unit's own `backend: t3:<providerInstanceId>/<model>` still wins over these roles.
+
+## Step 1: Saved answers
+
+When `state.md` already has a `## Providers` section with `workers`, `reviews` and `merge` lines (a resumed run, or the gate shown again after feedback), use it and skip to Step 5.
+
+## Step 2: Usable providers
+
+Call `orchestrator_capabilities` (once per run; backends.md reuses the result). A provider instance is usable when `canRunChildTask` is true, `constraints` is empty and `<PROJECT_ROOT>/.mz/t3-providers.md` doesn't hold it as exhausted. Group the usable instances into families by `driverKind` and name each family by its instance's `displayName`. A family is offered in the questionnaire when its role model resolves to a tier model (a column of the tier table, or a listed model whose id ends with a tier model's id, as OpenCode lists them); any other family is reachable through a CLAUDE.md line or a typed answer.
+
+For each family, its candidate instance is `inheritedProviderInstanceId` when it is the own family, else the instance whose id equals its `driverKind`, else the first listed. Instances are separate accounts; offer other instances only through the typed answer.
+
+## Step 3: Defaults
+
+- `workers`: the CLAUDE.md line `T3 worker: <providerInstanceId>/<model>`, else the orchestrator's own instance and the Strong model of its family.
+- `workers.<skill>`: the CLAUDE.md line `T3 worker <skill>: <providerInstanceId>/<model>`; without one there is no override.
+- `reviews`: the CLAUDE.md line `T3 reviewer: <providerInstanceId>/<model>`, else a family other than the `workers` family. Prefer one that isn't the own family either, so the orchestrator's account is spent last; take the own family only when no other is usable. Among equals, keep the order `orchestrator_capabilities` lists them in.
+- `merge`: the CLAUDE.md line `T3 merger: <providerInstanceId>/<model>`, else the same target as `workers`.
+
+A target from CLAUDE.md that isn't usable is dropped with a note in `state.md`, and the next default applies.
+
+## Step 4: Ask
+
+Unattended, the question refused, or no answer: keep the defaults, record `- asked: no (defaults)` in the section, and go to Step 5. Never block the gate on this question.
+
+Otherwise ask the user three questions at once (AskUserQuestion). Each option label is `<family> · <model>`, the default comes first with ` (default)` appended, and only offered families appear. With more families than fit (four options, three when **Per skill** is shown), keep the default, then other families before the own family, in listing order:
+
+- **Workers** (header `Workers`): the families, plus **Per skill** — choose a provider for each skill — when the DAG's change units use at least two skills.
+- **Reviews** (header `Reviews`): the families.
+- **Merges** (header `Merges`): the families; the default reads `Same as workers` when it is.
+
+A typed answer names a family or a `<providerInstanceId>/<model>`; check it against Step 2's listing and ask again once when it isn't usable. **Per skill** opens a second call with one question per skill the change units use (at most 4), the families as options and the workers answer as default. Record `- asked: yes`.
+
+## Step 5: Record and show
+
+Write the section in `state.md`, one line per role, with the effort:
+
+```markdown
+## Providers
+- workers: codex/gpt-6.2-sol (reasoningEffort medium)
+- workers.debug: antigravity/gemini-4-neon (thought_level medium)
+- reviews: antigravity/gemini-4-neon (thought_level high)
+- merge: codex/gpt-6.2-sol (reasoningEffort medium)
+- asked: yes
+```
+
+`gate.md` gets a line under `Delivery:`: `Providers: workers <target> · reviews <target> · merge <target>` (plus each override), then `Reply "<role> <family or instance/model>", such as "reviews claude" or "workers.debug gemini", to change one.` DAG_VIEW shows the same lines in the page header.
+
+## Quota fallback
+
+When a worker, review or merge child ends on a usage, rate or quota limit, record the instance in `.mz/t3-providers.md` as host-t3.md says, then find who takes its work:
+
+1. A `- fallback: <instance> -> <target>` line in `## Providers` answers it.
+1. Otherwise ask the user (AskUserQuestion): "`<instance>` is out of quota until <time>. What should take its work?" Options: up to three usable instances, each as `<instance> · <tier-mapped model>`, and **Wait** — hold its units until <time>. Record the answer as a `fallback` line, so later failures of the same instance don't ask again. Never pick an instance without an answer: which accounts stand in for which is the user's call.
+1. **Wait**, unattended, or no answer: the units bound for that instance stay `pending` until the time passes and are skipped at dispatch until then; others keep running. When nothing else can run, set `Status: blocked` with `quota: <instance> until <time>` and stop. A merge can't wait: `integrate.sh abort` the integration worktree and go to run.md Step 5 with reason `merge conflict, merger out of quota`.
