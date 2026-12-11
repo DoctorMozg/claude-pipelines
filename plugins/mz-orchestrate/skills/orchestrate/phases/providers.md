@@ -58,6 +58,8 @@ Write the section in `state.md`, one line per role, with the effort:
 
 `gate.md` gets a line under `Delivery:`: `Providers: workers <target> · reviews <target> · merge <target>` (plus each override), then `Reply "<role> <family or instance/model>", such as "reviews claude" or "workers.debug gemini", to change one.` DAG_VIEW shows the same lines in the page header.
 
+For skill-backed T3 change units that require native subagents, resolve each unit's effective worker target, including its explicit backend and any per-skill override. Check each selected Codex instance once per target repository as described in host-t3.md, "Codex worker subagent authorization". Look for equivalent permission in the instance's effective global instructions and the repository's `AGENTS.md` instructions at the planned checkout revision. Count repository instructions only if they will be present in the child's worktree. If permission is missing or the instance's instructions cannot be verified, name the affected instance and repository in `gate.md` and include the suggested text from that section once. This is an advisory note. Leave instruction files to the user and keep the normal gate options.
+
 ## Quota fallback
 
 When a worker, review or merge child ends on a usage, rate or quota limit, record the instance in `.mz/t3-providers.md` as host-t3.md says, then find who takes its work:

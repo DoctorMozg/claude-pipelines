@@ -83,7 +83,15 @@ Under T3, load `mcp__t3-code__send_to_user` with ToolSearch.
     )
     phase_path = skill_root / "phases/research.md"
     phase_path.parent.mkdir()
-    phase_path.write_text("Research the requested topic.\n", encoding="utf-8")
+    phase_path.write_text(
+        "Research the requested topic.\n"
+        "Run the review (model: **opus**, as pinned).\n"
+        "Run the research (model: `sonnet`, overriding its opus pin).\n"
+        "Run the checks (model: haiku).\n"
+        "Use model **opus** for the second review.\n"
+        "Keep the role's Claude alias and provider ID: sonnet, claude-sonnet-5-5.\n",
+        encoding="utf-8",
+    )
     write_role(spec.source_root / spec.catalog.roles[0].source)
 
     result = render_codex_package(spec)
@@ -123,9 +131,14 @@ Under T3, load `mcp__t3-code__send_to_user` with ToolSearch.
     assert "argument-hint" not in rendered_skill
     assert "model: sonnet" not in rendered_skill
     assert "allowed-tools" not in rendered_skill
-    assert (spec.package_root / "skills/ask/phases/research.md").read_text(
-        encoding="utf-8"
-    ) == "Review the user's request.\n"
+    assert (spec.package_root / "skills/ask/phases/research.md").read_text(encoding="utf-8") == (
+        "Review the user's request.\n"
+        "Run the review (model: **gpt-6.2-sol**, as pinned).\n"
+        "Run the research (model: `gpt-6.1-terra`, overriding its opus pin).\n"
+        "Run the checks (model: gpt-6-luna).\n"
+        "Use model **gpt-6.2-sol** for the second review.\n"
+        "Keep the role's Claude alias and provider ID: sonnet, claude-sonnet-5-5.\n"
+    )
     assert "the user's request" in rendered_skill
     assert "ask the user directly" in rendered_skill
     assert "record the task in the active goal" in rendered_skill
@@ -794,9 +807,11 @@ def test_branch_review_ships_its_plugin_root_references(
     assert f"${{PLUGIN_ROOT}}/references/{reference_name}" in role.read_text(encoding="utf-8")
     reference = target / "references" / reference_name
     assert reference.is_file(), f"Branch review requires the missing reference {reference_name}"
-    assert reference.read_text(encoding="utf-8") == canonical.decode("utf-8").replace(
-        "${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}"
-    )
+    expected = canonical.decode("utf-8").replace("${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}")
+    if reference_name == "branch_review_wave_b.md":
+        assert "model **opus**" in expected
+        expected = expected.replace("model **opus**", "model **gpt-6.2-sol**")
+    assert reference.read_text(encoding="utf-8") == expected
     assert source.read_bytes() == canonical
 
 

@@ -57,6 +57,16 @@ _COMMON_CODEX_TRANSFORMS = (
     ("ToolSearch", "tool search"),
 )
 _AGENT_CALL = re.compile(r"Agent\((?P<role>[a-z0-9][a-z0-9-]*)\)")
+# Strong, Mid and Small in shared/host-t3.md.
+_CODEX_MODEL_BY_CLAUDE_PIN = {
+    "opus": "gpt-6.2-sol",
+    "sonnet": "gpt-6.1-terra",
+    "haiku": "gpt-6-luna",
+}
+_CLAUDE_MODEL_PIN = re.compile(
+    r"(?P<prefix>\bmodel(?::[ \t]*|[ \t]+)(?:\*\*|`)?)(?P<pin>opus|sonnet|haiku)(?![\w-])",
+    re.I,
+)
 # Codex names T3 tools by their bare name on the `t3-code` or `t3-code-direct` server.
 _T3_TOOL = re.compile(r"mcp__t3-code__(?P<tool>[a-z0-9_]+)")
 _SUPPORTED_HOOK_EVENT_MOVES = frozenset(
@@ -774,6 +784,11 @@ def _adapt_contents(spec: CodexPackageSpec, source_path: Path, contents: str) ->
             )
     for source, replacement in _COMMON_CODEX_TRANSFORMS:
         rendered_contents = rendered_contents.replace(source, replacement)
+    if source_path.suffix.lower() == ".md":
+        rendered_contents = _CLAUDE_MODEL_PIN.sub(
+            lambda match: match["prefix"] + _CODEX_MODEL_BY_CLAUDE_PIN[match["pin"].lower()],
+            rendered_contents,
+        )
     rendered_contents = _T3_TOOL.sub(r"\g<tool>", rendered_contents)
     return _AGENT_CALL.sub(
         lambda match: _adapt_agent_call(spec, source_path, match), rendered_contents

@@ -89,6 +89,18 @@ Give effort through the reasoning option the chosen model lists in `orchestrator
 
 An orchestrate unit runs on the orchestrator's own provider and model (`inheritedProviderInstanceId`, `inheritedModel`) unless the unit names `t3:<providerInstanceId>/<model>`, the run's `## Providers` section in `state.md` assigns one, or CLAUDE.md has a line `T3 worker: <providerInstanceId>/<model>`. `/orchestrate`'s `phases/providers.md` fills that section.
 
+### Codex worker subagent authorization
+
+When a T3 Codex child runs a skill that calls for native subagents, the worker needs the user's permission to spawn them. The worker brief should identify the skill. Permission comes from the user or instructions the worker loads, such as its global `AGENTS.md` or the target repo's `AGENTS.md`.
+
+Check the selected instance's effective Codex home. Codex loads `AGENTS.override.md` first, then falls back to `AGENTS.md`; the default directory is `~/.codex` when `CODEX_HOME` is unset. Another provider instance can run with a different home or environment. Use the instance's configured paths when available and ask the user to verify the location when they are unknown. Inspect instructions for equivalent permission and avoid including unrelated rule contents in the gate. When permission is missing or unverified, offer this text:
+
+```markdown
+## Native Subagents in Delegated Tasks
+
+I authorize native subagents (`spawn_agent`) in tasks that a parent agent or orchestrator delegates to you, such as T3 child threads. This standing permission comes from me, the user. When a delegated skill calls for native subagents, spawn them as the skill says. Use `spawn_agent` for these steps.
+```
+
 ## GitHub reads: reply fields
 
 Observed replies, for agents that map them onto `gh pr ... --json` names:

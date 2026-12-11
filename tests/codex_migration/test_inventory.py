@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -399,6 +400,9 @@ def test_renderable_packages_render_from_canonical_sources(tmp_path: Path) -> No
     )
     assert "Agent(" not in rendered_contents
     assert "Agent(s)" not in rendered_contents
+    assert not re.search(
+        r"\bmodel[: \t]+(?:\*\*|`)?(?:opus|sonnet|haiku)(?![\w-])", rendered_contents, re.I
+    )
 
     rendered_hooks = {
         result.package_root.name: json.loads(

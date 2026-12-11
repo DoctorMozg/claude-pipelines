@@ -69,6 +69,17 @@ class TestHostT3:
         assert "Outside T3" in text
         assert "never fail a run" in text
 
+    def test_orchestrate_surfaces_codex_subagent_authorization_at_the_gate(self) -> None:
+        host = HOST_T3.read_text("utf-8")
+        providers = (
+            PLUGINS_DIR / "mz-orchestrate/skills/orchestrate/phases/providers.md"
+        ).read_text("utf-8")
+        assert "## Native Subagents in Delegated Tasks" in host
+        assert "I authorize native subagents (`spawn_agent`)" in host
+        assert 'host-t3.md, "Codex worker subagent authorization"' in providers
+        assert "AGENTS.md" in providers
+        assert "gate.md" in providers
+
 
 def test_detects_a_skill_missing_its_grant() -> None:
     body = "Call `mcp__t3-code__send_to_user` (see shared/host-t3.md).\n"
