@@ -2,7 +2,7 @@
 
 # Mozg Governance (`mz-gov`)
 
-mz-gov turns a substantial design decision into a reviewed, durable record: an ADR, RFD or design doc in `docs/`, with an AI-provenance block and a human's recorded sign-off. It's for solo developers and small teams building with AI coding agents who want the reasoning behind agent-proposed changes written down and approved by a person. `/govern` first asks you what you want from the decision and researches the code and the options, then routes it to the right artifact and pressure-tests it with a critic panel before asking for sign-off. `/gov-program` governs a whole architecture as one design doc plus child ADRs that cover it fully, and `/gov-design-sync` rebuilds that doc when its ADRs change. `/gov-init` installs a CLAUDE.md policy that tells Claude to run `/govern` on its own, and `/gov-review` audits the records you already have one at a time. `/gov-validate` checks them all together for conflicts and gaps.
+mz-gov turns a substantial design decision into a reviewed, durable record: an ADR, RFD or design doc in `docs/`, with an AI-provenance block and a human's recorded sign-off. It's for solo developers and small teams building with AI coding agents who want the reasoning behind agent-proposed changes written down and approved by a person. `/govern` first asks you what you want from the decision and researches the code and the options, then routes it to the right artifact and pressure-tests it with a critic panel before asking for sign-off. `/gov-program` governs a whole architecture as one design doc plus child ADRs that cover it fully, and `/gov-design-sync` rebuilds that doc when its ADRs change. `/gov-backfill` mines an existing ungoverned repository — code, git log, `.mz/` memory/tasks, and Claude/Codex/Antigravity session history — using parallel subagents, clusters decisions by meaning at any project scale, puts every heavy ADR through the full critic panel, and writes the human-signed ADR set. `/gov-init` installs a CLAUDE.md policy that tells Claude to run `/govern` on its own, and `/gov-review` audits the records you already have one at a time. `/gov-validate` checks them all together for conflicts and gaps.
 
 **Works in:** Claude Code and Cowork. Installing mz-gov also installs `mz-base`, whose researchers `govern` and `gov-program` dispatch. `govern`, `gov-program`, `gov-design-sync`, `gov-review` and `gov-validate` dispatch agents, which claude.ai chat doesn't load. `gov-init` dispatches none but edits `CLAUDE.md` on disk, so run it in Claude Code.
 
@@ -50,6 +50,7 @@ Critics, claim auditors and probe agents use new instances with explicit drafts,
 | **gov-program**     | `/gov-program`     | `<goal> \| from:<path> \| resume[:<task_name>]`                           | A design doc in `docs/design/` plus child ADRs in `docs/decisions/`, each with provenance and sign-off |
 | **gov-design-sync** | `/gov-design-sync` | `<docs/design/NNNN-slug.md>`                                              | The design doc rewritten in place after sign-off, with a revision line and a restamped index           |
 | **gov-validate**    | `/gov-validate`    | `[docs dir] [no-code]`                                                    | A ranked report in `.mz/reviews/`, with a next command for each finding                                |
+| **gov-backfill**    | `/gov-backfill`    | `[scope] [with-design] [no-history] [resume[:<task_name>]] [advisor:off]` | Retroactive ADRs in `docs/decisions/` (plus optional cluster design docs), clustered by meaning        |
 
 ## The govern pipeline
 
@@ -164,6 +165,33 @@ There's no approval gate, since nothing is edited. If a check can't run, the rep
 /gov-validate docs no-code
 ```
 
+## Backfilling an existing repository
+
+```
+/gov-backfill [scope] [with-design] [no-history]
+  │
+  ├─ Phase 0: Setup & resume check
+  ├─ Phase 1: Discover
+  │     ├─ gov-history.py discover — repo inventory, git signals, .mz/, redacted Claude/Codex/Antigravity chunks
+  │     └─ gov-archaeologist (sonnet, parallel waves ≤6) — code slices + history digests → discovery/*.md
+  ├─ Phase 2: Cluster & Gate 1
+  │     ├─ gov-clusterer (opus) — semantic clusters scaled to project size (no fixed cap) → ledger.md
+  │     ├─ optional missing-rationale questions (with advisor consult) → rationale_notes.md
+  │     └─ Gate 1: disclose history sources, clusters & decisions (Approve / Reject / feedback)
+  ├─ Phase 3: Draft, critique, consistency & coverage
+  │     ├─ gov-router (sonnet) → template + weight per decision
+  │     ├─ full critic panel per heavy ADR (4 opus critics + synthesizer) & quick critic per light ADR
+  │     ├─ gov-critic-consistency (opus) — within-cluster & cross-cluster consistency
+  │     ├─ pipeline-researcher (sonnet) — codebase coverage check against drafted ADRs
+  │     └─ optional (with-design): gov-design-composer + claim audit & blind probe per cluster
+  ├─ Phase 4: Gate 2 (per-cluster sign-off, resumable)
+  │     └─ one Approve/Reject per semantic cluster (revise named ADRs, drop cluster, or abort)
+  └─ Phase 5: Record
+        └─ provenance, human_signoff, write ADRs (and optional design docs), resolve links, graph/check
+```
+
+`/gov-backfill` writes ADRs only (`docs/decisions/`) by default; pass `with-design` to also generate one covering design doc per semantic cluster in `docs/design/`. Pass `no-history` to skip external Claude Code, Codex, and Antigravity session directories. `resume` picks up cleanly at the next unsigned cluster or unfinished phase.
+
 ## Artifacts and where they live
 
 | Artifact                      | Location                        | When                                                         |
@@ -198,6 +226,8 @@ All agents are pipeline-only: the skills dispatch them, and you don't call them 
 | `gov-coverage-answerer`      | sonnet | Answers probe questions from the listed sources alone                                       |
 | `gov-critic-consistency`     | opus   | Finds sibling ADRs that conflict, overlap or contradict a given                             |
 | `gov-thread-finder`          | sonnet | Lists open threads no record closes, and proposed records left unsigned                     |
+| `gov-archaeologist`          | sonnet | Mines architectural decisions from one code slice or redacted history digest                |
+| `gov-clusterer`              | opus   | Merges archaeology reports into semantic clusters and a deduplicated backfill ledger        |
 
 ## Usage
 
@@ -240,11 +270,20 @@ Check all records together for conflicts, broken links, stale design docs, unrec
 /gov-validate no-code
 ```
 
+Backfill ADRs for an existing ungoverned repository (or one subsystem), mining code, git, `.mz/`, and auto-detected Claude/Codex/Antigravity project history. Add `with-design` to also compose one design doc per semantic cluster, or `no-history` to skip external session transcripts:
+
+```
+/gov-backfill
+/gov-backfill auth and billing with-design
+/gov-backfill no-history
+/gov-backfill resume
+```
+
 ## T3 Code
 
 Everything here is optional and happens only when the session runs in T3 Code, including this plugin installed in Codex under T3, and anywhere else nothing changes.
 
-- `/govern`, `/gov-init`, `/gov-program` and `/gov-design-sync` show their approval gate's artifact in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
+- `/govern`, `/gov-init`, `/gov-program`, `/gov-design-sync` and `/gov-backfill` show their approval gate's artifact in full through T3's `send_to_user` tool instead of a plain chat message. Over 4000 characters, a message goes out as a short summary plus the artifact's path.
 - `/govern` adds one critic from the other model family to each discuss iteration, Codex when the run is on Claude and Claude Opus when it is on OpenAI. It reads the draft, routing, brief and research and covers the four lenses (considered options, one-way vs two-way door, downstream impact, unstated premises). It is advisory: a finding no lens critic raised counts as `Optional:` at most, and its verdict never enters the panel aggregate. When it fails, the run goes on. Passing `reviewer-family:claude` skips it. For a different reviewer, add `T3 cross reviewer: <provider>/<model>` to your project's `CLAUDE.md`. Once a provider hits its usage limit, it is skipped until its reset time, recorded in `.mz/t3-providers.md`.
 - When `/govern` and `/gov-program` each ask the advisor first when they have questions for you or are unsure how to proceed. Each sends a short context packet to an advisor on a stronger model, which settles what the code and research can answer. The choices that are yours still come to you, with its suggestion marked as recommended. Under T3 the advisor is from the other model family (GPT-6.2 Astra when the run is on Claude, Claude Fable 5.2 when it is on OpenAI). Elsewhere it is `pipeline-advisor` on Fable, or Astra in Codex. Either way it runs at most twice per phase. Skip it with `advisor:off`, or set `T3 advisor: <provider>/<model>` in your project's `CLAUDE.md`.
 
@@ -267,6 +306,8 @@ To remove it, run `/gov-init project --uninstall` or `/gov-init global --uninsta
 `gov-program` uses `pipeline-web-researcher` for `prior-art`, `api` and `options` topics: up to three researchers in its first phase, then the per-decision topics you approve at Gate 1, in waves of at most six. Its queries name the technologies and problems in your goal, and the researcher gets the brief with your answers. `gov-design-sync` does no web research. Code isn't sent to search by any of them.
 
 `gov-validate` does no web research either. Its `pipeline-researcher` dispatch asks only for architectural choices with evidence in the repository, and it is left out with `no-code`.
+
+`gov-backfill` reads the repository, git history, `.mz/` files, and (unless `no-history` is set) project-matched session transcripts under `~/.claude/projects/`, `~/.codex/sessions/`, `~/.gemini/antigravity/brain/`, and `~/.t3/userdata/providers/antigravity/*/antigravity-acp/brain/` via `scripts/gov-history.py`. Everything is read-only, makes no network calls, redacts `<private>...</private>` blocks and common secret patterns before writing digests under `.mz/task/`, and discloses every source root and redaction count at Gate 1. Nothing is written to `docs/` until every active cluster passes Gate 2 sign-off.
 
 - **Under T3 Code, `/govern` can send your decision draft to another provider.** The extra critic receives the draft, routing, brief and research files' text and runs under another installed agent's own account and provider (OpenAI for Codex). `reviewer-family:claude` turns it off. The T3 tools are a local MCP server. Quota state goes to `.mz/t3-providers.md`.
 - **The advisor can send context to another provider under T3 Code.** Its packet (the goal, decisions so far, the question and short code excerpts) goes to an agent of the other model family, under that agent's own account. `advisor:off` turns it off.

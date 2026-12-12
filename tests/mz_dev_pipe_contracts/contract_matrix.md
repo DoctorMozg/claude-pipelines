@@ -37,8 +37,10 @@ Cell legend: `X` = required (the agent file MUST mention this token), `.` = not 
 | gov-coverage-answerer         |  X   |         .          |       X       |    X    |       .       |       .       |
 | gov-critic-consistency        |  X   |         X          |       X       |    X    |       X       |       X       |
 | gov-thread-finder             |  X   |         X          |       X       |    X    |       .       |       .       |
+| gov-archaeologist             |  X   |         X          |       X       |    X    |       .       |       .       |
+| gov-clusterer                 |  X   |         X          |       X       |    X    |       .       |       .       |
 
-Cell count: 77 required cells across 18 agents (4 STATUS per agent, one fewer for each researcher; VERDICT cells for the review-style agents only).
+Cell count: 109 required cells across 26 agents (4 STATUS per agent, one fewer for each researcher and blind answerer; VERDICT cells for the review-style agents only).
 
 ## Notes
 

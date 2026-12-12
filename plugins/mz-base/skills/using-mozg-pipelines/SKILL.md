@@ -75,6 +75,7 @@ Routing table. Phrases are indicative, not exact matches.
 | "sync the design doc", "the ADRs changed", "update the design from its ADRs"                                              | gov-design-sync                                                | mz-gov           |
 | "design this system with ADRs", "split this design into ADRs", "ADRs for a whole architecture"                            | gov-program                                                    | mz-gov           |
 | "validate our ADRs", "do our ADRs contradict each other", "what decisions are we missing"                                 | gov-validate                                                   | mz-gov           |
+| "backfill ADRs", "bootstrap ADRs for this repo", "document existing decisions"                                            | gov-backfill                                                   | mz-gov           |
 | "roast this code", "make fun of this PR", "character roast"                                                               | do-roast                                                       | mz-funny         |
 | "design a UI for X", "design spec", "UX spec"                                                                             | design-document                                                | mz-design        |
 | "init vault", "bootstrap obsidian", "set up a knowledge base"                                                             | obsidian-init                                                  | mz-knowledge     |

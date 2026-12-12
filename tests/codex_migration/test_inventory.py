@@ -63,8 +63,8 @@ def test_migration_plan_covers_the_canonical_marketplace() -> None:
         "mz-orchestrate",
         "mz-workspace",
     )
-    assert sum(len(package.skill_sources) for package in packages) == 54
-    assert sum(len(package.role_sources) for package in packages) == 105
+    assert sum(len(package.skill_sources) for package in packages) == 55
+    assert sum(len(package.role_sources) for package in packages) == 107
     assert {
         package.plan.name
         for package in packages

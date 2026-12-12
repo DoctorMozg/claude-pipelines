@@ -63,8 +63,8 @@ def test_antigravity_plan_matches_marketplace_and_counts() -> None:
 
     total_skills = sum(len(pkg.skill_sources) for pkg in packages)
     total_roles = sum(len(pkg.role_sources) for pkg in packages)
-    assert total_skills == 55
-    assert total_roles == 105
+    assert total_skills == 56
+    assert total_roles == 107
 
 
 def test_blocked_packages_refuse_antigravity_spec(tmp_path: Path) -> None:
