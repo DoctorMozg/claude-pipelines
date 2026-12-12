@@ -5,15 +5,27 @@
 <p align="center">
   <a href="https://github.com/DoctorMozg/claude-pipelines/actions/workflows/pre-commit.yml"><img src="https://img.shields.io/github/actions/workflow/status/DoctorMozg/claude-pipelines/pre-commit.yml?branch=master&amp;label=checks&amp;logo=github&amp;style=flat" alt="checks" /></a>
   <a href="https://github.com/DoctorMozg/claude-pipelines/releases"><img src="https://img.shields.io/github/v/release/DoctorMozg/claude-pipelines?sort=semver&amp;logo=github&amp;label=release&amp;style=flat" alt="GitHub release" /></a>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/Claude%20Code-A44716?style=flat&amp;logo=claude" alt="Claude Code" /></a>
-  <a href="plugins/mz-base/shared/review-isolation.md#qualify-the-execution-path"><img src="https://img.shields.io/badge/Codex-30343B?style=flat" alt="Codex" /></a>
-  <a href="plugins/mz-base/shared/host-t3.md"><img src="https://img.shields.io/badge/T3%20Code-6445A3?style=flat" alt="T3 Code" /></a>
+  <a href="#claude-code"><img src="https://img.shields.io/badge/Claude%20Code-A44716?style=flat&amp;logo=claude" alt="Claude Code" /></a>
+  <a href="#codex"><img src="https://img.shields.io/badge/Codex-30343B?style=flat" alt="Codex" /></a>
+  <a href="#antigravity-agy"><img src="https://img.shields.io/badge/Antigravity-1A73E8?style=flat" alt="Antigravity" /></a>
+  <a href="#t3-code-multi-vendor-host"><img src="https://img.shields.io/badge/T3%20Code-6445A3?style=flat" alt="T3 Code" /></a>
   <a href="#plugins"><img src="https://img.shields.io/badge/Marketplace-6445A3?style=flat" alt="Plugin marketplace" /></a>
   <a href="plugins/mz-orchestrate/README.md"><img src="https://img.shields.io/badge/Orchestration-126B67?style=flat" alt="Agent orchestration" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1D5EAA?style=flat" alt="License: Apache-2.0" /></a>
 </p>
 
-Multi-agent plugins for [Claude Code](https://claude.com/claude-code). Autonomous development pipelines, code review, deep research, and writing, all as slash commands.
+Multi-agent plugins for [Claude Code](https://claude.com/claude-code), [Codex](https://openai.com/codex), and [Antigravity](https://antigravity.google) (`agy`), with optional multi-vendor orchestration under T3 Code. Autonomous development pipelines, code review, deep research, and writing, all as slash commands.
+
+<p align="center"><img src="assets/gifs/multi-cli.gif" alt="One canonical mozg-pipelines repository installs natively into Claude Code via marketplace, renders portable packages with hook bridges for Codex, and installs native plugins, subagents and hooks.json for Antigravity, with T3 Code combining all three vendors in one /orchestrate review panel" width="100%"></p>
+
+| CLI / Host                                                  | Plugins                 | How it installs                                                | Notes                                                                                                                                                                          |
+| ----------------------------------------------------------- | ----------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [**Claude Code**](#claude-code)                             | 14 / 14                 | Native plugin marketplace (`claude plugin`)                    | Full support for all skills, subagents, hooks and `/orchestrate` backends                                                                                                      |
+| [**Antigravity (`agy`)**](#antigravity-agy)                 | 12 / 14                 | Native plugin renderer (`mozg_pipelines.antigravity`)          | Native `agents/*.md` (100 subagents), root `hooks.json`, `optimize` via `Workspace="branch"`, `agy -p` memory curator; `mz-rules` and `mz-orchestrate` blocked                 |
+| [**Codex**](#codex)                                         | 12 / 14                 | Portable renderer + hook bridge (`mozg_pipelines.codex_hooks`) | Role prompts bundled under `skills/*/references/roles/`, hook bridge for `mz-memory`/`mz-handoff`/`mz-knowledge`; `optimize` excluded, `mz-rules` and `mz-orchestrate` blocked |
+| [**T3 Code**](#t3-code-multi-vendor-host) *(optional host)* | Adds multi-vendor layer | Auto-detected via `t3-code` MCP server                         | Cross-family reviewers, advisor delegation, HTML summaries, and multi-vendor `/orchestrate` review panels across Claude, Codex and Antigravity                                 |
+
+See [Quick Start & Installation](#quick-start) below for setup commands for every CLI.
 
 ## Workflows
 
@@ -225,6 +237,10 @@ flowchart LR
 
 ## Quick Start
 
+Install the same canonical suite into [Claude Code](#claude-code), [Antigravity (`agy`)](#antigravity-agy), or [Codex](#codex), and optionally run inside [T3 Code](#t3-code-multi-vendor-host) to combine multiple agent vendors in one workflow.
+
+### Claude Code
+
 ```bash
 # Add the marketplace
 claude plugin marketplace add DoctorMozg/claude-pipelines
@@ -248,7 +264,61 @@ claude plugin install mz-workspace      # Query dependencies across repositories
 
 Installing a plugin also installs the plugins it declares as dependencies. `mz-dev-pipe`, `mz-dev-git` and `mz-creative` bring in `mz-base`. `mz-research-pipe` brings in `mz-base` and `mz-dev-pipe`. `mz-gov` brings in `mz-base`. `mz-orchestrate` brings in `mz-base`, `mz-dev-pipe`, `mz-dev-git` and `mz-creative`.
 
-After installation, skills are available as slash commands:
+### Antigravity (`agy`)
+
+Clone this repository once (requires Python 3.12+ with `uv` or `pip install -e .`), then render and install all 12 supported plugins natively into `~/.gemini/config/plugins/`:
+
+```bash
+git clone https://github.com/DoctorMozg/claude-pipelines.git
+cd claude-pipelines
+uv sync
+
+# Render and install all 12 native Antigravity plugins (skills, subagents, hooks.json)
+# Add --prune-skills-json if you previously pointed ~/.gemini/config/skills.json at raw plugins/*/skills
+PYTHONPATH=src uv run python -m mozg_pipelines.antigravity install --all --prune-skills-json
+
+# Verify installation and run agy plugin validate --strict
+PYTHONPATH=src uv run python -m mozg_pipelines.antigravity doctor
+agy plugin list
+```
+
+To render a single plugin into a custom folder without installing, or uninstall later:
+
+```bash
+PYTHONPATH=src uv run python -m mozg_pipelines.antigravity render mz-dev-pipe --output /tmp/mz-dev-pipe --validate-agy
+PYTHONPATH=src uv run python -m mozg_pipelines.antigravity uninstall --all
+```
+
+Converted `mz-memory` hooks run memory and lesson curation through `agy -p --json-schema`; set `MZ_MEMORY_COMPRESS=0` to opt out.
+
+### Codex
+
+Clone this repository once, then render any of the 12 supported plugins into a portable Codex package and register hooks for hook-bearing plugins (`mz-memory`, `mz-handoff`, `mz-knowledge`):
+
+```bash
+git clone https://github.com/DoctorMozg/claude-pipelines.git
+cd claude-pipelines
+uv sync
+
+# Render a single plugin package (example: mz-dev-pipe and its dependency mz-base)
+PYTHONPATH=src uv run python -m mozg_pipelines.codex_hooks render mz-base --output /tmp/codex-plugins/mz-base
+PYTHONPATH=src uv run python -m mozg_pipelines.codex_hooks render mz-dev-pipe --output /tmp/codex-plugins/mz-dev-pipe
+
+# For hook-bearing plugins (mz-memory, mz-handoff, mz-knowledge), register hooks safely in ~/.codex/hooks.json
+PYTHONPATH=src uv run python -m mozg_pipelines.codex_hooks render mz-memory --output /tmp/codex-plugins/mz-memory
+PYTHONPATH=src uv run python -m mozg_pipelines.codex_hooks install /tmp/codex-plugins/mz-memory
+PYTHONPATH=src uv run python -m mozg_pipelines.codex_hooks doctor --live
+```
+
+Open `/hooks` in Codex after `install` to review and trust the registered hook definitions. Converted `mz-memory` installations enable Codex curation by default (`MZ_MEMORY_COMPRESS=0` opts out). Enable the rendered plugin directories in Codex's plugin manager (`mz-base` first for plugins that declare dependencies in `mozg-dependencies.json`).
+
+### T3 Code (Multi-Vendor Host)
+
+No extra setup is required inside T3 Code: skills detect the `t3-code` MCP server automatically ([shared host contract](plugins/mz-base/shared/host-t3.md)). Under T3 Code, `/build`, `/debug`, `/polish`, and `/review-branch` add a cross-family reviewer by default, and `/orchestrate` lets you assign workers, merges, and **multi-vendor review panels** across Claude, Codex, and Antigravity (for example, `reviews claude, codex, antigravity` at the DAG gate or `T3 reviewer: codex/gpt-6.2-sol, antigravity/gemini-4-neon` in your project instructions).
+
+### Running Skills
+
+After installation, skills are available as slash commands across every supported CLI:
 
 ```
 /build implement OAuth2 PKCE flow for the auth module
@@ -271,7 +341,7 @@ Standalone agents and skills for everyday development. No pipeline orchestration
 
 3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 5 shared pipeline agents (pipeline-researcher, pipeline-blind-reviewer, code-lens-over-engineering, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
 
-Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls, and neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude and Codex requirements and controlled fallbacks.
+Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls, and neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude, Codex and Antigravity requirements and controlled fallbacks.
 
 **[Full documentation](plugins/mz-base/)**
 
@@ -470,7 +540,7 @@ Cross-session project memory that persists knowledge automatically. It injects o
 | **memory-note**     | `/memory-note [--log \| --lesson] <note>` | Pins a note through an approval gate, or saves a lesson to the Inbox without one      |
 | **lessons-promote** | `/lessons-promote [<ids>]`                | Turns recurring lessons into CLAUDE.md or `.claude/rules/` rules, one gate per lesson |
 
-Background curation and compression run `claude -p` on your account, and `MZ_MEMORY_COMPRESS=0` turns both off.
+Background curation and compression run `claude -p` (or `codex exec` / `agy -p` in rendered Codex/Antigravity plugins) on your account, and `MZ_MEMORY_COMPRESS=0` turns both off.
 
 Pairs with `mz-dev-pipe` agents that have native `memory: project` for per-agent persistent memory.
 

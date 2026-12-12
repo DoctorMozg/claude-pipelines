@@ -1,0 +1,224 @@
+<!doctype html>
+<!--
+  README GIF: multi-CLI support. One canonical repository renders and installs cleanly into
+  Claude Code (native marketplace), Codex (portable packages + hook bridge), and Antigravity
+  (native plugins, agents, root hooks.json), with T3 Code combining vendors for review panels.
+  Gold marks the single traveling signal lighting each CLI row in sequence.
+  Render: ./render.sh multi-cli   Duration: 13 s + hold.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>multi-cli GIF</title>
+<link rel="stylesheet" href="kit/fonts.css">
+<link rel="stylesheet" href="kit/tokens.css">
+<link rel="stylesheet" href="video.css">
+<link rel="stylesheet" href="gif.css">
+<style>
+  .src-box {
+    inset-inline-start: 0; inset-block-start: 112px; inline-size: 444px; block-size: 396px;
+    box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between;
+    padding: 24px 28px;
+  }
+  .src-head { display: flex; align-items: center; gap: 16px; }
+  .src-meta {
+    border-block-start: 2px solid var(--rule); padding-block-start: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .src-meta span { font-size: 28px; line-height: 36px; color: var(--ink-soft); }
+  .src-meta b { color: var(--ink); font-weight: 700; }
+
+  .cli-row {
+    inset-inline-start: 640px; inline-size: 1152px; block-size: 156px; box-sizing: border-box;
+    padding: 20px 28px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .cli-top { display: flex; align-items: center; gap: 16px; }
+  .cli-top .cli-mode { margin-inline-start: 8px; }
+  .cli-top .g-status { margin-inline-start: auto; }
+  .cli-bot {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 20px;
+    border-block-start: 2px solid var(--rule); padding-block-start: 12px;
+  }
+  .cli-cmd { font-family: var(--font-code); font-size: 24px; line-height: 32px; color: var(--read-text); white-space: nowrap; }
+  .cli-cap { font-size: 24px; line-height: 32px; color: var(--ink-dim); white-space: nowrap; }
+
+  .t3-bar {
+    inset-inline-start: 0; inset-block-start: 632px; inline-size: 1792px; block-size: 96px;
+    box-sizing: border-box; padding: 0 28px;
+    display: flex; align-items: center; gap: 20px;
+  }
+  .t3-bar .t3-copy { font-size: 30px; line-height: 38px; color: var(--ink-soft); white-space: nowrap; }
+  .t3-bar .t3-copy b { color: var(--ink); font-weight: 700; }
+  .t3-bar .g-verdict { margin-inline-start: auto; font-size: 34px; padding: 10px 22px; }
+</style>
+</head>
+<body class="v-card">
+<div class="g-stage">
+  <div class="g-body" id="body">
+    <svg class="g-draw" viewBox="0 0 1792 744" width="1792" height="744">
+      <path d="M444 310 H542 V100 H640" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path d="M444 310 H640" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path d="M444 310 H542 V520 H640" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path d="M222 508 V632" stroke="var(--rule-strong)" stroke-width="3" fill="none"/>
+      <path id="p1" d="M444 310 H542 V100 H640" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="p2" d="M444 310 H640" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="p3" d="M444 310 H542 V520 H640" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <path id="p4" d="M222 508 V632" stroke="var(--ink)" stroke-width="4" fill="none"/>
+      <circle id="bead" r="13" fill="var(--signal)" stroke="var(--bg)" stroke-width="4"/>
+    </svg>
+
+    <div class="g-box src-box" id="src">
+      <div>
+        <span class="g-label">Single source</span>
+        <div class="src-head" style="margin-block-start:10px">
+          <i data-icon="layers"></i>
+          <span class="g-title">mozg-pipelines</span>
+        </div>
+      </div>
+      <div class="src-meta">
+        <span><b>14</b> plugins · <b>55</b> skills</span>
+        <span><b>105</b> agents · hooks · scripts</span>
+        <span>shared isolation &amp; T3 contracts</span>
+      </div>
+      <span class="g-pin read">Canonical plugins/</span>
+    </div>
+
+    <div class="g-box cli-row is-idle" id="c1" style="top:22px">
+      <div class="cli-top">
+        <i data-icon="hammer"></i>
+        <span class="g-title">Claude Code</span>
+        <span class="g-pin cli-mode">Marketplace</span>
+        <span class="g-status idle" id="st1">waiting</span>
+      </div>
+      <div class="cli-bot">
+        <span class="cli-cmd">claude plugin install mz-dev-pipe</span>
+        <span class="cli-cap">14 plugins · native hooks &amp; agents</span>
+      </div>
+    </div>
+
+    <div class="g-box cli-row is-idle" id="c2" style="top:232px">
+      <div class="cli-top">
+        <i data-icon="cpu"></i>
+        <span class="g-title">Codex</span>
+        <span class="g-pin cli-mode">Renderer + hook bridge</span>
+        <span class="g-status idle" id="st2">waiting</span>
+      </div>
+      <div class="cli-bot">
+        <span class="cli-cmd">python -m mozg_pipelines.codex_hooks render</span>
+        <span class="cli-cap">12 plugins · role prompts · bridge</span>
+      </div>
+    </div>
+
+    <div class="g-box cli-row is-idle" id="c3" style="top:442px">
+      <div class="cli-top">
+        <i data-icon="zap"></i>
+        <span class="g-title">Antigravity</span>
+        <span class="g-pin cli-mode">Native plugin renderer</span>
+        <span class="g-status idle" id="st3">waiting</span>
+      </div>
+      <div class="cli-bot">
+        <span class="cli-cmd">python -m mozg_pipelines.antigravity install --all</span>
+        <span class="cli-cap">12 plugins · 100 agents · hooks</span>
+      </div>
+    </div>
+
+    <div class="g-box t3-bar is-idle" id="t3">
+      <i data-icon="workflow"></i>
+      <span class="g-pin">T3 Code</span>
+      <span class="t3-copy">Mix <b>Claude + Codex + Antigravity</b> in one <code>/orchestrate</code> review panel</span>
+      <span class="g-status idle" id="st4" style="margin-inline-start:auto">multi-vendor</span>
+      <span class="g-verdict" id="verdict" style="display:none">3 CLIs · 1 SUITE</span>
+    </div>
+  </div>
+</div>
+<script src="/__ffkit/ffkit-page.js"></script>
+<script src="stage.js"></script>
+<script src="gif.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CMDS = [
+  { at: 0.3, text: "claude plugin install mz-dev-pipe" },
+  { at: 3.4, text: "python -m mozg_pipelines.codex_hooks install /tmp/pkg" },
+  { at: 6.6, text: "python -m mozg_pipelines.antigravity install --all" },
+  { at: 9.8, text: "/orchestrate reviews claude, codex, antigravity" },
+];
+const TARGETS = [
+  { row: "c1", path: "p1", status: "st1", start: 0.8, done: 2.8, okText: "14 / 14 ready" },
+  { row: "c2", path: "p2", status: "st2", start: 3.8, done: 5.8, okText: "12 / 14 ready" },
+  { row: "c3", path: "p3", status: "st3", start: 7.0, done: 9.0, okText: "12 / 14 ready" },
+];
+
+G.start({
+  cmd: CMDS[0].text,
+  duration: 13,
+  steps: [
+    { at: 0, caption: "One plugin repository targets Claude Code natively" },
+    { at: 3.4, caption: "Codex renders portable packages with hook bridges" },
+    { at: 6.6, caption: "Antigravity installs native plugins, agents and hooks" },
+    { at: 9.8, caption: "Run the same commands — or combine vendors under T3 Code" },
+  ],
+  setup() {},
+  render(t, p, f, s) {
+    const { seg, draw, EASE } = G;
+    const cur = [...CMDS].reverse().find((c) => t >= c.at) || CMDS[0];
+    const typing = G.type(s.g.cmdNode, cur.text, t, cur.at, 0.032);
+    s.g.cursor.style.opacity = t < 0.3 || typing ? 1 : 0;
+
+    let beadPt = null;
+    let beadVisible = false;
+
+    TARGETS.forEach((tg) => {
+      const k = seg(t, tg.start, 1.3, EASE.track);
+      const pt = draw($(tg.path), k);
+      const active = t >= tg.start && t < tg.done;
+      const done = t >= tg.done;
+      if (active) {
+        beadPt = pt;
+        beadVisible = true;
+      }
+      const row = $(tg.row);
+      row.classList.toggle("is-idle", !active && !done);
+      row.classList.toggle("is-turn", active);
+      row.classList.toggle("is-ok", done);
+
+      const st = $(tg.status);
+      st.classList.toggle("idle", !active && !done);
+      st.classList.toggle("live", active);
+      st.classList.toggle("ok", done);
+      st.textContent = done ? tg.okText : active ? "installing" : "waiting";
+    });
+
+    const t3k = seg(t, 9.8, 0.9, EASE.track);
+    const t3pt = draw($("p4"), t3k);
+    const t3Active = t >= 9.8 && t < 11.2;
+    const t3Done = t >= 11.2;
+    if (t3Active) {
+      beadPt = t3pt;
+      beadVisible = true;
+    }
+    const t3 = $("t3");
+    t3.classList.toggle("is-idle", !t3Active && !t3Done);
+    t3.classList.toggle("is-turn", t3Active);
+    t3.classList.toggle("is-ok", t3Done);
+
+    const st4 = $("st4");
+    const verdict = $("verdict");
+    st4.style.display = t3Done ? "none" : "inline-flex";
+    st4.classList.toggle("idle", !t3Active);
+    st4.classList.toggle("live", t3Active);
+    st4.textContent = t3Active ? "combining" : "multi-vendor";
+    verdict.style.display = t3Done ? "inline-flex" : "none";
+
+    const bead = $("bead");
+    if (beadPt && beadVisible) {
+      bead.setAttribute("cx", beadPt.x);
+      bead.setAttribute("cy", beadPt.y);
+      bead.style.opacity = 1;
+    } else {
+      bead.style.opacity = 0;
+    }
+  },
+});
+</script>
+</body>
+</html>
