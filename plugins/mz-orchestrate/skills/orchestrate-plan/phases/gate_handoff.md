@@ -6,7 +6,7 @@ This gate approves the plan and its DAG together. `/orchestrate` accepts that ap
 
 ## Step 1: Build the gate
 
-Check that no unresolved material decision prevents dispatch, except a decision explicitly assigned to a worker that depends on named evidence. Resolve blockers through the existing interview and review flow. Run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` before reading or rendering the artifacts and again after writing the gate. Compare both results with `reviewed_plan_sha256` and `reviewed_dag_sha256`. A missing or mismatching digest requires lint and a fresh qualified review before approval.
+Check that no unresolved material decision prevents dispatch, except a decision explicitly assigned to a worker that depends on named evidence. Resolve blockers through the interview and review flow for the saved mode. Run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` before reading or rendering the artifacts and again after writing the gate. Compare both results with `reviewed_plan_sha256` and `reviewed_dag_sha256`. A missing or mismatching digest requires lint and a fresh qualified review before approval.
 
 Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
 
@@ -63,7 +63,7 @@ Planning so far: <researchers> researchers, the planner and <review_round> revie
 
 ## Step 2: The plan gate
 
-**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
+**This orchestrator** (not a subagent) handles this gate. Present the selector only in manual interactive runs.
 
 **View page.** Run DAG_VIEW after every rebuild of `gate.md`, so the page always shows the DAG under review. Under T3 Code show it with `mcp__t3-code__html_preview` and then `mcp__t3-code__html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says, and don't restate it. Either way the gate message gives the page's absolute path, so the user can open it in a browser before approving. A failed script or render skips the page, drops the `Page:` line and never blocks the gate.
 
@@ -97,13 +97,15 @@ Emit `gate.md` as written, every unit block included: never a path, a summary or
 
 **Unattended** (`unattended: true`): emit Surface 1, skip Surface 2, verify and record both hashes as for Approve, and log the auto-approval as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
 
+**Automatic** (`mode: auto`): show the reviewed artifact with the chosen delivery, then verify and record both hashes as for Approve. Skip the selector and log the decision under the mode reference. Any revision to the plan or delivery must pass lint and fresh qualified review before handoff.
+
 **Journal.** After the gate resolves, append the entry that `<PLUGIN_ROOT>/shared/approval-gate.md`, "Journal entry", describes to `<PROJECT_ROOT>/.mz/journal.md`, with `<PLUGIN_ROOT>/shared/journal-artifact.sh <TASK_DIR>/gate.md <PROJECT_ROOT>/.mz/journal.md` for the artifact.
 
 ## Step 3: Hand off to /orchestrate
 
 1. Re-read state and compare both artifact hashes with `plan_sha256` and `dag_sha256`. If either is missing or has changed, preserve both artifacts, invalidate the recorded approval, and return to lint and review, then build and present a fresh gate. If lint or review cannot run, set `Status: blocked` and record the blocker in `what_remains`. Resume uses the same check. Continue to the next step only when both hashes match the recorded approval.
-1. Set `Phase: done`, `Status: complete`, `phase_complete: true` and `what_remains: []` in state, so this planning task is finished before the run begins.
+1. In automatic mode, retain `Phase: handoff` until an execution task has persisted the source task name and matching approval hashes. On resuming at handoff, look for that task first. If it exists, record its path, finish the planning task, and resume that execution if it has outstanding work and no active controller. If it is already active or finished, report its status. In manual mode, close the planning state before invoking execution.
 1. Say in one line that the plan is at PLAN_DOC and that `/orchestrate` takes over.
-1. Invoke `mz-orchestrate:orchestrate` with the Skill tool and the argument `task:<task_name>`. It checks both approval hashes, lints the DAG against the peers attached now, and starts running units.
+1. Invoke `mz-orchestrate:orchestrate` with the Skill tool and the argument `task:<task_name>`. For automatic handoff append `mode:auto`, the recorded `local` or `pr` delivery and `advisor:off` if selected. It checks both approval hashes, lints the DAG against the peers attached now, and starts running units.
 
-When the Skill call isn't possible, print `/orchestrate task:<task_name>` for the user instead. Keep both approved artifacts intact.
+After automatic handoff, record the matching execution task's path and mark planning `Phase: done`, `Status: complete`, `phase_complete: true`, `what_remains: []`. If the Skill call cannot start execution, keep the handoff pending and report the same invocation. Keep both approved artifacts intact.

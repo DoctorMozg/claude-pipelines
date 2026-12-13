@@ -33,7 +33,7 @@ A target from CLAUDE.md that isn't usable is dropped with a note in `state.md`, 
 
 ## Step 4: Ask
 
-Unattended, the question refused, or no answer: keep the defaults, record `- asked: no (defaults)` in the section, and go to Step 5. Never block the gate on this question.
+In automatic mode, use the saved authorized targets or the defaults and skip the selector. Unattended, a refused question or no answer also keeps the defaults. Record `- asked: no (defaults)` when defaults are kept and go to Step 5.
 
 Otherwise ask the user three questions at once (AskUserQuestion). Each option label is `<family> · <model>`, the default comes first with ` (default)` appended, and only offered families appear. With more families than fit (four options, three when **Per skill** is shown), keep the default, then other families before the own family, in listing order:
 
@@ -67,5 +67,5 @@ For skill-backed T3 change units that require native subagents, resolve each uni
 When a worker, review or merge child ends on a usage, rate or quota limit, record the instance in `.mz/t3-providers.md` as host-t3.md says, then find who takes its work (for a multi-vendor `reviews` panel, only the exhausted vendor's review slot enters quota fallback; the remaining vendors in the panel continue running independently):
 
 1. A `- fallback: <instance> -> <target>` line in `## Providers` answers it.
-1. Otherwise ask the user (AskUserQuestion): "`<instance>` is out of quota until <time>. What should take its work?" Options: up to three usable instances, each as `<instance> · <tier-mapped model>`, and **Wait** — hold its units until <time>. Record the answer as a `fallback` line, so later failures of the same instance don't ask again. Never pick an instance without an answer: which accounts stand in for which is the user's call.
+1. In automatic mode, if no authorized fallback is available, take the Wait path without asking and continue independent work. In an interactive run without a fallback, ask the user (AskUserQuestion): "`<instance>` is out of quota until <time>. What should take its work?" Options: up to three usable instances, each as `<instance> · <tier-mapped model>`, and **Wait** — hold its units until <time>. Record the answer as a `fallback` line.
 1. **Wait**, unattended, or no answer: the units bound for that instance stay `pending` until the time passes and are skipped at dispatch until then; others keep running. When nothing else can run, set `Status: blocked` with `quota: <instance> until <time>` and stop. A merge can't wait: `integrate.sh abort` the integration worktree and go to run.md Step 5 with reason `merge conflict, merger out of quota`.

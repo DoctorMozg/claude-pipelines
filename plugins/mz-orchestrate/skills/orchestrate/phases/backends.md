@@ -85,7 +85,7 @@ The child's commits live on the other machine. Two refs cross through the reposi
 1. On the result, `integrate.sh fetch <repo> origin <branch>` brings the branch in; its `tip` must equal the result's `head-commit`, or the result is `FAILED` with note `fetched branch differs`. Record `worktree=none`. From there Step 3 and Step 4 run unchanged.
 1. When the unit ends, merged or not, run `integrate.sh retract <repo> origin <branch>` and the same for the base ref. A failed retract is reported in one line and never blocks the run.
 
-The DAG gate shows these pushes: `dag.sh render` lists each linked unit under `Linked machines`, and approving the DAG authorizes exactly those pushes.
+The DAG gate shows these pushes: `dag.sh render` lists each linked unit under `Linked machines`, and manual approval authorizes exactly those pushes. Before publishing in automatic mode, check saved PR authorization and that the input named this linked machine. Otherwise use run.md Step 5 to find an authorized local backend or block the unit.
 
 ## Attached peer
 

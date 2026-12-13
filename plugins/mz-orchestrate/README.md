@@ -294,7 +294,21 @@ The findings gate comes up per shipment and offers **Fix** at most twice (`MAX_F
 
 A missing answer, such as a denied prompt, is never approval: the run stops with `Status: blocked`.
 
-## Unattended mode
+## Run modes
+
+Manual mode is the default. Pass `mode:manual` to explicitly use the interactive gates. Pass `mode:auto` to run without questions from planning through delivery:
+
+```text
+/orchestrate PLAN.md mode:auto
+/orchestrate PLAN.md mode:auto pr
+/orchestrate-plan add invoice exports with an integration test mode:auto
+```
+
+Automatic mode uses local delivery by default. Add `pr` to authorize pushing shipment branches and opening PRs. The run resolves issues from repository and review evidence, consults an advisor when a decision warrants it, and can expand ownership or add prerequisite units to meet the original goal. Changes to the plan pass lint and fresh review. Each shipment reruns affected checks and review after fixes and delivers when required evidence is complete and no critical findings remain. If it cannot make further progress, it preserves the evidence and continues independent work.
+
+The mode and delivery survive planning handoff and resume. Pass `advisor:off` to skip advisor consults. `restack` and `feedback` retain their own gates.
+
+### Environment-only unattended mode
 
 With `MZ_DEV_PIPE_AUTO_APPROVE=1`, nobody is asked, and each gate picks the safe choice:
 

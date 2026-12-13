@@ -8,7 +8,7 @@ The compiler can't see this conversation, so the plan it compiles is always a fi
 
 - **Conversation.** Write `<TASK_DIR>/source_plan.md` with the Write tool: the plan as the user settled it, quoted verbatim where the thread holds its text, followed by a `## Decisions from the conversation` section listing every choice the user made about it. Don't add work, and don't smooth over a question that was left open: list it under `## Open questions`. Tell the user the path in one line, so they can correct it at the gate.
 - **File.** Read it and write the same contents to `<TASK_DIR>/source_plan.md`. Record its original path and `sha256sum <path>` in state.
-- **An `/orchestrate-plan` task.** Read its `state.md`. Copy the plan document (the `plan` key) to `<TASK_DIR>/source_plan.md` and its DAG to `<TASK_DIR>/dag.json`, preserving both files' bytes. Run `sha256sum` on both copied artifacts. Record `source` as the plan document and `source_kind: orchestrate-plan`. Set `plan_approved: yes` only when the hashes match the approved `plan_sha256` and `dag_sha256` in the source state. A missing or mismatched hash sets `plan_approved: no` and requires compile review and the DAG gate. Take `repos` from the source state.
+- **An `/orchestrate-plan` task.** Read its `state.md`. Copy the plan document (the `plan` key) to `<TASK_DIR>/source_plan.md` and its DAG to `<TASK_DIR>/dag.json`, preserving both files' bytes. Run `sha256sum` on both copied artifacts. Record `source` as the plan document and `source_kind: orchestrate-plan`. Set `plan_approved: yes` only when the hashes match the approved `plan_sha256` and `dag_sha256` in the source state. A missing or mismatched hash sets `plan_approved: no` and requires compile review and the DAG gate. Take `repos` from the source state. For automatic handoff, persist `source_task` and the original approval hashes so the planning task can identify this execution after interruption.
 
 Then find the repositories. The project root is one. For every other repository the plan names, resolve the path against PROJECT_ROOT and run `git -C <path> rev-parse --show-toplevel`. Record the absolute top levels in state as `repos`.
 
@@ -26,7 +26,7 @@ Set `Phase: compile` in state.
 
 ## Step 3: Compile
 
-For an `/orchestrate-plan` task, lint the existing DAG with `<PLUGIN_ROOT>/scripts/dag.sh <TASK_DIR>/dag.json lint` (include REGISTRY when it exists). With `plan_approved: yes` and `lint: ok`, record the prior approval under `## Decisions` and proceed to Phase 2. Otherwise report which approval hash was missing or mismatched, or which lint errors occurred. Send the existing DAG to the compiler with the reason and ask it to reconcile the DAG against the current source plan while preserving valid units. Run the normal review and DAG gate.
+For an `/orchestrate-plan` task, lint the existing DAG with `<PLUGIN_ROOT>/scripts/dag.sh <TASK_DIR>/dag.json lint` (include REGISTRY when it exists). With `plan_approved: yes`, `lint: ok` and matching delivery, record the prior approval under `## Decisions` and proceed to Phase 2. On an automatic T3 run, resolve providers before dispatch as providers.md says. Otherwise report the approval, delivery or lint mismatch. Send the existing DAG to the compiler with the reason and the selected delivery, preserving valid units. Run the normal review and DAG gate.
 
 Otherwise, dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with this prompt:
 
@@ -74,15 +74,17 @@ Set `Phase: review` and `review_round: 1`.
 
 1. `VERDICT: PASS`: go to Step 5.
 
-1. `VERDICT: FAIL` and `review_round` is below MAX_REVIEW_ROUNDS: resume the compiler with SendMessage, or dispatch it again with the Step 3 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Run lint again as in Step 3, add 1 to `review_round`, and repeat from 1.
+1. `VERDICT: FAIL` with another permitted revision: resume the compiler with SendMessage, or dispatch it again with the Step 3 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Run lint again as in Step 3, add 1 to `review_round`, and repeat from 1. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode continues while the mode reference's progress rule supports a credible new revision.
 
-1. `VERDICT: FAIL` at MAX_REVIEW_ROUNDS: set `Status: blocked`, record the remaining Critical findings in `what_remains`, and show the review and exact blocker. Do not dispatch work on a failed DAG.
+1. `VERDICT: FAIL` with no permitted revision: set `Status: blocked`, record the remaining Critical findings in `what_remains`, and show the review and exact blocker. Do not dispatch work on a failed DAG.
 
 When a finding is accepted and fixed, add a `- (review) WHEN … → … — WHY …` line under `## Lessons` in state for findings a later compile should avoid, such as a shared file left out of `owns`.
 
+In automatic mode, resolve material compiler questions and recurring review objections under the mode reference, with an advisor consult when needed. Put any decision that changes a unit into the candidate and lint and review that revision. Block when no reviewed implementation can satisfy the goal.
+
 ## Step 5: The DAG gate
 
-**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
+**This orchestrator** (not a subagent) handles this gate. Present the selector only in manual interactive runs.
 
 Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
 
@@ -174,5 +176,7 @@ Emit the full contents, never a path, summary or placeholder.
 - **No answer** → set `Status: blocked` with `awaiting approval: DAG gate`, and stop. A missing answer is never approval.
 
 **Unattended** (`unattended: true`): emit Surface 1, skip Surface 2, and log the auto-approval as `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode", says.
+
+**Automatic** (`mode: auto`): resolve material choices before the gate and rerun lint and qualified review after revisions. Show the reviewed artifact with the recorded delivery. Skip the selector and proceed as on Approve only while the passing review still covers this DAG. Log the decision under the mode reference. In automatic local mode, re-plan any linked unit onto an authorized local backend and review the revision before dispatch, or record the unit as blocked.
 
 **Journal.** After the gate resolves, append the entry that `<PLUGIN_ROOT>/shared/approval-gate.md`, "Journal entry", describes to `<PROJECT_ROOT>/.mz/journal.md`, with `<PLUGIN_ROOT>/shared/journal-artifact.sh <TASK_DIR>/gate.md <PROJECT_ROOT>/.mz/journal.md` for the artifact.

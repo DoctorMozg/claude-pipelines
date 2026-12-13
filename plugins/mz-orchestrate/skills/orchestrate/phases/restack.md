@@ -40,6 +40,8 @@ For each shipment still `open`, in tree order, with `<wt>` its `integration.<s>.
 
 ## The failure gate
 
+Use the maintenance gate for restack even when the original run used automatic mode.
+
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. Write `state.md` first with `awaiting approval: restack failure <s>`. Surface 1 shows the reason, the resolver or suite output (at most 20 diagnostic lines, in a delimited block), the old and new base and, for a rejected push, `git -C <wt> log --oneline <branch>..<remote>/<branch>`. Surface 2 is a variant gate per `<PLUGIN_ROOT>/shared/approval-gate.md`:
 
 - **Retry** — run the shipment's Step 3 again, after the user changed something.
