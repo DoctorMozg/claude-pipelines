@@ -5,6 +5,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from fnmatch import fnmatchcase
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -95,6 +96,69 @@ def run(dag_path: Path) -> Run:
 def status(dag_path: Path) -> dict[str, str]:
     units = json.loads(dag_path.read_text())["units"]
     return {u["id"]: u.get("status", "pending") for u in units}
+
+
+@pytest.mark.parametrize(
+    "change", ["valid", "running", "merged", "attempts", "delivery", "stale", "unreviewed", "cycle"]
+)
+def test_apply_replan_only_installs_reviewed_changes_to_editable_units(
+    write: Write, run: Run, dag_path: Path, tmp_path: Path, change: str
+) -> None:
+    write(
+        [
+            unit("A_Unit", status="merged", head_commit="old-head"),
+            unit("B_Unit", status="failed", attempts=2),
+            unit("C_Unit", status="running"),
+        ]
+    )
+    original = tmp_path / "original.json"
+    run("snapshot", str(original))
+    proposed = json.loads(original.read_text())
+    failed = proposed["units"][1]
+    failed.update(status="pending", owns=["src/b/*", "src/required.py"])
+    proposed["units"].append(unit("D_Unit", "B_Unit", owns=["tests/required.py"]))
+    if change == "running":
+        proposed["units"][2]["spec"] = "replace an active unit"
+    elif change == "merged":
+        proposed["units"][0]["status"] = "pending"
+    elif change == "attempts":
+        failed["attempts"] = 0
+    elif change == "delivery":
+        proposed["delivery"] = "local"
+    elif change == "stale":
+        run("mark", "C_Unit", "done")
+    elif change == "cycle":
+        failed["depends_on"] = ["D_Unit"]
+    candidate = tmp_path / "candidate.json"
+    candidate.write_text(json.dumps(proposed))
+    reviewed = sha256(candidate.read_bytes()).hexdigest()
+    if change == "unreviewed":
+        candidate.write_bytes(candidate.read_bytes() + b"\n")
+    editable = tmp_path / "editable.json"
+    editable.write_text(json.dumps(["B_Unit"]))
+    before = dag_path.read_bytes()
+
+    result = run(
+        "apply-replan", str(candidate), reviewed, str(original), str(editable), check=False
+    )
+
+    if change == "valid":
+        assert result.returncode == 0, result.stderr
+        assert json.loads(dag_path.read_bytes()) == proposed
+        assert status(dag_path)["D_Unit"] == "pending"
+    else:
+        assert result.returncode != 0
+        diagnostics = {
+            "running": "protected DAG data",
+            "merged": "protected DAG data",
+            "attempts": "protected DAG data",
+            "delivery": "protected DAG data",
+            "stale": "live DAG changed",
+            "unreviewed": "differs from reviewed bytes",
+            "cycle": "cycle through",
+        }
+        assert diagnostics[change] in result.stderr
+        assert dag_path.read_bytes() == before
 
 
 def test_verification_groups_only_repeated_pending_commands_in_the_same_repo(
@@ -355,6 +419,23 @@ class TestScheduling:
         run("mark", "C_Unit", "merged")
 
         assert run("ready").stdout.split() == []
+
+    def test_blocked_shipment_and_its_descendants_do_not_hold_up_other_work(
+        self, write: Write, run: Run
+    ) -> None:
+        write(
+            [
+                unit("A_Unit", shipment="S1_Root", exclusive=True),
+                unit("B_Unit", shipment="S2_Child"),
+                unit("C_Unit", shipment="S3_Independent"),
+            ],
+            [ship("S1_Root"), ship("S2_Child", parent="S1_Root"), ship("S3_Independent")],
+        )
+        run("ship-mark", "S1_Root", "blocked", "note=missing review")
+
+        assert run("ready").stdout.split() == ["C_Unit"]
+        assert run("ship-list", "blocked").stdout.split() == ["S1_Root", "S2_Child"]
+        assert run("ship-list", "pending").stdout.split() == ["S3_Independent"]
 
     def test_a_finished_review_counts_as_satisfied(self, write: Write, run: Run) -> None:
         write([unit("R_Unit", kind="review", owns=[]), unit("F_Unit", "R_Unit")])

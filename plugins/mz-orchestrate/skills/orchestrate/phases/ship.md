@@ -2,7 +2,7 @@
 
 Expand `<PROJECT_ROOT>`, `<SKILL_DIR>`, `<PLUGIN_ROOT>` and `<TASK_DIR>` before every Read, command and dispatch prompt. `DAG`, `dag.sh`, `integrate.sh`, `EXEC` and `DAG_VIEW` are as in run.md and SKILL.md. This file runs once per shipment `<s>`, started by run.md Step 4d when the shipment is `done`. Its state is `integration.<s>` (`repo`, `start_branch`, `start_checkout`, `integration_branch`, `worktree`, `tip`, `remote`), its `final_round.<s>`, and its folder `<SHIP>` = `<TASK_DIR>/ship/<s>/`. `<base_ref>` is the branch the shipment is based on: `orchestrate/<task_name>/<parent>` when it is stacked, else its `start_branch`. `<base>` is the basename of its `start_checkout`, so a `--bg` session's own repository keeps its real name.
 
-The shipment's units are merged. This phase checks the shipment as a whole, fixes what that check finds when the user says so, then holds the shipment's gate. Under `delivery: pr` an approved shipment is pushed and opened as a pull request; under `delivery: local` it is fast-forwarded into the start branch. Dispatch of other shipments goes on throughout, and a gate waiting for an answer blocks nothing but this shipment's descendants.
+The shipment's units are merged. This phase checks the shipment as a whole, fixes findings under the saved mode, and applies its delivery gate. Under `delivery: pr` an approved shipment is pushed and opened as a pull request; under `delivery: local` it is fast-forwarded into the start branch. A waiting gate holds only this shipment's descendants.
 
 Mechanical suite, lint and type commands run directly through `EXEC check`, as run.md and review_groups.md define. Do not start a model session only to execute a known command. Tooling detection runs only when its named configuration evidence is missing or stale. Benchmarks retain their specialized measurement runner; independent integration review retains its review unit. Git steps use `integrate.sh`.
 
@@ -16,6 +16,8 @@ The branch the shipment sits on may have moved during the run. Bring it in so th
 
 1. A stacked shipment merges its parent's branch, a root shipment its start branch: `integrate.sh merge <worktree> <base_ref> "orch sync <base_ref>"`. A root shipment merges the local start branch only; a remote's copy of it is the user's to bring in.
 1. `state=up-to-date`: nothing to sync. `state=staged`: leave the merge open for Step 2. Exit 3: resolve it as run.md, Step 4.3, says, with `sync` as the unit id and every merged unit of this shipment whose `owns` covers a conflicted file; when the resolver fails, `integrate.sh abort <worktree>` and record `sync: conflict` for the shipment, which Step 4 lists like a failing test.
+
+In automatic PR delivery, fetch the destination base in the integration worktree when the base exists remotely and sync against that ref, leaving the start checkout alone. If the parent PR was already merged, use the start branch as the PR base and verify and review again against its fetched head. If an unshipped parent has no remote branch yet, verify locally and recheck the remote base when its gate opens.
 
 ## Step 2: Full suite, lint, types and user workflows
 
@@ -74,6 +76,14 @@ No open items: go to Step 6.
 
 **This orchestrator** presents this gate; it is a variant gate with named actions. Write `<SHIP>/findings_<final_round>.md` with the suite result and its failing tests, the lint and type errors in the shipment's files, the Definition of Done results, the `bench` findings, then a table of findings (`severity | file:line | finding | fix`), and the minor findings after it.
 
+**Automatic** (`mode: auto`): skip the selector and choose a response from the evidence. Treat critical findings, failed required checks and missing required coverage as delivery blockers.
+
+1. Fix reproducible failures and confirmed findings, starting with what prevents meaningful checks or review. The Fix response still creates change units. Use the candidate procedure from the mode reference when adding them: leave the existing IDs intact, order overlaps after their verified units, and include any necessary adjacent paths and regression checks. Keep the shipment in the run until the repairs merge and pass group review.
+1. Retry unavailable required checks or review when there is evidence the retry can complete. A red suite requires a fix or a blocker; missing review alone does not justify editing code. After a fix, rerun affected checks and use fresh review for the current tip. Carry unresolved findings across rounds by ID and expand review to the full shipment when impact cannot be bounded.
+1. Continue while each round fixes a finding or tests a materially different supported approach. The manual `MAX_FINAL_ROUNDS` cap does not apply. Use the no-progress rule in the mode reference for recurring findings and unavailable checks. When work cannot proceed, mark the shipment blocked if any delivery blocker remains. Continue independent shipments. Once only nonblocking findings remain, report any that could not be resolved and proceed to Step 6.
+
+Journal the reason, chosen action and evidence for each round as the mode reference says.
+
 **State**: `awaiting approval: findings gate <s> round <final_round>` in `what_remains`.
 
 **Surface 1.** Emit as a chat message:
@@ -117,7 +127,14 @@ For the shipment's current tip, once required evidence still covers it (advance 
 
 ## Step 7: The shipment gate and delivery
 
-A stacked shipment's gate waits, unasked, until its parent is `open` (`pr`) or `landed` (`local`); other work keeps moving, and run.md or the parent's flow resumes it. When the parent ends `blocked`, `dag.sh DAG ship-mark <s> blocked note=parent <p> blocked`.
+A stacked shipment's gate waits, unasked, until its parent is `open` (`pr`) or `landed` (`local`); other work keeps moving. In automatic PR delivery, a parent confirmed `merged` also releases the gate after Step 1 reselects and verifies the base. A blocked parent blocks undelivered descendants.
+
+**Automatic** (`mode: auto`): require current passing group review, complete required final coverage, passing required checks and zero open critical findings. Match evidence to the current base and tip and confirm delivery matches startup authorization. An unresolved sync conflict blocks delivery. On stale evidence return to Step 1. Show the artifact and record the approval and delivery intent in state before any side effect. Include the repository, base ref and SHA, head branch and verified SHA. Follow the matching Approve path without the selector, with these recovery rules:
+
+- **PR**: before creating, and after an interrupted or ambiguous create, look up the exact head and base via `gh pr list --repo <owner/repo> --head <branch> --base <base> --state all`, then GitHub MCP, then T3 `mcp__t3-code__pull_request_list` as `<PLUGIN_ROOT>/shared/host-t3.md` describes. Use the matching PR's detail read when the list lacks the head repository or SHA. Adopt an open or merged matching PR and record its receipt and status. A closed or mismatching PR is a blocker. Only create or fall through to another create tool after confirming absence. On resume, compare the remote ref with the intended SHA before deciding whether it still needs pushing.
+- **Local**: if the target branch already contains the intended verified SHA, record the landing. If the checkout is inaccessible or a safe fast-forward fails after sync and re-verification, mark the shipment blocked and keep its branch and evidence.
+
+Use the base from the verified delivery intent when creating the PR. On delivery conflict or missing capability, try evidence-backed recovery under the mode reference. If recovery is unavailable, mark the shipment blocked and continue independent work. Never force a push or land.
 
 Under `pr`, a naturalized `pr.md` must exist for the current tip. Write `<SHIP>/gate.md`: the shipment id and title, `standalone`, its units, diff size with the warning when it applies, stack position, open items left, and for `pr` the base branch and `pr.md` verbatim, for `local` the landing target and `landing.md`. Regenerate `dag.html` through DAG_VIEW and show it.
 
@@ -145,7 +162,7 @@ Under `pr`, a naturalized `pr.md` must exist for the current tip. Write `<SHIP>/
 
 **Unattended**: emit Surface 1 and skip Surface 2, but never push and never land: both change something outside this machine or the user's branch. Leave the shipment `verified`, and log it under `## Auto-approvals` as not approved.
 
-**Fresh context.** The orchestrator's context only grows, and every later turn re-reads it. After a shipment is delivered, when no unit, check or review is running and other shipments still wait, end the message with one line: `Nothing is running: /clear, then /orchestrate resume <task_name>, continues from the state on disk with a fresh context.` Never suggest it while a subagent runs, because subagents die with the session.
+**Fresh context.** In automatic mode keep dispatching from the saved state. In manual mode, after a shipment is delivered, when no unit, check or review is running and other shipments still wait, end the message with one line: `Nothing is running: /clear, then /orchestrate resume <task_name>, continues from the state on disk with a fresh context.` Never suggest it while a subagent runs, because subagents die with the session.
 
 Journal the gate with `<SHIP>/gate.md` as the artifact. A `pr.md` edit after an approved gate, such as a restack note, always goes through naturalize again.
 
@@ -160,6 +177,7 @@ Run once every shipment in `dag.sh DAG ship-list` is `open`, `landed`, `merged`,
 - **Open items**: what is left, with `file:line`, and the minor findings.
 - **Concerns**: what workers raised in `DONE_WITH_CONCERNS` results.
 - **Kept branches**: failed attempts whose branches and worktrees stay for inspection.
+- **Automatic decisions**, when present: the mode, gate outcomes, revised scope, evidence and any unresolved blocker.
 
 Clean up only landed shipments, after all of them: `integrate.sh cleanup <repo> <worktree> <integration_branch> <start_branch>` when the tip is unchanged and the worktree is clean, otherwise keep it and say why. Worktrees of `open` shipments stay, because restack and feedback need them.
 

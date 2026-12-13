@@ -1,0 +1,29 @@
+# Orchestration modes
+
+## Startup
+
+Both entry points accept one standalone startup token, `mode:manual` or `mode:auto`. Strip it from the plan path or goal. Reject unknown or conflicting mode tokens before starting work. `mode:manual` selects the interactive workflow even when `MZ_DEV_PIPE_AUTO_APPROVE=1`. Without a token, keep today's default: manual with the existing environment-controlled unattended behavior. Persist `mode: manual` or `mode: auto` and the separate `unattended` flag. Explicit auto uses its own policy below and records `unattended: false`. Persist `advisor: off` when `advisor:off` is selected.
+
+In automatic mode, default delivery to `local`. Only the startup suffix `mode:auto pr` authorizes pushing shipment branches and opening their PRs. Ignore a trailing `advisor:off` when matching the suffix and treat any other `pr` as part of the goal or plan input. Honor explicit local-only constraints in the goal or plan. A linked worker also pushes temporary refs, so automatic local delivery must use local workers. In automatic PR delivery, use a linked machine only when the input already names it. Record the delivery choice before planning and preserve it through recovery. Keep an approved task DAG only if its delivery and both approval hashes match. When delivery differs, compile or revise, lint and review before dispatch.
+
+`/orchestrate-plan` passes its automatic mode, delivery and advisor opt-out to `/orchestrate` at handoff. A direct `task:` input inherits mode and delivery from a saved automatic plan unless startup flags override them. With an explicit `mode:auto` and no delivery token, use local even for a saved PR plan. Manual task input keeps the approved plan delivery when no override was supplied. An explicit `resume` always uses the saved mode and delivery; older tasks without `mode` use manual with their recorded `unattended` flag. Mode and delivery tokens apply to new runs. `restack` and `feedback` are separate maintenance commands with their existing gates.
+
+For an unfinished same-name task, automatic startup skips the collision prompt. Resume only when the input, mode and delivery match and the earlier controller is known to have stopped. Otherwise report the existing task and the conflict without overwriting its state. A missing goal, inaccessible repository, unsupported saved state or missing permission that prevents progress is a blocker with a concrete reason in `what_remains`. A missing selector or an environment flag alone never selects automatic mode.
+
+## Automatic decisions
+
+Use repository evidence to resolve decisions. Choose the smallest credible path that meets the original goal and constraints. Add a prerequisite, affected caller, test or adjacent owned path when evidence shows it is required. Preserve the original requirements, verification coverage and delivery authority. Leave unrelated improvements outside the revision.
+
+For materially uncertain choices or an objection that recurs, use the compact `guidance` consult in `<PLUGIN_ROOT>/shared/advisor.md` unless `advisor:off` was selected. Decide from the verified evidence. A consult supplies options and evidence for the controller's decision and never counts as review or grants authority. If progress requires a missing capability or violates a user or repository constraint, save the blocker and continue independent work.
+
+Write each skipped gate or autonomous recovery decision under `## Auto-approvals` in state and to the journal, with the mode, chosen action, reason and evidence path. Summarize them in the final report. Use ordinary progress messages for status and show the gate artifacts without requesting a response. Keep findings, recovery counters and evidence links across resume.
+
+## Revisions during execution
+
+When normal recovery fails, pause new dispatch affecting the revision, settle or cancel the affected active attempts through their backend, and keep unrelated results. For each revision capture the live bytes with `dag.sh DAG snapshot <new baseline path>`. Keep the exact candidate and a JSON array of existing IDs the controller authorizes the compiler to edit. Only affected pending, failed or blocked units may be edited. Keep their IDs and attempt history; add new pending units for necessary work. Preserve repositories, shipment identities and topology, the recorded delivery and every active or completed record. Order overlapping units using real DAG dependencies. A new unit may follow a merged unit only when its current review evidence passes.
+
+Tell the compiler to write to the candidate path using the baseline DAG, original source plan, changed-file or failure evidence, and revised ownership and acceptance. Give a fresh qualified DAG review the original plan, baseline, candidate, the reason for expanding scope, and the relevant repository evidence. Use the Phase 1 review loop against the candidate and confirm its digest before and after each review. Then use `dag.sh DAG apply-replan <candidate> <reviewed SHA256> <baseline> <editable JSON> [<REGISTRY>]` to install those reviewed bytes. If a queued result changes the live DAG before install, regenerate and review from the current baseline. When the candidate is rejected, preserve the live DAG and the proposal evidence.
+
+At an impasse, keep the identified work blocked. Retry only with new evidence or a materially different repair. If the same blocker survives a materially different repair, consult the advisor if enabled and try again only when it identifies a concrete new approach. Repeated failures or unavailable evidence stay visible and keep affected work from delivery.
+
+Marking a shipment blocked also blocks undelivered descendants. The ready set excludes the blocked tree and leaves independent shipments eligible. Settle in-flight attempts without reopening blocked shipments, preserve completed evidence, and record the remaining pending units with their blockers before the final report.

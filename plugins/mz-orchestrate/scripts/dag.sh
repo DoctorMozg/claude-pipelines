@@ -11,6 +11,8 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> list <status>
        dag.sh <dag.json> fits <unit> <peers.json>
        dag.sh <dag.json> add <unit.json> [peers.json]
+       dag.sh <dag.json> snapshot <new-path>
+       dag.sh <dag.json> apply-replan <candidate.json> <reviewed-sha256> <baseline.json> <editable.json> [peers.json]
        dag.sh <dag.json> mark <unit> <status> [key=value ...]
        dag.sh <dag.json> skip <unit>
        dag.sh <dag.json> requeue <unit>
@@ -259,8 +261,12 @@ ready)
   # An exclusive unit runs alone: once one is ready, the rest wait until it has run.
   jq -r "$lib"'
     (reduce .units[] as $u ({}; .[$u.id] = ($u | satisfied))) as $ok
+    | parents as $parents
+    | [(.shipments // [])[] | select(.status == "blocked") | .id] as $blocked
     | [.units[] | select((.status // "pending") == "running")] as $running
     | [.units[] | select((.status // "pending") == "pending")
+       | select((.shipment | IN($blocked[])) or
+           any(ancestors($parents; .shipment)[]; IN($blocked[])) | not)
        | select(all((.depends_on // [])[]; $ok[.] == true))] as $ready
     | [$ready[] | select(.exclusive == true)] as $excl
     | if any($running[]; .exclusive == true) then empty
@@ -306,6 +312,60 @@ add)
   trap 'rm -f "$dag"' EXIT
   jq --slurpfile u "$1" '.units += [$u[0] | .status = "pending" | .attempts = 0]' "$final" >"$dag"
   lint "${2:-}"
+  mv "$dag" "$final"
+  ;;
+snapshot)
+  [ $# -eq 1 ] || usage
+  (set -o noclobber; cat "$dag" >"$1")
+  ;;
+apply-replan)
+  case $# in 4 | 5) ;; *) usage ;; esac
+  final=$dag
+  candidate=$1
+  reviewed_sha256=$2
+  baseline=$3
+  editable=$4
+  dag=$(mktemp "${final}.XXXXXX")
+  trap 'rm -f "$dag"' EXIT
+  cp "$candidate" "$dag"
+  digest=$(sha256sum "$dag")
+  if [ "${digest%% *}" != "$reviewed_sha256" ]; then
+    echo "dag.sh: replan candidate differs from reviewed bytes" >&2
+    exit 1
+  fi
+  lint "${5:-}"
+  if ! jq -e --slurpfile baseline "$baseline" --slurpfile editable "$editable" \
+    --arg runtime "$mark_keys started_at ended_at attempts" '
+    def by_id: INDEX(.[]; .id);
+    def runtime($keys): with_entries(select(.key | IN($keys[])));
+    def header: del(.units) | .shipments |= map(del(.oversize_reason));
+    ($runtime | split(" ")) as $keys
+    | $baseline[0] as $old | $editable[0] as $ids
+    | (.units | by_id) as $new_units | ($old.units | by_id) as $old_units
+    | (.shipments | by_id) as $ships
+    | ($ids | type == "array") and (header == ($old | header))
+      and all($ids[]; . as $id | ($old_units[$id].status // "pending") as $status
+        | ($old_units | has($id)) and ($status | IN("pending", "failed", "blocked")))
+      and all($old.units[]; . as $unit | $new_units[$unit.id] as $new
+        | if ($unit.id | IN($ids[])) then
+            $new != null and ($new | [.kind, .repo, .shipment]) == [$unit.kind, $unit.repo, $unit.shipment]
+            and ($new | runtime($keys)) == ($unit | runtime($keys))
+            and (($new.status // "pending") | IN("pending", $unit.status))
+          else $new == $unit end)
+      and all(.units[]; . as $new
+        | ($old_units | has($new.id)) or
+          (($new.status // "pending") == "pending"
+            and ($new.attempts // 0) == 0
+            and ($new | runtime($keys) | del(.attempts) | length) == 0
+            and (($ships[$new.shipment].status // "pending") | IN("pending", "running", "done"))))
+  ' "$dag" >/dev/null; then
+    echo "dag.sh: replan changes protected DAG data" >&2
+    exit 1
+  fi
+  if ! cmp -s "$baseline" "$final"; then
+    echo "dag.sh: live DAG changed after the replan baseline" >&2
+    exit 1
+  fi
   mv "$dag" "$final"
   ;;
 mark)
@@ -386,8 +446,15 @@ ship-mark)
     esac
     fields=$(jq -c --arg k "$key" --arg v "$value" '.[$k] = $v' <<<"$fields")
   done
-  update --arg id "$id" --arg s "$status" --argjson f "$fields" '
-    .shipments |= map(if .id == $id then . + $f | .status = $s else . end)'
+  update --arg id "$id" --arg s "$status" --argjson f "$fields" "$lib"'
+    parents as $parents
+    | .shipments |= map(
+        if .id == $id then . + $f | .status = $s
+        elif $s == "blocked"
+          and (.status // "pending" | IN("pending", "running", "done", "verified"))
+          and (.id as $child | $id | IN(ancestors($parents; $child)[]))
+        then .status = "blocked" | .note = "parent \($id) blocked"
+        else . end)'
   ;;
 ship-list)
   [ $# -le 1 ] || usage

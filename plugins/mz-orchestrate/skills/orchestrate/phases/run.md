@@ -35,7 +35,7 @@ Run this step only when resuming a task whose `Phase` is `run`. The old session'
 ## Step 1: Prepare
 
 1. Read the group review isolation policy from `EXEC init`. Detect tooling once per repository in `repos` with `mz-dev-pipe:pipeline-tooling-detector` (existing model pin), writing `<TASK_DIR>/final/<repo basename>/tooling.md`; reuse that named artifact only while its configuration inputs match. No worktree exists yet: each shipment gets its own at its first dispatch, in Step 2.
-1. Write the `delivery` state key from `dag.json` (`jq`-free: `dag.sh DAG render` prints `Delivery: <mode>` on its first line). `dag.json` wins over state.
+1. Read delivery from the first line of `dag.sh DAG render`. In automatic mode compare it to the saved startup authorization before dispatch. If they differ, block the run and preserve both records. In manual mode the DAG's delivery wins.
 1. Set `Phase: run`, `phase_complete: false`.
 
 ## Step 2: Dispatch ready units
@@ -129,11 +129,15 @@ A unit's own `verify` passing on the merged tree doesn't show that the other uni
 1. Dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with the Phase 1 compile prompt plus `Checkpoint fix: add one change unit in shipment <shipment> with an id of CK<n> followed by a name for the broken tests, such as CK1_Search_Tests, and exclusive: true that makes these tests pass again: <the new failures, verbatim>. They broke at the merge of unit <id> (<title>); its diff is git -C <repo> show <merge sha>. Use mz-dev-pipe:debug, and a verify that runs the repository's full suite. Make every pending unit that owns a file it needs depend on it. Keep every other unit unchanged.` Run `dag.sh DAG lint <REGISTRY>` and show `dag.sh DAG render` in chat. Because the fix unit is `exclusive`, `ready` starts nothing else until it has run, so no other unit builds on the broken tree. Remove `checkpoint_running`; `checkpoint` stays at the last green tip, so the fix unit's merge brings the next checkpoint.
 1. When the fix unit itself fails, Step 3 handles it like any unit, and its second failure reaches Step 5.
 
+In automatic mode, stage checkpoint fixes through Step 5's reviewed candidate procedure before changing the live DAG. Apply the no-progress rule if the same checkpoint failure returns after a fix.
+
 Add a `## Lessons` line when the culprit's `owns` or `verify` should have covered the broken tests.
 
 ## Step 4c: Grouped production review
 
 Follow `<SKILL_DIR>/phases/review_groups.md`. `EXEC group --worktree <shipment integration worktree> --snapshot-path <unique new path>` freezes the next bounded group of that shipment. Dispatch its independent code and design reviews under the effective isolation policy, then record actual evidence with `EXEC review-result --group <id> --evidence <JSON file>`. A failed or unavailable review keeps dependents gated. Every pending group of a shipment must finish or be explicitly reported before the shipment is `done`. Continue handling unrelated unit results while reviews run.
+
+In automatic mode, diagnose failed evidence and repair the original unit through the same-ID procedure in review_groups.md. Save the failed group and repair status before requeueing it. If that specific unit needs additional paths, first mark it blocked for the failed review, retaining its merge and receipt. Use Step 5's candidate procedure to revise its contract and requeue the same ID. Keep the repair based on the current integration tip. Wait for its verified descendant merge and refreshed receipt before grouping that shipment again. The next review must cover the original change and repair. Use fresh reviewers when missing coverage has a recoverable cause. If recovery cannot restore required evidence, mark the shipment blocked and stop scheduling it. Continue independent shipments.
 
 ## Step 4d: A shipment is done
 
@@ -144,6 +148,8 @@ After each merge, skip and group result, check the shipments `dag.sh DAG ship-li
 - A unit still `blocked` or `failed` keeps the shipment `running`; Step 6 reports it.
 
 ## Step 5: The out-of-plan gate
+
+**Automatic** (`mode: auto`): skip both surfaces. Preserve failure evidence and use the decision policy in the mode reference. Retry when a new fact or repair makes a different outcome credible. Re-plan when acceptance needs an adjacent path, prerequisite or corrected verify command that preserves required coverage. Stop or detach a timed-out attempt, record the terminal attempt status with `dag.sh DAG mark`, and ignore late results from the superseded attempt. Use the candidate procedure and install through `dag.sh DAG apply-replan`; keep `Phase: run` and record the candidate review and its restart point separately. Handle final review retries in ship.md. When nothing safe resolves a unit, block it and its dependents with the original reason and what was attempted. Continue independent work and journal the decision.
 
 **This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. Units already running keep running while it waits; their results queue until it is answered.
 
@@ -183,7 +189,7 @@ Add a `## Lessons` line in state when the cause is one a later plan should avoid
 
 ## Step 6: Finish dispatching
 
-The run is over when no units are running, `EXEC ready` is empty, no checkpoint/review is running, and every merged change has current passing group evidence. An empty ready set with unreviewed work triggers Step 4c, not shipping. Failed or unavailable reviews are explicit open blockers. Run `integrate.sh unprobe <repo> <probe>` for each checkpoint probe, retain review evidence and snapshots while needed, show `dag.sh DAG render`, set `Phase: ship`, `phase_complete: true`, and read `<SKILL_DIR>/phases/ship.md`:
+The run is over when no units are running, `EXEC ready` is empty, no checkpoint/review is running, and every merged change outside blocked shipments has current passing group evidence. An empty ready set with unreviewed work in an eligible shipment triggers Step 4c. Record failed or unavailable reviews for blocked shipments and their descendants as open blockers. Run `integrate.sh unprobe <repo> <probe>` for each checkpoint probe, retain review evidence and snapshots while needed, show `dag.sh DAG render`, set `Phase: ship`, `phase_complete: true`, and read `<SKILL_DIR>/phases/ship.md`:
 
 - A shipment still `running` here holds a unit that ended `blocked` or `failed`: `dag.sh DAG ship-mark <shipment> blocked note=unit <id> <status>`, and Step 4d never ships it.
 - After Abort, or when no change unit is `merged`, go straight to ship.md's Step 8, the report; nothing ships.
