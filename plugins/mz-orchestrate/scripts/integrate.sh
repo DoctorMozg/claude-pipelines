@@ -230,6 +230,12 @@ cleanup)
     [[ $gitfile -ef $root/.git && ${gitfile%/*} -ef $root ]] ||
       fail "could not verify registration for $worktree"
 
+    # The ancestry check only protects commits on the named branch.
+    if ! checked_out=$(git -C "$root" symbolic-ref --quiet HEAD) ||
+      [[ $checked_out != "$branch_ref" || $ref != "$branch_ref" ]]; then
+      fail "$root is not on the expected branch $branch; keeping it"
+    fi
+
     status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all --ignored --ignore-submodules=none 2>&1) ||
       fail "could not inspect files in $root: $status"
     [ -z "$status" ] || fail "$root did not report a clean status; keeping it"

@@ -371,12 +371,42 @@ class TestCleanup:
         worktrees = git(repo, "worktree", "list", "--porcelain")
         tip = git(repo, "rev-parse", INTEGRATION)
 
-        run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
 
+        assert "did not report a clean status" in result.stderr
         assert sentinel.read_bytes() == content
         assert git(locked_worktree, "status", "--porcelain", "--ignored") == status.lstrip()
         assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
         assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    @pytest.mark.parametrize("checkout", ["detached", "another-branch"])
+    def test_keeps_a_worktree_off_its_named_branch(
+        self, repo: Path, locked_worktree: Path, run: Run, checkout: str
+    ) -> None:
+        if checkout == "detached":
+            git(locked_worktree, "switch", "--detach")
+        else:
+            git(locked_worktree, "switch", "-c", "other")
+        commit_in(locked_worktree, {"recovered.txt": "worker commit\n"})
+        worker_head = git(locked_worktree, "rev-parse", "HEAD")
+        named_tip = git(repo, "rev-parse", "orch/t/A")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "expected branch" in result.stderr
+        assert (locked_worktree / "recovered.txt").read_text() == "worker commit\n"
+        assert git(locked_worktree, "rev-parse", "HEAD") == worker_head
+        assert git(repo, "rev-parse", "orch/t/A") == named_tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_removes_a_clean_locked_worktree_at_its_base(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION)
+
+        assert not locked_worktree.exists()
+        assert git(repo, "branch", "--list", "orch/t/A") == ""
 
     def test_keeps_a_worktree_when_git_cannot_inspect_its_index(
         self, repo: Path, locked_worktree: Path, run: Run
@@ -391,8 +421,9 @@ class TestCleanup:
         worktrees = git(repo, "worktree", "list", "--porcelain")
         tip = git(repo, "rev-parse", INTEGRATION)
 
-        run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
 
+        assert "could not inspect files" in result.stderr
         assert index.read_bytes() == corrupt_index
         assert (locked_worktree / "shared.txt").read_bytes() == b"one\ntwo\n"
         assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
@@ -409,8 +440,9 @@ class TestCleanup:
         worktrees = git(repo, "worktree", "list", "--porcelain")
         tip = git(repo, "rev-parse", INTEGRATION)
 
-        run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
 
+        assert "is not a linked worktree" in result.stderr
         assert (locked_worktree / "foreign.txt").read_bytes() == b"foreign checkout\n"
         assert git(locked_worktree, "rev-parse", "HEAD") == foreign_tip
         assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
