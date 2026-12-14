@@ -38,6 +38,7 @@ For every file path in the plan:
 - Does it exist? (list or search for the path to check)
 - Does it contain the functions/classes the plan references?
 - Are there other files the plan should mention but doesn't?
+- For each material claim about an installed SDK or library API or behavior, record the installed version and concrete evidence from that version: its signature, package source, local docs or a safe read-only probe. Quote verbatim the command, its identifying output lines, and the exact signature and error inside that claim's own finding, not only in File Verification. Mark a claim you cannot verify `unresolved` in its finding.
 
 ### Step 2: Check Completeness
 
@@ -116,6 +117,7 @@ Prefix every finding title with exactly one severity label:
 ### Critical: <Issue title>
 - **Category**: Completeness | Correctness | Architecture | Parallelism | Testing
 - **Details**: <What's wrong>
+- **Evidence**: <for an installed API claim: version, verbatim command and output lines, exact signature and error; or `unresolved`>
 - **Fix**: <Exactly what the plan needs to change>
 
 ### Nit: <Issue title>
