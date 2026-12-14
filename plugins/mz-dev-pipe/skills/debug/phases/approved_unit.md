@@ -4,7 +4,7 @@ Use this procedure only for an orchestration change unit with `skill: mz-dev-pip
 
 ## Shared procedure
 
-Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follow its sections "Entry and approved inputs", "Local command and phase receipts", "test_review" (including the finding-specific confirmation), "red" and "verification and return", with these substitutions:
+Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follow its sections "Entry and approved inputs", "Local command and phase receipts", "test_review" (including the finding-specific confirmation), "red", "First GREEN mechanics" and "verification and return", with these substitutions:
 
 - The dispatched skill is `mz-dev-pipe:debug`; check the contract's unit `skill` against it, and use debug's state file and task name (`<YYYY_MM_DD>_debug_<slug>`).
 - `plan.md` is the execution projection of the approved bug spec: observed symptom, expected behavior, reproduction hints, owns, test strategy and verification.
@@ -15,9 +15,9 @@ Required phase receipts, in order: `test_author`, `test_review`, `red`, `impleme
 
 ## test_author
 
-Dispatch `pipeline-test-writer` with `effort: medium` on the Agent call, in TDD/RED mode, because the approved contract already carries the test strategy. Supply `plan.md`, `context.md`, the test strategy, owns constraints and the named existing tests and fixtures. Ask for one focused regression test that exercises the exact code path of the reported symptom and asserts the expected behavior from the spec, independent of the production logic, plus the adjacent cases the spec names. It may edit only owned test paths and never production code. Tell it to write its report to a named file and reply with `STATUS`, the path and at most 10 lines.
+Dispatch `pipeline-test-writer` with `effort: medium` on the Agent call, in TDD/RED mode, because the approved contract already carries the test strategy. Supply `plan.md`, `context.md`, the test strategy, owns constraints and the named existing tests and fixtures. Ask for one focused regression test that exercises the exact code path of the reported symptom and asserts the expected behavior from the spec, independent of the production logic, plus the adjacent cases the spec names. It may edit only owned test paths and never production code, except the approved, marked test region of an in-module test in a shared source file. Tell it to write its report to a named file and reply with `STATUS`, the path and at most 10 lines.
 
-Write `tests.md` mapping each acceptance criterion to test files and test names. Re-read the test files. Save the `test_author` receipt. Verify: the symptom has an executable test target and production code is untouched.
+Write `tests.md` mapping each acceptance criterion to test files and test names. Re-read the test files. Save the `test_author` receipt. Verify: the symptom has an executable test target and production code outside approved test regions is untouched.
 
 ## test_review, red
 
@@ -26,6 +26,8 @@ Run both fresh qualified test reviews and the RED check exactly as build defines
 ## implementation
 
 After validated RED only, dispatch one `pipeline-coder` for the minimal fix. Supply `plan.md`, `context.md`, owns, the failing test names and `red_run.md`. It traces the root cause from the failing test and the spec's symptom, fixes it minimally, edits no tests and records the root cause with file:line plus any non-obvious choice in `decisions.md`. Run GREEN checks through the helper, up to 3 fix-verify cycles, reserving the unit's exact `verify` command for the wrapper. Do not dispatch the optimizer, question review or production code reviewers. Record the production files and the symptom-to-fix map in `implementation.md` and save the `implementation` receipt.
+
+Apply build's "First GREEN mechanics" before saving `implementation`, including when a planned missing symbol prevented the named regression test from running on RED.
 
 Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
 
