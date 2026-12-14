@@ -193,9 +193,20 @@ class Execution:
         scope = ("--worktree", worktree) if worktree else ("--repo", self.repo)
         return cast(Object, self.run("group", *scope, "--snapshot-path", self.root / name))
 
+    def artifact(self, name: str, body: str) -> Object:
+        path = self.root / name
+        path.write_text(body)
+        return {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
     def evidence(self, group: Object, **overrides: Json) -> Path:
-        artifact = self.root / f"{group['id']}-review.md"
-        artifact.write_text("Code and design reviewed at immutable snapshot. PASS.\n")
+        # size_reviewed=True attaches an over-engineering report for each flagged member.
+        size_reviewed = overrides.pop("size_reviewed", False) is True
+        artifacts: list[Json] = [
+            self.artifact(
+                f"{group['id']}-review.md",
+                "Code and design reviewed at immutable snapshot. PASS.\n",
+            )
+        ]
         data: Object = {
             "group": group["id"],
             "base": group["base"],
@@ -203,12 +214,17 @@ class Execution:
             "units": group["units"],
             "verdict": "PASS",
             "isolation": "qualified",
-            "artifacts": [
-                {"path": str(artifact), "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest()}
-            ],
+            "artifacts": artifacts,
             "roles": ["code", "design"],
             "coverage": group["units"],
         }
+        if size_reviewed:
+            size_review: Object = {}
+            for unit in cast(dict[str, Json], group.get("size_alerts", {})):
+                size = self.artifact(f"{group['id']}-{unit}-size.md", "Growth is needed.\n")
+                artifacts.append(size)
+                size_review[unit] = size["path"]
+            data["size_review"] = size_review
         if "repair_scope" in group:
             data["repair_scope"] = group["repair_scope"]
         return self.request(f"{group['id']}-evidence", data | overrides)
@@ -220,6 +236,33 @@ class Execution:
             str(group["id"]),
             "--evidence",
             self.evidence(group, **overrides),
+            code=code,
+        )
+
+    def repair(self, unit: Unit, lines: int = 1, *, approved: bool = False, code: int = 0) -> Json:
+        """Commit a repair to the unit's files, merge it, and record the repaired merge."""
+        base = self.git("rev-parse", "HEAD")
+        branch = f"{unit['id']}-repair-{base[:8]}"
+        self.git("checkout", "-q", "-b", branch)
+        target = self.repo / f"src/{unit['id']}/fix.txt"
+        target.write_text("".join(f"fix {base} {number}\n" for number in range(lines)))
+        self.git("add", "--", str(target.relative_to(self.repo)))
+        self.git("commit", "-q", "-m", "repair")
+        unit["base_commit"] = base
+        unit["head_commit"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", branch, "-m", f"merge {branch}")
+        self.write_dag()
+        flags = ("--approved-repair",) if approved else ()
+        return self.run(
+            "record-merge",
+            "--unit",
+            unit["id"],
+            "--worktree",
+            self.repo,
+            "--commit",
+            self.git("rev-parse", "HEAD"),
+            *flags,
             code=code,
         )
 
@@ -339,6 +382,41 @@ def test_optional_isolation_still_requires_valid_review(
     execution.unit("B_Unit", "A_Unit")
     execution.review(execution.group(), code=code, **({"isolation": "unqualified"} | overrides))
     assert ready_ids(execution) == []
+
+
+class TestRejectedEvidence:
+    def recorded(self, execution: Execution, group: Object) -> Object:
+        return cast(dict[str, Object], execution.state()["groups"])[str(group["id"])]
+
+    def test_failed_review_keeps_its_submission_and_reason(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        group = execution.group()
+
+        execution.review(group, code=1, verdict="FAIL")
+
+        record = self.recorded(execution, group)
+        assert record["status"] == "failed"
+        assert record["evidence"] is None
+        assert cast(Object, record["failed_evidence"])["verdict"] == "FAIL"
+        assert record["failure"] == "review failed"
+
+    def test_passing_retry_clears_the_rejected_submission(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        execution.unit("B_Unit", "A_Unit")
+        group = execution.group()
+        execution.review(group, code=4, roles=["code"])
+        unavailable = self.recorded(execution, group)
+        assert unavailable["status"] == "unavailable"
+        assert "roles or per-unit coverage" in str(unavailable["failure"])
+
+        execution.review(group)
+
+        record = self.recorded(execution, group)
+        assert record["status"] == "passed"
+        assert cast(Object, record["evidence"])["verdict"] == "PASS"
+        assert "failed_evidence" not in record
+        assert "failure" not in record
+        assert ready_ids(execution) == ["B_Unit"]
 
 
 @pytest.mark.parametrize("field", ["spec", "verify", "owns"])
@@ -626,7 +704,7 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
     )
     unrelated = execution.group("unrelated-snapshot")
     assert unrelated["units"] == ["Unrelated_Unit"]
-    execution.review(unrelated)
+    execution.review(unrelated, size_reviewed=True)
     if overlapping:
         intervening = execution.group("overlapping-snapshot")
         assert intervening["units"] == ["Overlapping_Unit"]
@@ -774,3 +852,88 @@ def test_estimate_minutes_does_not_change_the_digest(execution: Execution) -> No
     execution.units[0]["estimate_minutes"] = 99
     execution.write_dag()
     execution.review(group)
+
+
+def fail_review(execution: Execution, name: str) -> str:
+    group = execution.group(name)
+    evidence = execution.evidence(group, verdict="FAIL")
+    result = cast(
+        Object,
+        execution.run("review-result", "--group", str(group["id"]), "--evidence", evidence, code=1),
+    )
+    return str(result["error"])
+
+
+class TestRepairBudget:
+    def test_failed_review_reports_repairs_left(self, execution: Execution) -> None:
+        unit = execution.merge("A_Unit")
+        assert "repairs left: A_Unit=2" in fail_review(execution, "first")
+        execution.repair(unit)
+        assert "repairs left: A_Unit=1" in fail_review(execution, "second")
+        execution.repair(unit)
+        assert "repairs left: A_Unit=0" in fail_review(execution, "third")
+
+    def test_third_repair_needs_user_approval(self, execution: Execution) -> None:
+        unit = execution.merge("A_Unit")
+        for name in ("first", "second"):
+            fail_review(execution, name)
+            execution.repair(unit)
+        fail_review(execution, "third")
+        refused = cast(Object, execution.repair(unit, code=1))
+        assert "out-of-plan gate" in str(refused["error"])
+        records = cast(dict[str, Object], execution.state()["merges"])
+        assert len(cast(list[str], records["A_Unit"]["review_attempts"])) == 3
+
+        approved = cast(Object, execution.repair(unit, approved=True))
+        assert approved["approved_repairs"] == 1
+        assert len(cast(list[str], approved["review_attempts"])) == 4
+
+
+class TestSizeControl:
+    def size_alerts(self, execution: Execution, unit: str) -> list[str]:
+        records = cast(dict[str, Object], execution.state()["merges"])
+        return cast(list[str], records[unit]["size_alerts"])
+
+    def test_small_unit_needs_no_size_review(self, execution: Execution) -> None:
+        execution.merge("A_Unit", lines=300)
+        assert self.size_alerts(execution, "A_Unit") == []
+        execution.review(execution.group())
+
+    def test_large_new_file_needs_size_review_to_pass(self, execution: Execution) -> None:
+        execution.merge("A_Unit", lines=350)
+        assert self.size_alerts(execution, "A_Unit") == [
+            "src/A_Unit/value.txt grew from 0 to 350 lines"
+        ]
+        group = execution.group()
+        assert group["size_alerts"] == {"A_Unit": self.size_alerts(execution, "A_Unit")}
+        execution.review(group, code=4)
+        assert ready_ids(execution) == []
+        execution.review(group, size_reviewed=True)
+
+    def test_unit_over_line_budget_is_flagged(self, execution: Execution) -> None:
+        unit = execution.merge("A_Unit", lines=250)
+        fail_review(execution, "failed")
+        execution.repair(unit, lines=200)
+        alerts = self.size_alerts(execution, "A_Unit")
+        assert "unit changed 450 lines (limit 400)" in alerts
+
+    def test_repair_doubling_the_unit_is_flagged(self, execution: Execution) -> None:
+        unit = execution.merge("A_Unit", lines=100)
+        fail_review(execution, "failed")
+        execution.repair(unit, lines=90)
+        assert self.size_alerts(execution, "A_Unit") == []
+        fail_review(execution, "again")
+        execution.repair(unit, lines=150)
+        assert self.size_alerts(execution, "A_Unit") == [
+            "repairs grew the unit from 100 to 250 changed lines"
+        ]
+
+    def test_growth_of_existing_file_is_measured_from_unit_base(self, execution: Execution) -> None:
+        execution.merge("A_Unit", "src/shared.txt", lines=200)
+        execution.review(execution.group("first"))
+        execution.merge("B_Unit", "src/shared.txt", lines=390)
+        assert self.size_alerts(execution, "B_Unit") == []
+        execution.merge("C_Unit", "src/shared.txt", lines=900)
+        assert self.size_alerts(execution, "C_Unit")[0] == (
+            "src/shared.txt grew from 390 to 900 lines"
+        )
