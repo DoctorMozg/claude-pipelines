@@ -474,7 +474,10 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
         except ExecutionError as failure:
             error = failure
             group["status"] = "unavailable" if failure.code == 4 else "failed"
+            # `evidence` holds only passing evidence; the rejected submission stays on record.
             group["evidence"] = None
+            group["failed_evidence"] = evidence
+            group["failure"] = str(failure)
             if failure.code == 1:
                 unclaim_group(state, group)
                 merges = obj(state["merges"])
@@ -489,6 +492,8 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
         else:
             group["status"] = "passed"
             group["evidence"] = evidence
+            group.pop("failed_evidence", None)
+            group.pop("failure", None)
     if error:
         raise error
     if evidence.get("isolation") == "unqualified":

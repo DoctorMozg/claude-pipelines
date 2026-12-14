@@ -384,6 +384,41 @@ def test_optional_isolation_still_requires_valid_review(
     assert ready_ids(execution) == []
 
 
+class TestRejectedEvidence:
+    def recorded(self, execution: Execution, group: Object) -> Object:
+        return cast(dict[str, Object], execution.state()["groups"])[str(group["id"])]
+
+    def test_failed_review_keeps_its_submission_and_reason(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        group = execution.group()
+
+        execution.review(group, code=1, verdict="FAIL")
+
+        record = self.recorded(execution, group)
+        assert record["status"] == "failed"
+        assert record["evidence"] is None
+        assert cast(Object, record["failed_evidence"])["verdict"] == "FAIL"
+        assert record["failure"] == "review failed"
+
+    def test_passing_retry_clears_the_rejected_submission(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        execution.unit("B_Unit", "A_Unit")
+        group = execution.group()
+        execution.review(group, code=4, roles=["code"])
+        unavailable = self.recorded(execution, group)
+        assert unavailable["status"] == "unavailable"
+        assert "roles or per-unit coverage" in str(unavailable["failure"])
+
+        execution.review(group)
+
+        record = self.recorded(execution, group)
+        assert record["status"] == "passed"
+        assert cast(Object, record["evidence"])["verdict"] == "PASS"
+        assert "failed_evidence" not in record
+        assert "failure" not in record
+        assert ready_ids(execution) == ["B_Unit"]
+
+
 @pytest.mark.parametrize("field", ["spec", "verify", "owns"])
 def test_changed_unit_contract_invalidates_earlier_review(execution: Execution, field: str) -> None:
     merged = execution.merge("A_Unit")
