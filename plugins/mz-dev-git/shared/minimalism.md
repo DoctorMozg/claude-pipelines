@@ -2,16 +2,27 @@
 
 The pre-code gate for every code-producing mz-dev-pipe skill (build, polish, debug, cleanup). Before writing custom code, climb the ladder; for non-trivial work, validate the approach against existing solutions on the web first. The discipline is a reflex, not a research project — most of the time the answer is one rung up, and you move on in seconds.
 
+## Reach first
+
+Before writing, list every place the change must reach: callers, tests, fixtures, config, exports. That list is the scope. Extra features are not.
+
 ## The ladder
 
 Climb from the top. Stop at the first rung that solves the problem — do not descend to custom code while a higher rung is unexplored.
 
 1. **Does this need to exist?** The cheapest code is the code you don't write. Confirm the requirement is real and present, not anticipated. A capability with no current caller does not need to exist yet.
+1. **Already in this codebase.** A helper, component, service or pattern the repo already has: use it the way the surrounding code does. A house component beats a stdlib or native one.
 1. **Standard library.** Does the language's stdlib already do this? (`itertools`, `collections`, `functools`, `pathlib`; `Intl`, `Array.prototype`, `URL`; etc.) Reach for the named primitive before hand-rolling it.
 1. **Native platform / language feature.** Does the runtime, framework, or language already provide it natively (built-in types, comprehensions, context managers, the framework's own routing/DI)? Don't re-implement a platform feature.
 1. **An already-installed dependency.** Does a dependency already in the manifest solve it? Use it before adding a new one — and before writing custom code that duplicates it.
 1. **One line / the smallest custom code.** If custom code is unavoidable, write the smallest version that works. Inline beats a helper used once.
 1. **The minimum new abstraction.** Only when a real, present, repeated need exists. Rule of three: do not extract a shared abstraction before its third real call site. Sandi Metz — duplication is far cheaper than the wrong abstraction.
+
+## Deliberate shortcuts
+
+When code takes a shortcut with a known limit, mark it with a comment in the file's comment syntax: `shortcut: <the limit>, <when to upgrade>`. Example: `# shortcut: loads the whole file into memory, stream it once inputs pass 100 MB`. The marker must name both the limit and the upgrade trigger.
+
+Reviewers treat a marked shortcut whose limit the expected load doesn't cross as a decision, not a finding. `/audit` lists the markers, and `/polish` fixes markers that name no trigger.
 
 ## Exemptions — never strip these
 

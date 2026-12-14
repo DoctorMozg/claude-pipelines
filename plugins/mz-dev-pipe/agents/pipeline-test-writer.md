@@ -63,7 +63,7 @@ In both modes, read existing test files to learn:
 For each implemented function/class/module:
 
 1. Happy path — does it work with normal input?
-1. Boundary values — empty, zero, max, min, one-off
+1. Boundary values — empty, zero, max, min, one-off. At every limit in the code under test, test the value just below and just above it, and check each result against the rule the code itself follows, not only against the ticket's examples.
 1. Error paths — invalid input, failures, exceptions
 1. Edge cases from the plan's test strategy
 1. Integration — do components work together correctly?

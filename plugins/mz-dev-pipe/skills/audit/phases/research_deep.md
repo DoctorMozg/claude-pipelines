@@ -93,6 +93,8 @@ Read each scoped file. Look for:
 
 Severity by hot-path likelihood: critical = every request, high = common ops, medium = occasional, low = micro-optimization.
 
+Find the expected load first (README, deploy config, entry points: one person running a script, or many users and processes). Judge scale findings against it, and state the assumed load at the top of your response. A `shortcut:` comment marks a deliberate limit: report it only if that load already crosses the limit.
+
 For each finding, include an `evidence_tier` field.
 
 Return findings as markdown in your response.
@@ -205,6 +207,10 @@ Wave complete (Wave A context-aware lenses) — <returned>/<dispatched> agents r
 ```
 
 An agent that returns no valid `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
+
+### Collect shortcut markers
+
+List the deliberate limits coders marked in code. Run the Grep tool over the audited scope with the pattern `(#|//|/\*|--) ?shortcut:` and line numbers on. Grep skips gitignored files; also drop matches in paths the audit already skips (vendored, generated, lock files). Write each match as `<file>:<line> — <limit>. Upgrade: <trigger>`, with `no-trigger` where the comment names no upgrade trigger, to `<PROJECT_ROOT>/.mz/task/<task_name>/shortcuts.md`; write `No shortcut markers.` when there are none. Also write the assumed load (see the performance lens) to `<PROJECT_ROOT>/.mz/task/<task_name>/load.md`, from the README, deploy config and entry points: one person running a script, or many users and processes.
 
 ## Wave B — Blinded Adversarial Lenses
 

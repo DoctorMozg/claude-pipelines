@@ -267,7 +267,9 @@ Read each scoped file. Look for:
 - Redundant work across call sites that could be memoized
 - Expensive operations blocking startup/request handling
 
-Severity by hot-path likelihood: critical = every request, high = common ops, medium = occasional, low = micro-optimization. Mark changes requiring new deps or major refactors as "needs investigation".
+Severity by hot-path likelihood: critical = every request, high = common ops, medium = occasional, low = micro-optimization.
+
+Find the expected load first (README, deploy config, entry points: one person running a script, or many users and processes). Judge scale findings against it, and state the assumed load at the top of your response. A `shortcut:` comment marks a deliberate limit: report it only if that load already crosses the limit. Mark changes requiring new deps or major refactors as "needs investigation".
 
 Return findings as markdown in your response — the orchestrator persists to `<PROJECT_ROOT>/.mz/task/<task_name>/findings_performance.md`.
 ```
@@ -344,6 +346,10 @@ Mapping:
 | reliability     | `<PROJECT_ROOT>/.mz/task/<task_name>/findings_reliability.md`     |
 
 If a researcher returned `BLOCKED` or `NEEDS_CONTEXT`, still write the response (so the blocker rationale is preserved) and mark that lens as not usable in the state file. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
+
+### 2.4 Collect shortcut markers
+
+List the deliberate limits coders marked in code. Run the Grep tool over the audited scope with the pattern `(#|//|/\*|--) ?shortcut:` and line numbers on. Grep skips gitignored files; also drop matches in paths the audit already skips (vendored, generated, lock files). Write each match as `<file>:<line> — <limit>. Upgrade: <trigger>`, with `no-trigger` where the comment names no upgrade trigger, to `<PROJECT_ROOT>/.mz/task/<task_name>/shortcuts.md`; write `No shortcut markers.` when there are none. Also write the assumed load (see the performance lens) to `<PROJECT_ROOT>/.mz/task/<task_name>/load.md`, from the README, deploy config and entry points: one person running a script, or many users and processes.
 
 Update state file phase to `researched` and record how many findings each lens produced.
 
