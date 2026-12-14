@@ -131,9 +131,9 @@ Compile is done when lint prints `lint: ok` and approval is recorded. Dispatch e
 - The compiler returns `NEEDS_CONTEXT`: supply the missing path once and resume it with SendMessage; a second `NEEDS_CONTEXT` is `BLOCKED`.
 - The compiler returns `BLOCKED`, or `dag.json` is missing after it returns: show its errors and stop with `Status: blocked`.
 - `dag.sh` exits non-zero: show its stderr. It never leaves a half-written `dag.json`.
-- `integrate.sh` exits 1: show its stderr and stop dispatching; the integration worktree keeps whatever state the message names.
-- Cleanup has its own rule, including restart and quota cleanup in `run.md` and `backends.md`. On refusal keep the checkout and branch, and record the path and reason. After a successful merge or review, keep the result and continue dependent dispatch. Otherwise go to Step 5 of `run.md`. Its counted retry uses a fresh attempt branch when authorized.
-- On restart or quota, use uncounted `dag.sh requeue` only if cleanup succeeded or no branch was allocated. If `requeue` refuses, keep the recorded attempt and go to Step 5. Existing terminal-state and account checks still apply.
+- Except for cleanup, `integrate.sh` exit 1 stops dispatch. Show its stderr.
+- For unit cleanup refusal, this overrides `run.md` and `backends.md`. Record the kept path, branch and reason in state. Continue after a merge or review. Otherwise use Step 5. An authorized retry uses a fresh branch.
+- Uncounted requeue requires successful cleanup or no allocated branch. On requeue refusal use Step 5. Keep terminal and account checks.
 - A unit runner fails with an API error or a usage limit: mark the unit `failed` with the cause and go to the out-of-plan gate; re-dispatching doesn't fix an exhausted quota.
 
 ## State Management
