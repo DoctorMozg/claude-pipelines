@@ -85,6 +85,28 @@ require_remote() {
   git -C "$1" remote get-url "$2" >/dev/null 2>&1 || fail "no remote $2 in $1"
 }
 
+require_branch_outside_operations() {
+  local repo=$1 ref=$2 common admin state operation_ref
+  common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) ||
+    fail "could not inspect worktree operations in $repo"
+  if [[ -d $common/worktrees && ( ! -r $common/worktrees || ! -x $common/worktrees ) ]]; then
+    fail "could not inspect worktree operations in $common/worktrees"
+  fi
+  for admin in "$common" "$common"/worktrees/*; do
+    [ -d "$admin" ] || continue
+    [ -x "$admin" ] || fail "could not inspect worktree operations in $admin"
+    # A rebase or bisect can detach HEAD while Git still needs the branch.
+    for state in rebase-merge/head-name rebase-apply/head-name BISECT_START rebase-merge/update-refs; do
+      if [[ -e $admin/$state || -L $admin/$state ]]; then
+        operation_ref=$(cat "$admin/$state") || fail "could not inspect $admin/$state"
+        if grep -Fxq -e "$ref" -e "${ref#refs/heads/}" <<<"$operation_ref"; then
+          fail "$ref is used by an in-progress operation in $admin; keeping it"
+        fi
+      fi
+    done
+  done
+}
+
 case "$cmd" in
 init)
   [ $# -eq 5 ] || usage
@@ -215,6 +237,7 @@ cleanup)
         [ "$?" -ne 1 ] || fail "$branch is not merged into $into; keeping it"
         fail "could not verify that $branch is merged into $into"
       }
+      require_branch_outside_operations "$repo" "$branch_ref"
       ;;
     ""|"$branch_ref/"*) ;; # A ref below this prefix is a different branch.
     *) fail "could not inspect $branch in $repo: $ref" ;;
@@ -239,6 +262,7 @@ cleanup)
     fi
 
     # Cleanup callers must wait for the worker to stop writing.
+    # A merged branch does not account for ignored files left by the worker.
     status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all --ignored --ignore-submodules=none 2>&1) ||
       fail "could not inspect files in $root: $status"
     [ -z "$status" ] || fail "$root did not report a clean status; keeping it"
@@ -264,6 +288,7 @@ cleanup)
     checked_out_in=$(git -C "$repo" for-each-ref --count=1 --format='%(worktreepath)' -- "$branch_ref" 2>&1) ||
       fail "could not check where $branch is checked out: $checked_out_in"
     [ -z "$checked_out_in" ] || fail "$branch is checked out in $checked_out_in; keeping it"
+    require_branch_outside_operations "$repo" "$branch_ref"
     git -C "$repo" update-ref --no-deref -d "$branch_ref" "$branch_tip" ||
       fail "$branch changed or could not be deleted; keeping it"
   fi

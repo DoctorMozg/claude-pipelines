@@ -524,6 +524,49 @@ class TestCleanup:
         assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
         assert git(repo, "worktree", "list", "--porcelain") == worktrees
 
+    def test_keeps_branch_being_rebased_in_another_worktree(
+        self,
+        repo: Path,
+        tmp_path: Path,
+        integration: Path,
+        run: Run,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        worktree = unit_branch(repo, tmp_path, "A", {"a.txt": "worker commit\n"})
+        branch_tip = git(worktree, "rev-parse", "HEAD")
+        run("merge", integration, "orch/t/A", "merge A")
+        run("conclude", integration)
+        monkeypatch.setitem(ENV, "GIT_SEQUENCE_EDITOR", "sed -i '1i break'")
+        git(worktree, "rebase", "-i", "HEAD^")
+        with pytest.raises(subprocess.CalledProcessError):
+            git(worktree, "symbolic-ref", "-q", "HEAD")
+
+        result = run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert "in-progress operation" in result.stderr
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert worktree.is_dir()
+
+    def test_keeps_ignored_worker_state_after_a_successful_merge(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        worktree = unit_branch(repo, tmp_path, "A", {"a.txt": "worker commit\n"})
+        (repo / ".git" / "info" / "exclude").write_text(".mz/\n")
+        receipt = worktree / ".mz" / "worker.json"
+        receipt.parent.mkdir()
+        receipt.write_bytes(b"worker evidence\n")
+        run("merge", integration, "orch/t/A", "merge A")
+        run("conclude", integration)
+        branch_tip = git(worktree, "rev-parse", "HEAD")
+        registrations = git(repo, "worktree", "list", "--porcelain")
+
+        result = run("cleanup", repo, worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "did not report a clean status" in result.stderr
+        assert receipt.read_bytes() == b"worker evidence\n"
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert git(repo, "worktree", "list", "--porcelain") == registrations
+
     def test_removes_a_merged_unit(
         self, repo: Path, tmp_path: Path, integration: Path, run: Run
     ) -> None:
