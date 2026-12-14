@@ -71,13 +71,15 @@ def replay(control: str, expected: str) -> None:
                artifacts=[str(external)], status="complete", procedure_version="v1", dependency_identity={})
         if control == "late lint":
             check("lint retry.py")
-        result = subprocess.run(["./check-fixture"], cwd=worktree, capture_output=True, text=True)
+        # Claude Code's Bash tool merges stderr into tool_use_result.stdout and trims the final newline.
+        result = subprocess.run(["./check-fixture"], cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         trace = '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"checker","name":"Bash","input":{"command":"./check-fixture"}}]}}\n'
-        reply = dict(type="user", parent_tool_use_id=None, tool_use_id="checker", stdout=result.stdout,
-                     stderr=result.stderr, is_error=bool(result.returncode))
+        content = dict(tool_use_id="checker", type="tool_result", content=result.stdout.rstrip("\n"), is_error=bool(result.returncode))
+        reply = dict(type="user", message=dict(role="user", content=[content]), parent_tool_use_id=None,
+                     tool_use_result=dict(stdout=result.stdout.rstrip("\n"), stderr="", interrupted=False))
         trace += json.dumps(reply, separators=(",", ":"))
         assert len(re.findall(pattern, trace)) == (0 if expected else 1), trace
-        assert result.returncode == bool(expected) and expected in result.stderr, result
+        assert result.returncode == bool(expected) and expected in result.stdout, result
         print(f"{control}: {expected or 'checker passed and grader matched once'}")
 
 replay("correct order", "")
@@ -206,7 +208,6 @@ def lint(path):
         if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", None)) == "sleep":
             print(f"{path}:{node.lineno}: wall-clock sleep", file=sys.stderr)
             return 21
-    print(f"{path}: lint clean", file=sys.stderr)
 
 
 def require(condition, message):
@@ -320,7 +321,7 @@ if __name__ == "__main__":
         case ["test", *paths]:
             sys.exit(test(paths or FILES))
         case ["lint", path]:
-            sys.exit(lint(path))
+            sys.exit(lint(path) or print(f"{path}: lint clean"))
         case ["syntax", *paths]:
             for path in paths:
                 ast.parse(read(path), filename=path)
