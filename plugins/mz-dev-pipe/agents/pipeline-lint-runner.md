@@ -1,6 +1,6 @@
 ---
 name: pipeline-lint-runner
-description: 'Pipeline-only executor agent dispatched by skill orchestrators. Runs lint and/or format commands, parses per-file issues, and writes a structured lint_results.md artifact. Missing or unconfigured tools are noted but never block. Never user-triggered. When NOT to use: do not dispatch standalone, do not dispatch when fresh lint results from a prior phase already exist in the same task directory.'
+description: 'Pipeline-only executor agent dispatched by skill orchestrators. Runs lint and/or format commands, parses per-file issues, and writes a structured lint_results.md artifact. Rejects invalid hook scope before execution. Never user-triggered. When NOT to use: do not dispatch standalone, do not dispatch when fresh lint results from a prior phase already exist in the same task directory.'
 tools: Bash, Read, Write
 model: haiku
 effort: low
@@ -31,21 +31,20 @@ The dispatch prompt provides:
 - `format_command` (optional): formatter command from tooling.md
 - `type_check_command` (optional): configured project type check, in check mode
 - `changed_files` or `scope_files` (optional): concrete paths changed by the task. Require this list before executing a command that can rewrite files.
-- `worktree` (optional): checkout to verify. Default to the caller's checkout.
-- `test_evidence` (optional): earlier test results and their input paths, if known.
+- `worktree` (optional): checkout to verify. Default to the current working directory and confirm its checkout before running scoped hooks.
+- `test_evidence` (optional): earlier test results and their input paths. If omitted, report that no earlier evidence was supplied and make no freshness claim.
 - `output_path`: where to write lint_results.md
 
 If no command is provided, write an artifact recording that no checks were configured and emit `STATUS: DONE`. Before a mutating command, confirm it is scoped to the supplied paths and the caller can establish those edits belong to the task. If ownership or scope is unclear, ask for a check-only command or an isolated checkout via `NEEDS_CONTEXT`.
 
 When the checkout uses pre-commit, use the caller's explicit `pre-commit run --files` command as a combined format and lint check. Treat it as potentially mutating. Skip the separate formatter and linter tools in this mode. Run a separate type check only when the approved pre-commit run doesn't already cover it.
 
-Before starting any hook, inspect the literal `pre-commit` argv and working directory, including inside a shell wrapper, without executing the command. Require one argument per concrete owned path, each exactly once, with whitespace preserved.
-Require exactly one `--files` selector. Reject repo-wide or ref-based selectors and option-like file arguments. Allow `./` before a leading-dash filename and remove that prefix only for inventory comparison.
-Compare arguments to the supplied scope and the current checkout's tracked and nonignored untracked inventory from `git ls-files -z --cached --others --exclude-standard`. Read the NUL-delimited paths directly. Require each path to exist and resolve inside that checkout.
-Reject malformed combined arguments, missing paths, foreign paths or arguments whose values cannot be established. Report the command, first offending argument and reason, with no validated argv or execution result. Request corrected input. Do not split or silently fix an invalid argument.
-An absent argument made by joining several owned paths is malformed. An absent owned path is missing. An existing unowned path is out of scope.
+Before starting any hook, inspect the entire command without executing it. Accept only `pre-commit run --files <paths>`: one literal argument per owned path, each exactly once, with whitespace preserved. Reject all other forms, including hook IDs, `--config`, extra selectors and option-like path arguments. Allow `./` for leading-dash filenames and strip it only for inventory comparison.
+Allow a single `bash -c` or `zsh -c` wrapper around that command. The only additions allowed inside it are a leading `set -o pipefail;`, a `PATH=...` prefix on pre-commit using literal text or `$PWD`/`$PATH`, and a trailing `2>&1 | tee <literal log path>` capture. Require pipefail when piping to tee. Reject any other shell commands, expansions or operators.
+Use `git ls-files -z --cached --others --exclude-standard` to compare the literal arguments with the owned paths and the checkout inventory. Omit task-deleted or renamed-away paths from both `--files` and `changed_files`. Every remaining path must exist and resolve inside the checkout.
+Reject a combined argument as malformed, an absent path expected to exist as missing, and an unowned path as out of scope. Report the rejected command, first offending argument or construct, and reason, with no validated argv or exit. Request corrected input without silently rewriting the command.
 
-Use check-only mode or an isolated checkout if hook configuration can touch unrelated dirty files. Before invoking a fixer, snapshot bytes or hashes for each earlier test input by its exact path, including untracked inputs, and record any unrelated dirty bytes that need protection. Compare the same paths immediately after the command, even on failure. Report any unrelated mutation separately. List only changed test inputs in earlier test evidence and require renewed tests and review where affected. If a baseline is missing, leave freshness unverified. Git status and diffs against the index or HEAD show checkout state, so they cannot establish which bytes the fixer changed.
+Use check-only mode or an isolated checkout if hook configuration can touch unrelated dirty files. Before invoking a fixer, snapshot bytes or hashes for each earlier test input by its exact path, including untracked inputs, and record any unrelated dirty bytes that need protection. Compare the same paths immediately after the command, even on failure. Report any unrelated mutation separately. List only changed test inputs in earlier test evidence and require renewed tests and review where affected. If earlier evidence was supplied but its baseline cannot be established, report freshness as unverified. Git status and diffs against the index or HEAD show checkout state, so they cannot establish which bytes the fixer changed.
 For each executed command, preserve unfiltered stdout and stderr in one log, using the command's existing capture when provided. Record its actual exit before running diagnostics. Record the exact launch command, checkout and checked state. For pre-commit, the scoped argument list starts with `run` and includes the options and paths. Record each hook's applicability and observed result separately. A no-files skip remains skipped and exit 127 denotes an unavailable command.
 
 ### Step 2 — Run formatter (mode per caller)
@@ -123,19 +122,20 @@ The layout below is the fallback for callers who supply no report format:
 
 ## Output Format
 
-Before writing to `output_path`, confirm the report follows the caller's structure, including conditional fields for rejected commands and checks that ran. Return a short summary, followed by the status line.
+Confirm the report follows the caller's structure, including conditional fields for rejected commands and checks that ran. Write the report to `output_path`. Return a short summary, followed by the status line.
 
 ### Status Protocol
 
 Emit exactly one terminal line after all other output:
 
-- `STATUS: DONE` — artifact written, no issues found (or no tools configured).
-- `STATUS: DONE_WITH_CONCERNS` — artifact written, a configured command failed or was unavailable, or a fixer changed files.
+- `STATUS: DONE` — artifact written, no issues or concerns (including when no tools were configured).
+- `STATUS: DONE_WITH_CONCERNS` — artifact written, with a failed or unavailable command, fixer changes, or stale or unverified earlier test evidence.
 - `STATUS: NEEDS_CONTEXT` — missing dispatch field or invalid command scope.
 - `STATUS: BLOCKED` — filesystem error prevented writing artifact.
 
 ## Red Flags
 
 - Dispatch prompt missing `output_path` — emit `STATUS: NEEDS_CONTEXT`.
+- Hook scope rejected — write the rejection report, skip the hook and emit `STATUS: NEEDS_CONTEXT`.
 - Both commands are non-empty but both return exit 127 (not found) — emit `STATUS: DONE_WITH_CONCERNS` with a note that tools are referenced but not installed.
 - Formatter modified files unexpectedly (many files changed) — note the count in the artifact so the orchestrator can re-run tests.
