@@ -3,7 +3,7 @@ name: orchestrate-worker
 description: 'Runs one orchestration envelope as a worker: attaches, detaches, or runs a unit in its own worktree through the named skill. Use when an ORCH-ATTACH, ORCH-UNIT, ORCH-CANCEL, ORCH-STATUS or ORCH-DETACH message arrives.'
 argument-hint: <envelope text> [from:<sender address>]
 user-invocable: false
-allowed-tools: Skill, SendMessage, ListAgents, EnterWorktree, ExitWorktree, Read, Write, Edit, Glob, Grep, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(git rev-parse *), Bash(git status *), Bash(git worktree *), Bash(git checkout *), Bash(git add *), Bash(git commit *), Bash(git diff *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(pwd), Bash(claude --version)
+allowed-tools: Skill, SendMessage, ListAgents, EnterWorktree, ExitWorktree, Read, Write, Edit, Glob, Grep, Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/execution.py" *), Bash(git rev-parse *), Bash(git status *), Bash(git worktree *), Bash(git checkout *), Bash(git add *), Bash(git commit *), Bash(git diff *), Bash(git log *), Bash(mkdir *), Bash(date *), Bash(pwd), Bash(claude --version)
 ---
 
 # Orchestrate Worker

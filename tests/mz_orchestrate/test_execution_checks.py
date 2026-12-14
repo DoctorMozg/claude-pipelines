@@ -475,6 +475,7 @@ def test_documented_local_receipt_commands_replay_with_spaced_paths(
         return cast(Object, json.loads(result.stdout))
 
     init, check_command, save, resume = recipes
+    assert "--worktree" not in resume
     assert replay(init)["state"] == str(state)
     assert replay(check_command)["exit_code"] == 0
     saved = replay(save)
@@ -484,7 +485,8 @@ def test_documented_local_receipt_commands_replay_with_spaced_paths(
     assert cast(dict[str, Object], persisted["checks"])["test-check"]["worktree"] == str(worktree)
     assert (execution.root / "executions").read_text().splitlines() == ["run"]
     placeholders["worktree"] = execution.repo
-    assert "stale or absent" in str(replay(resume, code=3)["error"])
+    mismatched = replay(f'{resume} --worktree "<worktree>"', code=3)
+    assert "stale or absent" in str(mismatched["error"])
 
 
 def test_phase_recovers_only_validated_artifact(execution: Execution) -> None:
