@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -458,6 +459,49 @@ class TestCleanup:
         run("cleanup", repo, "none", "orch/t/A", INTEGRATION)
 
         assert git(repo, "branch", "--list", "orch/t/A") == ""
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_keeps_branch_that_advances_during_cleanup(
+        self,
+        repo: Path,
+        integration: Path,
+        run: Run,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        branch = "refs/heads/orch/t/A"
+        base = git(integration, "rev-parse", "HEAD")
+        git(repo, "branch", "orch/t/A", base)
+        new_tip = git(
+            repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "new worker commit"
+        )
+        real_git = shutil.which("git")
+        assert real_git is not None
+        shim = tmp_path / "git"
+        shim.write_text(
+            "#!/bin/bash\n"
+            "if [[ $3 == worktree && $4 == prune ]]; then\n"
+            f'  {shlex.quote(real_git)} -C "$2" update-ref {branch} {new_tip} {base} || exit\n'
+            "fi\n"
+            f'exec {shlex.quote(real_git)} "$@"\n'
+        )
+        shim.chmod(0o755)
+        monkeypatch.setitem(ENV, "PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+        result = run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert "changed or could not be deleted" in result.stderr
+        assert git(repo, "rev-parse", branch) == new_tip
+
+    def test_keeps_a_branch_checked_out_elsewhere(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        branch_tip = git(locked_worktree, "rev-parse", "HEAD")
+
+        run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
         assert git(repo, "worktree", "list", "--porcelain") == worktrees
 
     def test_removes_a_merged_unit(
