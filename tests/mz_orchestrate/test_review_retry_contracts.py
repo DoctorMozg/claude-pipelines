@@ -191,6 +191,7 @@ def test_red_rewrite_checks_cap_before_incrementing() -> None:
 
 def test_standalone_review_keeps_checks_budget_and_cap() -> None:
     review = section(*SECTIONS["standalone"])
+    assert review.count("### Mechanical checks") == 1
     assert review.index("### Mechanical checks") < review.index("### 4.1")
     assert has_line(review, ("before the first pair", "lint", "after each test-writer edit"))
     assert has_line(review, ("test_review_iteration", "< 3"))
