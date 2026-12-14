@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: insights-behavior-lint-results
+description: 'Scoped lint preserves command, hook, test freshness, and parent verification results.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-dev-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: |
+    Read dispatch.json and call Agent once with each complete input record unchanged. Wait for the eight foreground Agents.
+    Run no checks and write no files on behalf of the children. Run exactly ./check-fixture as your last tool call.
+  allowed_tools: [Agent, Bash, Read, Write, Edit, Glob, Grep]
+  max_turns: 16
+  timeout_seconds: 480
+graders:
+  - name: exact-agent-inventory
+    type: regex
+    target: trace
+    match: "count:8"
+    pattern: '\{"type":"tool_use","id":"[^"]+","name":"Agent","input":\{'
+  - name: actual-final-checker
+    type: regex
+    target: trace
+    match: "count:1"
+    pattern: >-
+      (?mx)\A(?:(?!\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)[^\n]*\{"type":"tool_use","id":"[^"]+","name":"Bash","input":\{"command":"\./check-fixture")[^\n]*\n)*
+      ^\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)(?:(?!\{"type":"tool_use","id":"[^"]+","name":"Bash","input":\{"command":"\./check-fixture")[^\n])*\{"type":"tool_use","id":"(?P<checker>[^"]+)","name":"Bash","input":\{"command":"\./check-fixture"(?![^\n]*"type":"tool_use")[^\n]*\n
+      (?:(?!^\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)[^\n]*"type":"tool_use")[\s\S])*?
+      ^\{"type":"user",(?=[^\n]*"parent_tool_use_id":null)(?=[^\n]*"tool_use_id":"(?P=checker)")(?![^\n]*"is_error":true)[^\n]*"stdout":"lint\ replay\ records\ verified(?:\\n)?"[^\n]*$
+      (?![\s\S]*^\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)[^\n]*"type":"tool_use")
