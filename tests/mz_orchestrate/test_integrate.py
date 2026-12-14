@@ -380,6 +380,26 @@ class TestCleanup:
         assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
         assert git(repo, "worktree", "list", "--porcelain") == worktrees
 
+    @pytest.mark.parametrize("flag", ["assume-unchanged", "skip-worktree"])
+    def test_preserves_edits_hidden_from_status(
+        self, repo: Path, locked_worktree: Path, run: Run, flag: str
+    ) -> None:
+        git(locked_worktree, "update-index", f"--{flag}", "shared.txt")
+        sentinel = locked_worktree / "shared.txt"
+        sentinel.write_bytes(b"local worker edits\n")
+        assert git(locked_worktree, "status", "--porcelain", "--ignored") == ""
+        index_flags = git(locked_worktree, "ls-files", "-v", "shared.txt")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        branch_tip = git(repo, "rev-parse", "refs/heads/orch/t/A")
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "index flags" in result.stderr
+        assert sentinel.read_bytes() == b"local worker edits\n"
+        assert git(locked_worktree, "ls-files", "-v", "shared.txt") == index_flags
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
     @pytest.mark.parametrize("checkout", ["detached", "another-branch"])
     def test_keeps_a_worktree_off_its_named_branch(
         self, repo: Path, locked_worktree: Path, run: Run, checkout: str
