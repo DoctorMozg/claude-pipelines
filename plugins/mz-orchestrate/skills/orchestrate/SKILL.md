@@ -133,7 +133,9 @@ Compile is done when lint prints `lint: ok` and approval is recorded. Dispatch e
 - The compiler returns `NEEDS_CONTEXT`: supply the missing path once and resume it with SendMessage; a second `NEEDS_CONTEXT` is `BLOCKED`.
 - The compiler returns `BLOCKED`, or `dag.json` is missing after it returns: show its errors and stop with `Status: blocked`.
 - `dag.sh` exits non-zero: show its stderr. It never leaves a half-written `dag.json`.
-- `integrate.sh` exits 1: show its stderr and stop dispatching; the integration worktree keeps whatever state the message names.
+- Except for cleanup, `integrate.sh` exit 1 stops dispatch. Show its stderr.
+- For unit cleanup refusal, this overrides `run.md` and `backends.md`. Record the kept path, branch and reason in state. Continue after a merge or review. Otherwise use Step 5. An authorized retry uses a fresh branch.
+- Uncounted requeue requires successful cleanup or no allocated branch. On requeue refusal use Step 5. Keep terminal and account checks.
 - A unit runner fails with an API error or a usage limit: mark the unit `failed` with the cause and go to the out-of-plan gate; re-dispatching doesn't fix an exhausted quota.
 
 ## State Management

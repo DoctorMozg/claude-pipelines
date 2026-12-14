@@ -12,8 +12,11 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
-from urllib.parse import urlparse
+from typing import Any, TypedDict, cast
+from urllib.parse import quote, urlparse
+
+from dag_view_assets import APP, CSS, FONTS, THEME_RESTORE, THEME_TOGGLE
+from dag_view_details import LEVEL, SEVERITY_SOURCE, FileRef, FileStore, MergeInfo, RunDetails
 
 log = logging.getLogger("dag_view")
 
@@ -50,21 +53,13 @@ STATUS_ORDER = (
     "skipped",
 )
 
-NODE_W, NODE_H, ROW_GAP, LANE_PAD = 190, 44, 8, 12
+NODE_W, NODE_H, ROW_GAP, LANE_PAD = 190, 58, 8, 12
 COL_GAP, HEAD_H, EDGE_PAD = 56, 32, 16
-CARD_W, CARD_H, INDENT, CARD_X = 232, 84, 20, 12
+CARD_W, CARD_H, INDENT, CARD_X = 232, 98, 20, 12
+DOT, DOT_STEP = 7, 10
 CHAR_SANS, CHAR_MONO = 6.6, 7.4
 DASH_EDGE = 'stroke-dasharray="5 4"'
 DASH_BOX = 'stroke-dasharray="4 3"'
-
-
-FONTS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght'
-    "@62..125,100..900&family=Readex+Pro:wght@160..700&family=JetBrains+Mono:wght@400;500"
-    '&display=swap">'
-)
 
 
 class DagViewError(Exception):
@@ -104,13 +99,6 @@ def safe_link(url: object) -> str | None:
     if parsed.scheme in ("http", "https") and parsed.netloc:
         return url.strip()
     return None
-
-
-def link_or_text(url: object, label: str) -> str:
-    target = safe_link(url)
-    if target is None:
-        return esc(label)
-    return f'<a href="{esc(target)}" rel="noopener noreferrer" target="_blank">{esc(label)}</a>'
 
 
 def count_by(items: list[Obj], default: str = "pending") -> dict[str, int]:
@@ -271,12 +259,6 @@ class Dag:
             hops += 1
         return depth
 
-    def ordered_units(self) -> list[Obj]:
-        """Plan order: wave by wave, ties in array order."""
-        index = {u["id"]: i for i, u in enumerate(self.units)}
-        depth = self.depths()
-        return sorted(self.units, key=lambda u: (depth[u["id"]], index[u["id"]]))
-
 
 @dataclass(frozen=True)
 class Timing:
@@ -347,246 +329,6 @@ class Timing:
         return cls(spent, eta, left, basis)
 
 
-# Enamel is the brand's dark theme; it applies when chosen or when the system asks for dark.
-DARK = """
-  color-scheme:dark;
-  --bg:#0e0f12;
-  --bg-alt:#131519;
-  --surface:#1a1c21;
-  --sunk:#0a0b0d;
-  --rule:#2c2f36;
-  --rule-strong:#3d424b;
-  --edge:#7c818a;
-  --ink:#f3f4f2;
-  --ink-soft:#c9ced3;
-  --ink-dim:#9aa0a9;
-  --signal:#cba344;
-  --signal-text:#cba344;
-  --signal-tint:#2a2618;
-  --read:#6fb3c4;
-  --read-text:#6fb3c4;
-  --idle:#6b717b;
-  --ok:#84d5af;
-  --warn:#edb77d;
-  --danger:#f08a78;
-  --focus:#cba344;
-  --selection:#4a3f1c;
-"""
-DARK_RULES = (
-    f':root[data-theme="enamel"]{{{DARK}}}\n'
-    f'@media (prefers-color-scheme:dark){{:root[data-theme="auto"]{{{DARK}}}}}\n'
-)
-
-# The page is regenerated on every liveness step, so the theme choice lives in localStorage.
-THEME_RESTORE = (
-    "<script>try{var t=localStorage.getItem('dag-view-theme');"
-    "if(t==='paper'||t==='enamel')document.documentElement.dataset.theme=t}catch(e){}</script>"
-)
-THEME_TOGGLE = (
-    "<script>(function(){var r=document.documentElement,b=document.querySelector('.theme'),"
-    "m=matchMedia('(prefers-color-scheme: dark)');"
-    "function dark(){return r.dataset.theme==='enamel'||(r.dataset.theme==='auto'&&m.matches)}"
-    "function label(){b.textContent=dark()?'Light theme':'Dark theme'}"
-    "b.addEventListener('click',function(){r.dataset.theme=dark()?'paper':'enamel';"
-    "try{localStorage.setItem('dag-view-theme',r.dataset.theme)}catch(e){}label()});"
-    "m.addEventListener('change',label);label();b.hidden=false})()</script>"
-)
-
-CSS = (
-    """
-:root{
-  color-scheme:light;
-  --bg:#f3f4f2;
-  --bg-alt:#e9eceb;
-  --surface:#ffffff;
-  --sunk:#eceeed;
-  --rule:#dce0e2;
-  --rule-strong:#c3c9ce;
-  --edge:#7c818a;
-  --ink:#0e0f12;
-  --ink-soft:#3f4650;
-  --ink-dim:#5a626c;
-  --signal:#cba344;
-  --signal-text:#7a5e14;
-  --signal-tint:#fbf6e8;
-  --read:#2b7a8c;
-  --read-text:#236878;
-  --idle:#8f98a3;
-  --ok:#1b6b46;
-  --warn:#895217;
-  --danger:#a3301c;
-  --focus:#0e0f12;
-  --selection:#e2c878;
-  --font-display:Archivo,"Readex Pro",system-ui,sans-serif;
-  --font-body:"Readex Pro",system-ui,sans-serif;
-  --font-code:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  --r-hair:1px;
-  --r-print:2px;
-  --maxw-app:1640px;
-  --gutter:clamp(16px,3.2vw,32px);
-}
-"""
-    + DARK_RULES
-    + """*,*::before,*::after{box-sizing:border-box}
-html{font-family:var(--font-body);font-size:100%;line-height:20px;background:var(--bg);
-color:var(--ink);font-variant-numeric:tabular-nums;font-synthesis:none;
--webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
-body{margin:0;font-size:14px;line-height:20px}
-::selection{background:var(--selection)}
-.page{max-width:var(--maxw-app);margin:0 auto;padding:32px var(--gutter) 64px}
-h1,h2,h3{font-family:var(--font-display);margin:0}
-h1{font-size:clamp(28px,3.2vw,40px);line-height:1.1;font-weight:800;letter-spacing:-.025em;
-margin-bottom:12px;overflow-wrap:anywhere}
-h2{font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.015em;margin:48px 0 16px}
-h3{font-size:16px;line-height:24px;font-weight:700;letter-spacing:-.01em}
-a{color:var(--read-text);text-decoration:none}
-a:hover{text-decoration:underline}
-a:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-code,.mono{font-family:var(--font-code);font-size:13px}
-.muted{color:var(--ink-dim)}
-.top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;
-gap:0 16px}
-.top h1{flex:1 1 280px}
-.theme{flex:none;margin:6px 0 12px;font:500 13px/20px var(--font-body);color:var(--ink);
-background:transparent;border:1px solid var(--rule-strong);border-radius:var(--r-print);
-padding:4px 12px;cursor:pointer;transition:border-color 180ms}
-.theme:hover{border-color:var(--ink)}
-.theme:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.meta{display:flex;flex-wrap:wrap;gap:4px 24px;color:var(--ink-dim)}
-.meta b{color:var(--ink);font-weight:600}
-.k,.kv dt,.th .cell,.tag,.pill{font-family:var(--font-display);font-size:12px;line-height:16px;
-font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-variation-settings:"wdth" 88}
-.k,.kv dt,.th .cell{color:var(--ink-dim)}
-.st-pending,.st-unknown,.st-skipped{--s:var(--idle);--st:var(--ink-dim)}
-.st-running,.st-open{--s:var(--read);--st:var(--read-text)}
-.st-done,.st-verified,.st-merged,.st-landed{--s:var(--ok);--st:var(--ok)}
-.st-blocked{--s:var(--warn);--st:var(--warn)}
-.st-failed{--s:var(--danger);--st:var(--danger)}
-.pill{display:inline-flex;align-items:center;gap:8px;color:var(--st);white-space:nowrap}
-.pill::before{content:"";width:7px;height:7px;background:var(--s);flex:none}
-.tag{display:inline-block;color:var(--ink-dim);border:1px solid var(--rule-strong);
-border-radius:var(--r-hair);padding:0 4px;font-size:11px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:32px;
-margin:24px 0 0}
-.stat{border-top:2px solid var(--ink);padding-top:12px;min-width:0}
-.stat .k{display:block}
-.stat b{display:block;font-family:var(--font-display);font-size:clamp(24px,2.4vw,32px);
-line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:8px 0 4px}
-.stat .sub{display:block;color:var(--ink-dim);font-size:13px;line-height:20px}
-.bar{display:flex;height:8px;gap:2px;margin:12px 0 8px;background:var(--sunk)}
-.seg{background:var(--s);min-width:4px}
-.seg.st-pending,.seg.st-skipped,.seg.st-unknown{opacity:.6}
-.legend{display:flex;flex-wrap:wrap;gap:0 16px;list-style:none;margin:0;padding:0;
-color:var(--ink-dim);font-size:13px}
-.legend li{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.dot{display:inline-block;width:7px;height:7px;background:var(--s)}
-.frame{--tick:12px;--tick-color:var(--ink);position:relative;margin:0 0 40px;padding:8px;
-background:
-linear-gradient(var(--tick-color) 0 0) top left/var(--tick) 1px,
-linear-gradient(var(--tick-color) 0 0) top left/1px var(--tick),
-linear-gradient(var(--tick-color) 0 0) top right/var(--tick) 1px,
-linear-gradient(var(--tick-color) 0 0) top right/1px var(--tick),
-linear-gradient(var(--tick-color) 0 0) bottom left/var(--tick) 1px,
-linear-gradient(var(--tick-color) 0 0) bottom left/1px var(--tick),
-linear-gradient(var(--tick-color) 0 0) bottom right/var(--tick) 1px,
-linear-gradient(var(--tick-color) 0 0) bottom right/1px var(--tick);
-background-repeat:no-repeat}
-.frame[data-coord]::after{content:attr(data-coord);position:absolute;bottom:-24px;right:0;
-font-family:var(--font-display);font-size:11px;font-weight:600;letter-spacing:.08em;
-text-transform:uppercase;font-variation-settings:"wdth" 78;color:var(--ink-dim);white-space:nowrap}
-.graph{overflow-x:auto}
-.graph svg{display:block}
-.pin{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;
-font-family:var(--font-display);font-size:12px;line-height:16px;font-weight:600;
-letter-spacing:.08em;text-transform:uppercase;font-variation-settings:"wdth" 88;
-color:var(--ink);white-space:nowrap}
-.pin::before{content:"";width:7px;height:7px;background:var(--pin-color,var(--ink));flex:none}
-svg text{font-family:var(--font-display);font-size:12px;font-weight:500;fill:var(--ink)}
-svg .mono{font-family:var(--font-code)}
-svg .dim{fill:var(--ink-dim)}
-svg .lane-rule{stroke:var(--rule);stroke-width:1}
-svg .grid{stroke:var(--rule);stroke-width:1}
-svg .col-band{fill:var(--signal-tint)}
-svg .col-pin{fill:var(--signal)}
-svg .col-head{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-font-variation-settings:"wdth" 88;fill:var(--ink-dim)}
-svg .now .col-head{fill:var(--ink)}
-svg .n-base{fill:var(--surface);stroke:var(--rule-strong);stroke-width:1}
-svg .n-bar{fill:var(--s)}
-svg .n-id{font-family:var(--font-code);font-size:12px;font-weight:500}
-svg .n-st,svg .p-tx{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
-font-variation-settings:"wdth" 78;fill:var(--st)}
-svg .n-title{fill:var(--ink-dim)}
-svg .n-kind{fill:none;stroke:var(--edge)}
-svg .n-kind-t{font-size:10px;fill:var(--ink-dim)}
-svg .st-skipped .n-id,svg .st-skipped .n-title{text-decoration:line-through}
-svg .st-skipped .n-base{stroke-dasharray:3 3}
-svg .edge{fill:none;stroke:var(--ink-dim);stroke-width:1.25}
-svg .edge.cross{stroke-dasharray:5 4}
-svg .arrow{fill:var(--ink-dim)}
-svg .c-box{fill:var(--surface);stroke:var(--ink-dim);stroke-width:1}
-svg .c-box.planned{stroke-dasharray:4 3}
-svg .c-head{font-size:13px;font-weight:700}
-svg a .c-head{fill:var(--read-text)}
-svg a:hover .c-head{text-decoration:underline}
-svg .p-mark{fill:var(--s)}
-svg .stack-link{fill:none;stroke:var(--ink-dim);stroke-width:1.5}
-.key{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin:0;color:var(--ink-dim);
-font-size:13px}
-.key>span{display:inline-flex;align-items:center;gap:8px}
-.key .pin{--pin-color:var(--s);padding:0;color:var(--ink-dim)}
-.key svg{overflow:visible}
-.ships{border-top:2px solid var(--ink)}
-.ship{padding:16px 0 16px calc(var(--d) * 24px);border-bottom:1px solid var(--rule)}
-.ship-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
-.ship-head .title{color:var(--ink-dim)}
-.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 24px;margin:12px 0 0}
-.kv dt{align-self:baseline}
-.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.chips{display:flex;flex-wrap:wrap;gap:4px}
-.chip{display:inline-flex;align-items:center;gap:6px;font:12px/16px var(--font-code);
-padding:1px 6px;border:1px solid var(--rule-strong);border-radius:var(--r-hair);
-background:var(--surface);overflow-wrap:anywhere}
-.chip::before{content:"";width:7px;height:7px;background:var(--s);flex:none}
-.branch{margin-top:12px;color:var(--ink-dim);overflow-wrap:anywhere}
-@media (max-width:600px){
-.kv{grid-template-columns:minmax(0,1fr);gap:0}
-.kv dt{margin-top:8px}
-.ship{padding-left:calc(var(--d) * 12px)}}
-.tbl{--cols:32px minmax(160px,1.2fr) minmax(200px,2fr) minmax(130px,1fr) 88px minmax(140px,1fr)
-72px 88px 40px 128px;border-top:2px solid var(--ink);overflow-x:auto}
-.th,details.unit>summary{display:grid;grid-template-columns:var(--cols);gap:0 16px;
-padding:8px 16px;min-width:1258px;align-items:baseline}
-.th{border-bottom:1px solid var(--rule-strong)}
-details.unit{border-bottom:1px solid var(--rule);min-width:1258px}
-details.unit>summary{cursor:pointer;list-style:none}
-details.unit>summary::-webkit-details-marker{display:none}
-details.unit>summary:hover{background:var(--bg-alt)}
-details.unit[open]>summary{background:var(--sunk)}
-details.unit>summary:focus-visible{outline-offset:-2px}
-.cell{min-width:0;overflow-wrap:anywhere}
-.c-n{color:var(--ink-dim)}
-details.unit>summary .c-n::before{content:"";display:inline-block;width:5px;height:5px;
-border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
-transform:translateY(-2px) rotate(-45deg);margin-right:8px}
-details.unit[open]>summary .c-n::before{transform:translateY(-2px) rotate(45deg)}
-.detail{position:sticky;left:0;width:min(720px,calc(100vw - 2 * var(--gutter)));
-padding:12px 16px 16px}
-.kv dd.mono{font-size:13px}
-pre.spec{margin:12px 0 0;padding:12px;background:var(--sunk);border:1px solid var(--rule);
-border-radius:var(--r-print);font:13px/20px var(--font-code);white-space:pre-wrap;
-overflow-wrap:anywhere}
-.waves{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
-.wave{padding:12px 0;border-bottom:1px solid var(--rule)}
-.wave.current .tag{color:var(--ink);border-color:var(--ink)}
-.wave-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:8px}
-ol.order{margin:8px 0 0;padding-left:24px}
-h3.sub{margin:32px 0 8px}
-footer{margin-top:48px;color:var(--ink-dim);font-size:13px}
-"""
-)
-
-
 def clip(text: str, px: float, char_w: float) -> str:
     """Cut text to what fits in px with an ellipsis; SVG can't measure, so widths are estimated."""
     limit = max(int(px // char_w), 1)
@@ -614,11 +356,78 @@ class Layout:
     height: int
 
 
-class GraphView:
-    """Inline SVG: lanes are shipments in tree order, columns are plan waves, PR cards at left."""
+Run = tuple[str, str]
 
-    def __init__(self, dag: Dag) -> None:
+
+class UnitData(TypedDict):
+    title: str
+    status: str
+    cls: str
+    kind: str
+    skill: str
+    backend: str
+    attempts: int
+    timing: str
+    wave: int
+    shipment: str
+    deps: list[str]
+    dependents: list[str]
+    owns: str
+    verify: str
+    base: str
+    head: str
+    note: str
+    spec: str
+    verdict: str | None
+    groups: list[str]
+    checks: list[str]
+    merge: MergeInfo | None
+    files: list[FileRef]
+
+
+class ShipData(TypedDict):
+    title: str
+    status: str
+    cls: str
+    pr_label: str
+    pr_url: str | None
+    base: str
+    branch: str
+    standalone: str
+    diff_lines: int | None
+    oversize_reason: str
+    landed: str
+    note: str
+    units: list[str]
+    groups: list[str]
+    checks: list[str]
+    files: list[FileRef]
+
+
+class WaveData(TypedDict):
+    state: str
+    cls: str
+    current: bool
+    units: list[str]
+
+
+def script_json(data: object) -> str:
+    """JSON safe inside <script>: no tag, comment or line-separator characters survive."""
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    for char, code in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026")):
+        text = text.replace(char, code)
+    return text.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+class GraphView:
+    """Inline SVG: lanes are shipments in tree order, columns are plan waves, PR cards at left.
+
+    Every unit, card and wave head carries `data-k`, which the page script opens in the panel.
+    """
+
+    def __init__(self, dag: Dag, runs: dict[str, list[Run]]) -> None:
         self.dag = dag
+        self.runs = runs
 
     def layout(self) -> Layout:
         dag = self.dag
@@ -674,6 +483,29 @@ class GraphView:
             f'text-anchor="end">{esc(label)}</text></g>'
         )
 
+    def dots(self, key: str, x: int, y: int, room: float) -> str:
+        """One square per review run, oldest first; overflow keeps the latest runs and a +N."""
+        runs = self.runs.get(key, [])
+        if not runs:
+            return ""
+        fit = max(int(room // DOT_STEP), 3)
+        out: list[str] = []
+        shown = runs
+        if len(runs) > fit:
+            shown = runs[-(fit - 2) :]
+            out.append(
+                f'<text class="n-more" x="{x}" y="{y + DOT}">+{len(runs) - len(shown)}</text>'
+            )
+            x += 2 * DOT_STEP
+        for number, (group, status) in enumerate(shown):
+            target = f' data-g="{esc(group)}"' if group else ""
+            out.append(
+                f'<rect class="rv rv-{esc(status)}"{target} x="{x + number * DOT_STEP + 0.5}" '
+                f'y="{y + 0.5}" width="{DOT - 1}" height="{DOT - 1}">'
+                f"<title>{esc(group or 'verdict')}: {esc(status)}</title></rect>"
+            )
+        return "".join(out)
+
     def card(self, ship: Obj, x: int, y: int) -> str:
         dag = self.dag
         status = dag.status(ship)
@@ -696,7 +528,8 @@ class GraphView:
         diff_w = len(diff) * 6 + 8
         tip = f"{head}: {ship['id']} {ship.get('title', '')}; base {full}; {status}"
         return (
-            f"<g><title>{esc(tip)}</title>"
+            f'<g data-k="s:{esc(ship["id"])}" tabindex="0" role="button" '
+            f'aria-label="Shipment {esc(ship["id"])}, {esc(status)}"><title>{esc(tip)}</title>'
             f'<rect class="c-box{"" if number is not None else " planned"}" x="{x}" y="{y}" '
             f'width="{CARD_W}" height="{CARD_H}" rx="2"/>'
             f"{head_svg}"
@@ -708,7 +541,8 @@ class GraphView:
             f'<text class="mono dim" x="{x + 12}" y="{y + 74}" style="font-size:11px">'
             f"{esc(clip(target, inner - diff_w, 6.8))}</text>"
             f'<text class="dim" x="{x + CARD_W - 12}" y="{y + 74}" text-anchor="end" '
-            f'style="font-size:11px">{esc(diff)}</text></g>'
+            f'style="font-size:11px">{esc(diff)}</text>'
+            f"{self.dots('s:' + ship['id'], x + 12, y + 84, inner)}</g>"
         )
 
     def node(self, unit: Obj, x: int, y: int) -> str:
@@ -727,9 +561,20 @@ class GraphView:
                 f'x="{x + NODE_W - 8 - width / 2:.0f}" '
                 f'y="{y + 35}" text-anchor="middle">{esc(kind)}</text>'
             )
+        attempts = unit.get("attempts")
+        tries = ""
+        room = NODE_W - 22
+        if isinstance(attempts, int) and not isinstance(attempts, bool) and attempts > 1:
+            tries = (
+                f'<text class="n-more" x="{x + NODE_W - 8}" y="{y + NODE_H - 7}" '
+                f'text-anchor="end">try {attempts}</text>'
+            )
+            room -= 44
         tip = f"{unit['id']}: {unit.get('title', '')} [{status}]"
         return (
-            f'<g class="{status_class(status, UNIT_STATUSES)}"><title>{esc(tip)}</title>'
+            f'<g class="node {status_class(status, UNIT_STATUSES)}" data-k="u:{esc(unit["id"])}" '
+            f'tabindex="0" role="button" aria-label="Unit {esc(unit["id"])}, {esc(status)}">'
+            f"<title>{esc(tip)}</title>"
             f'<rect class="n-base" x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="2"/>'
             f'<rect class="n-bar" x="{x}" y="{y}" width="3" height="{NODE_H}"/>'
             f'<text class="n-id" x="{x + 14}" y="{y + 19}">'
@@ -738,7 +583,8 @@ class GraphView:
             f"{esc(status)}</text>"
             f"{tag}"
             f'<text class="n-title" x="{x + 14}" y="{y + 35}">'
-            f"{esc(clip(str(unit.get('title') or ''), title_px, CHAR_SANS))}</text></g>"
+            f"{esc(clip(str(unit.get('title') or ''), title_px, CHAR_SANS))}</text>"
+            f"{self.dots('u:' + unit['id'], x + 14, y + NODE_H - 15, room)}{tries}</g>"
         )
 
     def edges(self, lay: Layout) -> list[str]:
@@ -755,6 +601,7 @@ class GraphView:
                 bend = max((x2 - x1) // 2, 24)
                 out.append(
                     f'<path class="edge{" cross" if cross else ""}" marker-end="url(#arrow)" '
+                    f'data-a="{esc(dep_id)}" data-b="{esc(unit["id"])}" '
                     f'd="M{x1} {y1} C{x1 + bend} {y1} {x2 - bend - 2} {y2} {x2 - 2} {y2}"/>'
                 )
         return out
@@ -787,7 +634,7 @@ class GraphView:
         lay = self.layout()
         out = [
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{lay.width}" height="{lay.height}" '
-            f'viewBox="0 0 {lay.width} {lay.height}" role="img" '
+            f'viewBox="0 0 {lay.width} {lay.height}" role="group" '
             'aria-label="Plan waves by shipment, with pull request cards">',
             '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" '
             'markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">'
@@ -812,7 +659,10 @@ class GraphView:
                 head = f'<g class="now">{pin}{head}</g>'
             out.append(
                 f'<line class="grid" x1="{x - COL_GAP // 2}" y1="{HEAD_H - 8}" '
-                f'x2="{x - COL_GAP // 2}" y2="{lay.height}"/>{head}'
+                f'x2="{x - COL_GAP // 2}" y2="{lay.height}"/>'
+                f'<g class="wave-k" data-k="w:{number}" tabindex="0" role="button" '
+                f'aria-label="Wave {number}"><rect x="{x - 16}" y="4" width="{NODE_W}" '
+                f'height="{HEAD_H - 8}" fill="transparent"/>{head}</g>'
             )
         out.extend(self.gutter(lay))
         out.extend(self.edges(lay))
@@ -824,6 +674,9 @@ class GraphView:
     def key(self) -> str:
         def swatch(status: str, label: str) -> str:
             return f'<span class="pin st-{status}">{esc(label)}</span>'
+
+        def run(status: str, label: str) -> str:
+            return f'<span><span class="runs"><i class="rv-{status}"></i></span>{esc(label)}</span>'
 
         def line(extra: str) -> str:
             return (
@@ -850,19 +703,25 @@ class GraphView:
             + f"<span>{box('')}open PR</span>"
             + f"<span>{box(DASH_BOX)}planned PR</span>"
             + "</div>"
+            + '<div class="key" style="margin-top:8px">'
+            + "<span>Review runs:</span>"
+            + run("passed", "passed")
+            + run("failed", "failed")
+            + run("unavailable", "unavailable")
+            + run("pending", "pending")
+            + "</div>"
         )
 
 
 class PageRenderer:
-    def __init__(self, dag: Dag, execution: Obj | None, state: Obj, timing: Timing) -> None:
+    def __init__(
+        self, dag: Dag, details: RunDetails, state: Obj, timing: Timing, files_dir: str
+    ) -> None:
         self.dag = dag
-        self.execution = execution
+        self.details = details
         self.state = state
         self.timing = timing
-        self.by_id = {u["id"]: u for u in dag.units}
-
-    def pill(self, status: str, known: tuple[str, ...]) -> str:
-        return f'<span class="pill {status_class(status, known)}">{esc(status)}</span>'
+        self.files_dir = files_dir
 
     def progress(self, items: list[Obj], known: tuple[str, ...]) -> str:
         counts = count_by(items)
@@ -880,6 +739,33 @@ class PageRenderer:
             for s in keys
         )
         return f'<div class="bar">{bar}</div><ul class="legend">{legend}</ul>'
+
+    def review_stat(self) -> str:
+        """Run-wide review tally; it opens the run panel, which lists every run and check."""
+        groups = list(self.details.groups.values())
+        if not groups and not self.details.checks:
+            return ""
+        passed = sum(1 for g in groups if g["status"] == "passed")
+        counts: dict[str, int] = {}
+        for group in groups:
+            counts[group["status"]] = counts.get(group["status"], 0) + 1
+        bar = "".join(
+            f'<span class="seg rv-{esc(s)}" style="flex:{n}" title="{n} {esc(s)}"></span>'
+            for s, n in sorted(counts.items())
+        )
+        legend = "".join(
+            f'<li><span class="runs"><i class="rv-{esc(s)}"></i></span>{n} {esc(s)}</li>'
+            for s, n in sorted(counts.items())
+        )
+        failed_checks = sum(1 for c in self.details.checks.values() if not c["ok"])
+        checks = f"{len(self.details.checks)} checks, {failed_checks} failed"
+        return (
+            '<button class="stat" type="button" data-k="r:">'
+            '<span class="k">Reviews and checks</span>'
+            f"<b>{passed} of {len(groups)} passed</b>"
+            f'<span class="bar">{bar}</span><ul class="legend">{legend}</ul>'
+            f'<span class="sub">{esc(checks)}; open for every run</span></button>'
+        )
 
     def header(self) -> str:
         dag, t = self.dag, self.timing
@@ -917,67 +803,16 @@ class PageRenderer:
             f"{self.progress(units, UNIT_STATUSES)}</div>"
             f'<div class="stat"><span class="k">Shipments</span><b>{shipped} of {len(ships)}</b>'
             f"{self.progress(ships, SHIP_STATUSES)}</div>"
+            f"{self.review_stat()}"
             "</div>"
         )
 
-    def pr_text(self, ship: Obj) -> str:
-        number, (short, full) = ship.get("pr_number"), self.dag.ship_base(ship)
+    def pr_label(self, ship: Obj) -> str:
+        number, (short, _full) = ship.get("pr_number"), self.dag.ship_base(ship)
         if number is not None:
-            link = link_or_text(ship.get("pr_url"), f"#{number} → {short}")
-            return f'<span class="mono" title="{esc(full)}">{link}</span>'
+            return f"PR #{number} → {short}"
         what = "Local landing" if self.dag.raw.get("delivery") == "local" else "Planned PR"
-        base = f'<span class="mono" title="{esc(full)}">{esc(short)}</span>'
-        landed = f" · landed {esc(str(ship['landed'])[:12])}" if ship.get("landed") else ""
-        return f'<span class="muted">{what} → {base}{landed}</span>'
-
-    def review_verdicts(self, ship: Obj) -> list[str]:
-        if self.execution is None:
-            return []
-        members = {u["id"] for u in self.dag.units if u.get("shipment") == ship["id"]}
-        groups = self.execution.get("groups")
-        if not isinstance(groups, dict):
-            return []
-        verdicts = []
-        for name, group in sorted(groups.items()):
-            if not isinstance(group, dict) or not members & set(group.get("units") or []):
-                continue
-            evidence = group.get("evidence")
-            verdict = evidence.get("verdict") if isinstance(evidence, dict) else None
-            verdicts.append(f"{name}: {verdict or group.get('status') or 'pending'}")
-        return verdicts
-
-    def ship_row(self, ship: Obj) -> str:
-        dag = self.dag
-        members = [u for u in dag.units if u.get("shipment") == ship["id"]]
-        chips = "".join(
-            f'<span class="chip {status_class(dag.status(u), UNIT_STATUSES)}" '
-            f'title="{esc(dag.status(u))}">{esc(u["id"])}</span>'
-            for u in members
-        )
-        rows: list[tuple[str, str]] = [
-            ("Pull request", self.pr_text(ship)),
-            ("Standalone", esc(ship.get("standalone") or "not stated")),
-        ]
-        if ship.get("diff_lines") is not None:
-            rows.append(("Diff", f"{esc(ship['diff_lines'])} lines"))
-        if ship.get("oversize_reason"):
-            rows.append(("Oversize", esc(ship["oversize_reason"])))
-        rows.append(("Units", f'<div class="chips">{chips}</div>' if chips else "none"))
-        verdicts = self.review_verdicts(ship)
-        if verdicts:
-            rows.append(("Review", esc("; ".join(verdicts))))
-        if ship.get("note"):
-            rows.append(("Note", esc(ship["note"])))
-        body = "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in rows)
-        branch = (
-            f'<div class="branch mono">{esc(ship["branch"])}</div>' if ship.get("branch") else ""
-        )
-        return (
-            f'<article class="ship" style="--d:{dag.depth(ship)}"><div class="ship-head">'
-            f'<b class="mono">{esc(ship["id"])}</b>{self.pill(dag.status(ship), SHIP_STATUSES)}'
-            f'<span class="title">{esc(ship.get("title", ""))}</span></div>'
-            f'<dl class="kv">{body}</dl>{branch}</article>'
-        )
+        return f"{what} → {short}"
 
     def timing_cell(self, unit: Obj) -> str:
         estimate = unit.get("estimate_minutes")
@@ -993,122 +828,140 @@ class PageRenderer:
             return f"{est} / {fmt_span(max(time.time() - started, 0))}…"
         return f"{est} / -"
 
-    def unit_row(self, order: int, unit: Obj) -> str:
+    def unit_data(self, unit: Obj, wave: int, dependents: list[str]) -> UnitData:
+        details, uid = self.details, unit["id"]
         status = self.dag.status(unit)
         owns = unit.get("owns") or []
-        owns_text = ", ".join(str(o) for o in owns) if isinstance(owns, list) else str(owns)
-        detail = [
-            ("Depends on", ", ".join(self.dag.deps(unit)) or "none"),
-            ("Verify", unit.get("verify") or "-"),
-            ("Owns", owns_text or "-"),
-            ("Base commit", unit.get("base_commit") or "-"),
-            ("Head commit", unit.get("head_commit") or "-"),
-        ]
-        if unit.get("note"):
-            detail.append(("Note", unit["note"]))
-        dl = "".join(f'<dt>{esc(k)}</dt><dd class="mono">{esc(v)}</dd>' for k, v in detail)
-        cells = [
-            ("c-n", str(order)),
-            ("", f'<b class="mono">{esc(unit["id"])}</b>'),
-            ("", esc(unit.get("title", ""))),
-            ("", f'<span class="mono">{esc(unit.get("shipment", ""))}</span>'),
-            ("", f'<span class="tag">{esc(unit.get("kind", ""))}</span>'),
-            ("", f'<span class="mono">{esc(unit.get("skill", ""))}</span>'),
-            ("", esc(unit.get("backend_used") or unit.get("backend") or "auto")),
-            ("", self.pill(status, UNIT_STATUSES)),
-            ("", esc(unit.get("attempts") or 0)),
-            ("", esc(self.timing_cell(unit))),
-        ]
-        head = "".join(f'<span class="cell {c}">{v}</span>' for c, v in cells)
-        return (
-            f'<details class="unit"><summary>{head}</summary><div class="detail">'
-            f'<dl class="kv">{dl}</dl><pre class="spec">{esc(unit.get("spec", ""))}</pre>'
-            "</div></details>"
-        )
+        files = details.unit_files(uid)
+        attempts = unit.get("attempts")
+        return {
+            "title": str(unit.get("title") or ""),
+            "status": status,
+            "cls": status_class(status, UNIT_STATUSES),
+            "kind": str(unit.get("kind") or ""),
+            "skill": str(unit.get("skill") or ""),
+            "backend": str(unit.get("backend_used") or unit.get("backend") or "auto"),
+            "attempts": attempts if isinstance(attempts, int) else 0,
+            "timing": self.timing_cell(unit),
+            "wave": wave,
+            "shipment": str(unit.get("shipment") or ""),
+            "deps": self.dag.deps(unit),
+            "dependents": dependents,
+            "owns": ", ".join(str(o) for o in owns) if isinstance(owns, list) else str(owns),
+            "verify": str(unit.get("verify") or ""),
+            "base": str(unit.get("base_commit") or ""),
+            "head": str(unit.get("head_commit") or ""),
+            "note": str(unit.get("note") or ""),
+            "spec": str(unit.get("spec") or ""),
+            "verdict": details.unit_verdict(files) if unit.get("kind") == "review" else None,
+            "groups": details.unit_groups(uid),
+            "checks": details.unit_checks(uid),
+            "merge": details.merge(uid),
+            "files": files,
+        }
 
-    def unit_table(self) -> str:
-        names = [
-            "#",
-            "Unit",
-            "Title",
-            "Shipment",
-            "Kind",
-            "Skill",
-            "Backend",
-            "Status",
-            "Tries",
-            "Est / actual",
-        ]
-        head = "".join(f'<span class="cell">{esc(n)}</span>' for n in names)
-        rows = "".join(self.unit_row(i, u) for i, u in enumerate(self.dag.ordered_units(), 1))
-        return f'<div class="tbl"><div class="th">{head}</div>{rows}</div>'
+    def ship_data(self, ship: Obj) -> ShipData:
+        details, sid = self.details, ship["id"]
+        status = self.dag.status(ship)
+        _short, full = self.dag.ship_base(ship)
+        diff = ship.get("diff_lines")
+        return {
+            "title": str(ship.get("title") or ""),
+            "status": status,
+            "cls": status_class(status, SHIP_STATUSES),
+            "pr_label": self.pr_label(ship),
+            "pr_url": safe_link(ship.get("pr_url")) if ship.get("pr_number") is not None else None,
+            "base": full,
+            "branch": str(ship.get("branch") or ""),
+            "standalone": str(ship.get("standalone") or "not stated"),
+            "diff_lines": diff if isinstance(diff, int) else None,
+            "oversize_reason": str(ship.get("oversize_reason") or ""),
+            "landed": str(ship.get("landed") or ""),
+            "note": str(ship.get("note") or ""),
+            "units": [u["id"] for u in self.dag.units if u.get("shipment") == sid],
+            "groups": details.ship_groups(sid),
+            "checks": details.ship_checks(sid),
+            "files": details.ship_files(sid),
+        }
 
-    def merge_order(self) -> list[str]:
-        merges = (self.execution or {}).get("merges")
-        if not isinstance(merges, dict):
-            return []
-        recorded = [name for name in merges if name in self.by_id]
-
-        def finished(name: str) -> tuple[float, str]:
-            ended = self.by_id[name].get("ended_at")
-            return (float(ended) if isinstance(ended, int | float) else float("inf"), name)
-
-        return sorted(recorded, key=finished)
-
-    def wave_item(self, number: int, members: list[Obj], current: int | None) -> str:
-        dag = self.dag
-        state = dag.wave_state(members)
-        state_cls = {"complete": "st-merged", "in progress": "st-running"}.get(state, "st-pending")
-        marker = ' <span class="tag">current</span>' if number == current else ""
-        units = "".join(
-            f'<span class="chip {status_class(dag.status(u), UNIT_STATUSES)}" '
-            f'data-unit="{esc(u["id"])}" title="{esc(dag.status(u))}">{esc(u["id"])}</span>'
-            for u in members
-        )
-        return (
-            f'<li class="wave{" current" if number == current else ""}"><div class="wave-head">'
-            f"<h3>Wave {number}</h3>"
-            f'<span class="pill {state_cls}">{esc(state)}</span>{marker}</div>'
-            f'<div class="chips">{units}</div></li>'
-        )
-
-    def order_section(self) -> str:
-        dag = self.dag
+    def data(self) -> tuple[Obj, dict[str, list[Run]]]:
+        """Panel data for the page script, plus the review runs each graph element shows."""
+        dag, details = self.dag, self.details
+        depth = dag.depths()
+        dependents: dict[str, list[str]] = {u["id"]: [] for u in dag.units}
+        for unit in dag.units:
+            for dep in dag.deps(unit):
+                if dep in dependents:
+                    dependents[dep].append(unit["id"])
+        units = {
+            u["id"]: self.unit_data(u, depth[u["id"]] + 1, dependents[u["id"]]) for u in dag.units
+        }
+        ships = {s["id"]: self.ship_data(s) for s in dag.tree_order()}
         current = dag.current_wave()
-        waves = "".join(
-            self.wave_item(n, members, current) for n, members in enumerate(dag.plan_waves(), 1)
-        )
-        ship_items = "".join(f'<li class="mono">{esc(s["id"])}</li>' for s in dag.tree_order())
-        merged = self.merge_order()
-        merge_html = ""
-        if merged:
-            merge_items = "".join(f'<li class="mono">{esc(n)}</li>' for n in merged)
-            merge_html = f'<h3 class="sub">Recorded merges</h3><ol class="order">{merge_items}</ol>'
-        return (
-            f'<h2>Order</h2><h3 class="sub" style="margin-top:0">Plan waves</h3>'
-            f'<ol class="waves">{waves}</ol>'
-            f'<h3 class="sub">Shipment merge order</h3><ol class="order">{ship_items}</ol>'
-            f"{merge_html}"
-        )
+        waves: list[WaveData] = []
+        for number, members in enumerate(dag.plan_waves(), 1):
+            state = dag.wave_state(members)
+            waves.append(
+                {
+                    "state": state,
+                    "cls": {"complete": "st-merged", "in progress": "st-running"}.get(
+                        state, "st-pending"
+                    ),
+                    "current": number == current,
+                    "units": [u["id"] for u in members],
+                }
+            )
+
+        def statuses(ids: list[str]) -> list[Run]:
+            return [(g, details.groups[g]["status"]) for g in ids]
+
+        runs: dict[str, list[Run]] = {}
+        for uid, record in units.items():
+            verdict = record["verdict"]
+            own: list[Run] = [("", "passed" if verdict == "PASS" else "failed")] if verdict else []
+            runs[f"u:{uid}"] = statuses(record["groups"]) or own
+        for sid, ship in ships.items():
+            runs[f"s:{sid}"] = statuses(ship["groups"])
+        data: Obj = {
+            "task": str(dag.raw.get("task") or "unnamed task"),
+            "filesDir": self.files_dir,
+            "units": units,
+            "ships": ships,
+            "waves": waves,
+            "groups": details.groups,
+            "checks": details.checks,
+            "severity": SEVERITY_SOURCE,
+            "levels": LEVEL,
+        }
+        return data, runs
 
     def render(self) -> str:
         dag = self.dag
-        ships = "".join(self.ship_row(s) for s in dag.tree_order())
-        graph = GraphView(dag)
+        data, runs = self.data()
+        graph = GraphView(dag, runs)
         title = f"DAG {dag.raw.get('task', '')}".strip()
         coord = f"{len(dag.units)} units / {len(dag.shipments)} shipments"
+        sources = "dag.json" + (", execution.json" if self.details.execution else "")
         return (
             '<!doctype html><html lang="en" data-theme="auto"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{esc(title)}</title>{FONTS}<style>{CSS}</style>{THEME_RESTORE}</head>\n"
             f'<body><main class="page">{self.header()}'
-            f'<h2>Graph</h2><figure class="frame" data-coord="{esc(coord)}">'
+            '<h2>Graph</h2><div class="tools">'
+            '<input id="find" type="search" placeholder="Find a unit" aria-label="Find a unit">'
+            '<span class="hint">Click a unit, shipment card or wave for its details, '
+            "review runs and findings; click a review square to jump to that run.</span></div>"
+            f'<figure class="frame" data-coord="{esc(coord)}">'
             f'<div class="graph">{graph.render()}</div></figure>{graph.key()}'
-            f'<h2>Shipments</h2><div class="ships">{ships}</div>'
-            f"<h2>Units</h2>{self.unit_table()}{self.order_section()}"
-            f"<footer>Generated {esc(time.strftime('%Y-%m-%d %H:%M:%S'))}. Source: dag.json"
-            f"{', execution.json' if self.execution is not None else ''}.</footer>"
-            f"</main>{THEME_TOGGLE}</body></html>\n"
+            f"<footer>Generated {esc(time.strftime('%Y-%m-%d %H:%M:%S'))}. Source: {sources}. "
+            f"File texts load on demand from {esc(self.files_dir)}/ next to this page.</footer>"
+            "</main>"
+            '<aside id="panel" class="panel" aria-label="Details"><div class="p-head">'
+            '<div class="p-row"><div class="p-head-body"></div>'
+            '<button class="btn p-close" type="button" aria-label="Close details">Close</button>'
+            '</div></div><div class="p-body"></div></aside>'
+            f'<script type="application/json" id="dag-data">{script_json(data)}</script>'
+            f"<script>{APP}</script>{THEME_TOGGLE}</body></html>\n"
         )
 
 
@@ -1148,17 +1001,28 @@ def read_execution(path: Path | None) -> Obj | None:
     return read_json(path, "execution")
 
 
-def build_page(
-    dag_path: Path,
-    execution_path: Path | None,
-    state_path: Path | None,
-    deadline_minutes: int,
-    workers: int,
-) -> str:
-    dag = Dag.load(dag_path)
-    execution = read_execution(execution_path)
-    timing = Timing.compute(dag, deadline_minutes, workers, int(time.time()))
-    return PageRenderer(dag, execution, read_state(state_path), timing).render()
+@dataclass(frozen=True)
+class PageRequest:
+    dag: Path
+    execution: Path | None
+    state: Path | None
+    out: Path
+    unit_deadline: int
+    workers: int
+
+
+def build_page(request: PageRequest) -> str:
+    """Render the page; file texts go to `<out stem>.files/` beside it, loaded on demand."""
+    dag = Dag.load(request.dag)
+    execution = read_execution(request.execution)
+    timing = Timing.compute(dag, request.unit_deadline, request.workers, int(time.time()))
+    folder = request.out.parent / f"{request.out.stem}.files"
+    store = FileStore(request.dag.parent, folder)
+    details = RunDetails(dag.units, dag.shipments, execution, store)
+    page = PageRenderer(dag, details, read_state(request.state), timing, quote(folder.name))
+    html_page = page.render()
+    store.prune()
+    return html_page
 
 
 def parser() -> argparse.ArgumentParser:
@@ -1184,8 +1048,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        page = build_page(args.dag, args.execution, args.state, args.unit_deadline, args.workers)
         args.out.parent.mkdir(parents=True, exist_ok=True)
+        page = build_page(
+            PageRequest(
+                args.dag, args.execution, args.state, args.out, args.unit_deadline, args.workers
+            )
+        )
         args.out.write_text(page, encoding="utf-8")
     except (DagViewError, OSError) as error:
         print(f"dag_view.py: {error}", file=sys.stderr)

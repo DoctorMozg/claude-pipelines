@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -342,6 +343,230 @@ class TestScope:
 
 
 class TestCleanup:
+    @pytest.fixture
+    def locked_worktree(self, repo: Path, integration: Path, t3_worktree: Path) -> Path:
+        git(t3_worktree, "checkout", "-q", "-B", "orch/t/A", INTEGRATION)
+        git(repo, "worktree", "lock", "--reason", "worker recovery", str(t3_worktree))
+        return t3_worktree
+
+    @pytest.mark.parametrize(
+        ("state", "filename", "status"),
+        [
+            ("staged", "shared.txt", "M  shared.txt"),
+            ("unstaged", "shared.txt", " M shared.txt"),
+            ("untracked", "notes.txt", "?? notes.txt"),
+            ("ignored", "worker.log", "!! worker.log"),
+        ],
+        ids=["staged", "unstaged", "untracked", "ignored"],
+    )
+    def test_keeps_a_locked_worktree_with_uncommitted_files(
+        self, repo: Path, locked_worktree: Path, run: Run, state: str, filename: str, status: str
+    ) -> None:
+        if state == "ignored":
+            (repo / ".git" / "info" / "exclude").write_text("worker.log\n")
+        sentinel = locked_worktree / filename
+        content = b"worker edits\n"
+        sentinel.write_bytes(content)
+        if state == "staged":
+            git(locked_worktree, "add", filename)
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        tip = git(repo, "rev-parse", INTEGRATION)
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "did not report a clean status" in result.stderr
+        assert sentinel.read_bytes() == content
+        assert git(locked_worktree, "status", "--porcelain", "--ignored") == status.lstrip()
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    @pytest.mark.parametrize("flag", ["assume-unchanged", "skip-worktree"])
+    def test_preserves_edits_hidden_from_status(
+        self, repo: Path, locked_worktree: Path, run: Run, flag: str
+    ) -> None:
+        git(locked_worktree, "update-index", f"--{flag}", "shared.txt")
+        sentinel = locked_worktree / "shared.txt"
+        sentinel.write_bytes(b"local worker edits\n")
+        assert git(locked_worktree, "status", "--porcelain", "--ignored") == ""
+        index_flags = git(locked_worktree, "ls-files", "-v", "shared.txt")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        branch_tip = git(repo, "rev-parse", "refs/heads/orch/t/A")
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "index flags" in result.stderr
+        assert sentinel.read_bytes() == b"local worker edits\n"
+        assert git(locked_worktree, "ls-files", "-v", "shared.txt") == index_flags
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    @pytest.mark.parametrize("checkout", ["detached", "another-branch"])
+    def test_keeps_a_worktree_off_its_named_branch(
+        self, repo: Path, locked_worktree: Path, run: Run, checkout: str
+    ) -> None:
+        if checkout == "detached":
+            git(locked_worktree, "switch", "--detach")
+        else:
+            git(locked_worktree, "switch", "-c", "other")
+        commit_in(locked_worktree, {"recovered.txt": "worker commit\n"})
+        worker_head = git(locked_worktree, "rev-parse", "HEAD")
+        named_tip = git(repo, "rev-parse", "orch/t/A")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "expected branch" in result.stderr
+        assert (locked_worktree / "recovered.txt").read_text() == "worker commit\n"
+        assert git(locked_worktree, "rev-parse", "HEAD") == worker_head
+        assert git(repo, "rev-parse", "orch/t/A") == named_tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_removes_a_clean_locked_worktree_at_its_base(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION)
+
+        assert not locked_worktree.exists()
+        assert git(repo, "branch", "--list", "orch/t/A") == ""
+
+    def test_keeps_a_worktree_when_git_cannot_inspect_its_index(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        index = Path(
+            git(locked_worktree, "rev-parse", "--path-format=absolute", "--git-path", "index")
+        )
+        corrupt_index = b"invalid index header\n"
+        index.write_bytes(corrupt_index)
+        with pytest.raises(subprocess.CalledProcessError):
+            git(locked_worktree, "status", "--porcelain")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        tip = git(repo, "rev-parse", INTEGRATION)
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "could not inspect files" in result.stderr
+        assert index.read_bytes() == corrupt_index
+        assert (locked_worktree / "shared.txt").read_bytes() == b"one\ntwo\n"
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_keeps_a_foreign_repository_at_a_registered_worktree_path(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        shutil.rmtree(locked_worktree)
+        locked_worktree.mkdir()
+        git(locked_worktree, "init", "-q", "-b", "main")
+        commit_in(locked_worktree, {"foreign.txt": "foreign checkout\n"})
+        foreign_tip = git(locked_worktree, "rev-parse", "HEAD")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        tip = git(repo, "rev-parse", INTEGRATION)
+
+        result = run("cleanup", repo, locked_worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "is not a linked worktree" in result.stderr
+        assert (locked_worktree / "foreign.txt").read_bytes() == b"foreign checkout\n"
+        assert git(locked_worktree, "rev-parse", "HEAD") == foreign_tip
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_removes_a_merged_branch_without_a_worktree(
+        self, repo: Path, integration: Path, run: Run
+    ) -> None:
+        git(repo, "branch", "orch/t/A", INTEGRATION)
+        git(integration, "commit", "-q", "--allow-empty", "-m", "advance integration")
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+
+        run("cleanup", repo, "none", "orch/t/A", INTEGRATION)
+
+        assert git(repo, "branch", "--list", "orch/t/A") == ""
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_keeps_branch_that_advances_during_cleanup(
+        self,
+        repo: Path,
+        integration: Path,
+        run: Run,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        branch = "refs/heads/orch/t/A"
+        base = git(integration, "rev-parse", "HEAD")
+        git(repo, "branch", "orch/t/A", base)
+        new_tip = git(
+            repo, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "new worker commit"
+        )
+        real_git = shutil.which("git")
+        assert real_git is not None
+        shim = tmp_path / "git"
+        shim.write_text(
+            "#!/bin/bash\n"
+            "if [[ $3 == worktree && $4 == prune ]]; then\n"
+            f'  {shlex.quote(real_git)} -C "$2" update-ref {branch} {new_tip} {base} || exit\n'
+            "fi\n"
+            f'exec {shlex.quote(real_git)} "$@"\n'
+        )
+        shim.chmod(0o755)
+        monkeypatch.setitem(ENV, "PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+        result = run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert "changed or could not be deleted" in result.stderr
+        assert git(repo, "rev-parse", branch) == new_tip
+
+    def test_keeps_a_branch_checked_out_elsewhere(
+        self, repo: Path, locked_worktree: Path, run: Run
+    ) -> None:
+        worktrees = git(repo, "worktree", "list", "--porcelain")
+        branch_tip = git(locked_worktree, "rev-parse", "HEAD")
+
+        run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert git(repo, "worktree", "list", "--porcelain") == worktrees
+
+    def test_keeps_branch_being_rebased_in_another_worktree(
+        self,
+        repo: Path,
+        tmp_path: Path,
+        integration: Path,
+        run: Run,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        worktree = unit_branch(repo, tmp_path, "A", {"a.txt": "worker commit\n"})
+        branch_tip = git(worktree, "rev-parse", "HEAD")
+        run("merge", integration, "orch/t/A", "merge A")
+        run("conclude", integration)
+        monkeypatch.setitem(ENV, "GIT_SEQUENCE_EDITOR", "sed -i '1i break'")
+        git(worktree, "rebase", "-i", "HEAD^")
+        with pytest.raises(subprocess.CalledProcessError):
+            git(worktree, "symbolic-ref", "-q", "HEAD")
+
+        result = run("cleanup", repo, "none", "orch/t/A", INTEGRATION, code=1)
+
+        assert "in-progress operation" in result.stderr
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert worktree.is_dir()
+
+    def test_keeps_ignored_worker_state_after_a_successful_merge(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        worktree = unit_branch(repo, tmp_path, "A", {"a.txt": "worker commit\n"})
+        (repo / ".git" / "info" / "exclude").write_text(".mz/\n")
+        receipt = worktree / ".mz" / "worker.json"
+        receipt.parent.mkdir()
+        receipt.write_bytes(b"worker evidence\n")
+        run("merge", integration, "orch/t/A", "merge A")
+        run("conclude", integration)
+        branch_tip = git(worktree, "rev-parse", "HEAD")
+        registrations = git(repo, "worktree", "list", "--porcelain")
+
+        result = run("cleanup", repo, worktree, "orch/t/A", INTEGRATION, code=1)
+
+        assert "did not report a clean status" in result.stderr
+        assert receipt.read_bytes() == b"worker evidence\n"
+        assert git(repo, "rev-parse", "refs/heads/orch/t/A") == branch_tip
+        assert git(repo, "worktree", "list", "--porcelain") == registrations
+
     def test_removes_a_merged_unit(
         self, repo: Path, tmp_path: Path, integration: Path, run: Run
     ) -> None:
