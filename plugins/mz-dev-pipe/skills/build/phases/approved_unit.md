@@ -43,7 +43,7 @@ Write `tests.md` mapping each acceptance criterion to test files and test names,
 
 ## test_review
 
-Use build's `testing.md` Phase 4 "Mechanical checks" before every full review dispatch and before any finding-specific confirmation. Use check requests from "Local command and phase receipts" and the scoped argv, hook result and freshness rules in "verification and return". Bind passing logs and any named deferral to the reviewed test inputs in the phase artifacts. After any writer or fixer changes, refresh the test inventory, coverage map and `test_author` receipt before dispatch. Mechanical repairs count only against `MAX_MECHANICAL_REPAIRS`, leaving the review and RED counters unchanged.
+Use build's `testing.md` Phase 4 "Mechanical checks" before every full review dispatch and before any finding-specific confirmation. Use check requests from "Local command and phase receipts" and the scoped argv, hook result and freshness rules in "verification and return". Bind passing logs and any named deferral to the reviewed test inputs in the phase artifacts. After any writer or fixer changes, refresh the test inventory, coverage map and `test_author` receipt before dispatch. Mechanical repairs count only against `MAX_MECHANICAL_REPAIRS` (3, from build `SKILL.md` Constants), leaving the review and RED counters unchanged.
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md`. Before dispatch, qualify two fresh independent reviewers with explicit allowed inputs and rubric; neither uses forks, resumes, author transcript or inherited findings. Mandatory isolation unavailable means this gate is unavailable and implementation remains blocked. Finish both independent reviews before reporting qualification failures; an unqualified PASS is never approval.
 
@@ -85,13 +85,13 @@ After validated RED only, dispatch one `pipeline-coder` using its existing opus 
 
 Run GREEN checks through the helper while implementing, reserving the exact unit verify command for the wrapper as below; tell the coder this command assignment explicitly. Have the coder remove any dead code/debug artifacts introduced by its own changes once GREEN is restored, then recheck. Do not dispatch the standalone optimizer/research/planner or production reviewers here. Check changed paths and test hashes against approved ownership and reviewed tests. Record the production file list and acceptance map in `implementation.md`, then save `implementation` receipt. Verify: approved behavior implemented without altering the reviewed tests.
 
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
+
 ### First GREEN mechanics
 
 Tell the coder to preserve the exact reviewed test regions in any approved shared source file. On the first passing run of an affected test, run its deferred checks through the helper before accepting GREEN or saving the implementation receipt. Include the command, actual exit, log and checked bytes in the implementation evidence. Use check-only commands on shared production/test files.
 
 Send test diagnostics to the test writer, with edits limited to owned tests or the approved test regions. Recheck on the candidate and renew affected review, baseline and GREEN evidence after test edits. Reproduce RED on the original production baseline with the repaired test regions in an isolated copy. Keep the implementation candidate and existing review and RED limits. If the required evidence cannot be restored, block with the diagnostic.
-
-Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
 
 ## verification and return
 
