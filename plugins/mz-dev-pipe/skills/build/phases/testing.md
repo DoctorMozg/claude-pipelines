@@ -40,7 +40,7 @@ The production code described by the plan has not been written. You are in the R
 1. Write tests that describe the BEHAVIOR each work unit must deliver, drawn from the plan's work units, test strategy, edge cases, and verification criteria.
 2. Tests will reference functions, classes, or modules that do not exist yet. That is expected.
 3. A missing production symbol is expected only when the plan explicitly introduces that symbol and the failure points to it. Keep checks for existing behavior runnable even when a planned symbol is still absent.
-4. Do not write any implementation code. Do not stub the production module just to make the import succeed. The coder phase will create the module.
+4. Do not write any implementation code or edit production files, except the approved, marked test region of an in-module test in a shared source file. Do not stub the production module just to make the import succeed. The coder phase will create the module.
 5. Do not use mocks to fake the missing implementation into existence. A test that passes only because the production code is mocked out tests nothing.
 6. Each test name must describe the behavior under test, not the function name being called.
 
@@ -55,7 +55,7 @@ The production code described by the plan has not been written. You are in the R
 3. Use the project's existing test infrastructure (fixtures, helpers, factories).
 4. Each test must be independent and not rely on test execution order.
 5. Group tests by feature / work unit in logical test classes or modules.
-6. Do not modify any production code. Do not modify pre-existing tests unless the plan explicitly calls for it.
+6. Do not modify any production code, except the approved, marked test region of an in-module test in a shared source file. Do not modify pre-existing tests unless the plan explicitly calls for it.
 
 ## Report
 Map each test to its acceptance criterion and expected baseline result: a specified failure for new or corrected behavior, or a pass for behavior the plan requires preserving. Include the reason for any approved changes to existing tests, fixtures or check configuration and name the independent check that verifies the intended behavior.
@@ -77,9 +77,9 @@ Initialize `test_review_iteration` once and preserve it across Phase 5 rewrites.
 
 Before the first pair and after each test-writer edit, resolve applicable lint, format, type and other mechanical checks from tooling.md. Scope them to the authored tests and their changed test inputs. Reuse Phase 8.2's scoped runner dispatch and validated separate path arguments, with a test-phase output path. Approved units execute through their check requests instead. Record hook applicability, exact commands, full log paths, exits and checked input identities. Run check-only tools where a fixer cannot be confined to the test writer's ownership.
 
-Move only checks blocked by a planned missing production symbol in an in-module test to first GREEN. Validate syntax and other independent checks now. Document the exact test, symbol, check and diagnostic that justify deferral in tests.md. A syntax, tooling or fixture failure cannot justify deferral. Verify the missing-symbol failure on RED with the normal test command.
+Move a check to first GREEN only when every diagnostic it reports names a planned missing production symbol in an in-module test; send its other diagnostics to the test writer now. Validate syntax and other independent checks now. Document the exact test, symbol, check and diagnostic that justify deferral in tests.md. A syntax, tooling or fixture failure cannot justify deferral. Verify the missing-symbol failure on RED with the normal test command.
 
-Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. Count writer re-dispatches against `MAX_MECHANICAL_REPAIRS` (3 per test phase), independently of review and RED rounds. Block if a required check remains unavailable or still fails after the third repair, and report the last diagnostic. Keep logs and repair notes outside the reviewers' allowed inputs.
+Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. Count writer re-dispatches per test phase against `MAX_MECHANICAL_REPAIRS`, independently of review and RED rounds, and write `mechanical_repair_count` to `state.md` after each re-dispatch. Block if a required check remains unavailable or still fails after the last allowed repair, and report the last diagnostic. Keep logs and repair notes outside the reviewers' allowed inputs.
 
 ### 4.1 Parallel reviews
 
