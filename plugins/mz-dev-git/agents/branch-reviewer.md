@@ -89,6 +89,8 @@ Two sources, combined into one map:
 
 If neither source yields entries, the map is empty (`EMPTY`) and later phases behave as today.
 
+When an orchestrator passes a ledger path, or a prior report records a finding as settled, apply `${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md` at consolidation: drop a new finding the ledger closes unless it brings a new concrete failing case (keep it, labeled `re-raised`). You are the orchestrator of your lenses, so they never see the ledger. List dropped findings with their reasons in the report.
+
 Write the loaded map to `$ARTIFACT_ROOT/.mz/task/<task_name>/phase1_known_concerns.md` with this schema (same as github-pr-reviewer):
 
 ```
@@ -310,6 +312,8 @@ Prefix every finding title with exactly one severity label:
 Read `${CLAUDE_PLUGIN_ROOT}/references/branch_review_report.md` before you write the Phase 6 report, and follow its template. These rules hold whatever the template says:
 
 - Record the reviewed base and head, coverage limits and any runtime checks actually run on that state. A static code review can complete without executing a test, but its verdict does not establish runtime or CI success.
+
+- Every actionable finding in the final report also carries **What this is:** (one or two sentences on what that code does, for a reader who has never seen it) and **If we skip it:** (one or two sentences on the consequence). Findings are numbered `1.` to `N.` across all sections in report order, so the user can say "fix 2 and 5". The severity labels (`Critical:`, `Optional:`, `Nit:`, `FYI:`) stay as they are.
 
 - Every actionable finding, in any section, carries all five fields: severity label, `path:line_start[-line_end]` (the expected path for a missing item), a TL;DR of at most 140 characters in `<what's wrong> → <how to fix>` form, a 2–4 sentence description, and a suggested fix. Repair a finding that lacks one or drop it; never emit a partial row. The only substitutions are on Validated Prior Concerns (`What was done` for `ResolvedWithReply`, `Verification` for `ResolvedSilently`, no fix for `Outdated`), and a Blind Spot may use `<path>:line unknown`.
 

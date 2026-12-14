@@ -68,6 +68,8 @@ After a full-scope attempt or a same-head resume, save a record with `mode: "ful
 
 ## Step 4: Triage
 
+Before collecting, filter the merged review findings against the run's ledger `<TASK_DIR>/settled.md`, as `<PLUGIN_ROOT>/shared/settled-findings.md` defines: drop a finding the ledger already closes unless it brings a new concrete failing case (keep it, labeled `re-raised`), and keep any fixed finding that returns as a regression. Record `settled: <n> dropped, <n> re-raised` in `state.md` and list the dropped findings with their reasons in the final report. Reviewers never receive the ledger.
+
 Collect the suite result and failing tests, a sync conflict, lint and type errors in the shipment's files, Definition of Done results, `bench` findings, and the review findings by severity (merging all reports when a multi-vendor `reviews` panel ran, labeling each finding with its vendor and marking findings corroborated by multiple vendors). Findings marked `critical` or `major`, every failing test, every lint or type error in the shipment's files, every `bench` finding, unverified or failing required Definition of Done criteria, and incomplete required final coverage are the **open items** (including any panel vendor whose review unit did not finish cleanly). List missing coverage with its reason, even with zero findings. Preserve valid findings from an incomplete report. `minor` findings and errors that predate the run are only reported.
 
 No open items: go to Step 6.

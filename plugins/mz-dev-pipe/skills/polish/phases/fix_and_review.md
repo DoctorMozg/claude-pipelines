@@ -172,6 +172,8 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 **Merge** the latest grade of each question into the review, applying the shared file's "Severity rule". A `not optimal` finding that names a better alternative, the cost of the current choice and a `file:line` is a must-fix issue, and turns the verdict to FAIL like any new issue the reviewer raises. Every other `not optimal` finding, and every `unclear` one, is optional: it goes into the Phase 6 summary (written from `phases/optimize_and_finalize.md`) and fails nothing. A finding that matches a reviewer issue (same `file:line`, an overlapping range, or the same behavior in the same file) is listed once, as the reviewer's issue, with `corroborated_by: question_review`. Append the merged findings, each tagged with its `Q<n>`, to `review_<iteration>.md` under `## Question Review`. The verdict 4.5 acts on is the merged one.
 
+**Settled filter.** Before the verdict, read `<PLUGIN_ROOT>/shared/settled-findings.md` and drop from the merged review every code finding that `<task dir>/settled.md` already closes, unless it brings a new concrete failing case (keep it, labeled `re-raised`). A fixed finding that returns is a regression and stays. Record `settled: <n> dropped, <n> re-raised` in `state.md` beside the iteration count. Reviewers never see the ledger.
+
 ### 4.5 Handle review result
 
 **If review PASS with verified isolation for all mandatory reviews AND all criteria PASS**: proceed to Phase 5 (read `phases/optimize_and_finalize.md`).
@@ -184,7 +186,7 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 **If review FAIL**:
 
-- Spawn `pipeline-coder` agent(s) to fix review issues. Each gets the decisions file path and the question-review findings anchored in its files, optional ones included, with the instruction to change the code or append a `Defended (question review Q<n>): <reason>` line to `decisions.md` for each. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. When more than one coder is spawned together, emit the manifest and rollup in the same form as 4.2, labeled `review-fix coders`.
+- Spawn `pipeline-coder` agent(s) to fix review issues. Each gets the decisions file path and the question-review findings anchored in its files, optional ones included, with the instruction to change the code or append a `Defended (question review Q<n>): <reason>` line to `decisions.md` for each. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. A coder may answer a code finding with a defense instead of a change. You judge it, and if it holds you append the entry to `<task dir>/settled.md`. When more than one coder is spawned together, emit the manifest and rollup in the same form as 4.2, labeled `review-fix coders`.
 - Check the coder's terminal STATUS before proceeding:
   - **BLOCKED** → escalate to user immediately via AskUserQuestion. Do not increment the review-retry counter.
   - **NEEDS_CONTEXT** → re-dispatch the coder once with the requested context. Do not increment the counter until the re-dispatch returns DONE or DONE_WITH_CONCERNS.

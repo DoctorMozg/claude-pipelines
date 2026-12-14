@@ -2,7 +2,11 @@ import pytest
 
 from .conftest import PLUGINS_DIR
 
-REFERENCE = "${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md"
+# Skill phases spell the plugin root as a placeholder; agents use the env var.
+REFERENCES = (
+    "<PLUGIN_ROOT>/shared/settled-findings.md",
+    "${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md",
+)
 CONSUMERS = (
     "mz-dev-pipe/skills/build/phases/implementation_and_review.md",
     "mz-dev-pipe/skills/debug/phases/final_verification.md",
@@ -23,7 +27,9 @@ class TestSettledFindings:
     @pytest.mark.parametrize("consumer", CONSUMERS)
     def test_review_loop_applies_the_ledger(self, consumer: str) -> None:
         text = (PLUGINS_DIR / consumer).read_text(encoding="utf-8")
-        assert REFERENCE in text, f"{consumer} must point to the settled-findings contract"
+        assert any(ref in text for ref in REFERENCES), (
+            f"{consumer} must point to the settled-findings contract"
+        )
         assert "re-raised" in text, f"{consumer} must keep re-raised findings visible"
 
     def test_reviewers_never_read_the_ledger(self) -> None:

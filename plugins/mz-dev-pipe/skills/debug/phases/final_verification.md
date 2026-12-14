@@ -106,6 +106,8 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 **Merge** the latest grade of each question into the review, applying the shared file's "Severity rule". A `not optimal` finding that names a better alternative, the cost of the current choice and a `file:line` is a must-fix issue, and turns the verdict to FAIL like any issue the reviewer raises. Every other `not optimal` finding, and every `unclear` one, is optional: it goes into the report like the reviewer's similar patterns and fails nothing. A finding that matches a reviewer issue (same `file:line`, an overlapping range, or the same behavior in the same file) is listed once, as the reviewer's issue, with `corroborated_by: question_review`. Save the review, with the merged findings tagged `Q<n>` under `## Question Review`, to `<PROJECT_ROOT>/.mz/task/<task_name>/code_review_<n>.md`.
 
+**Settled filter.** Before the verdict, read `<PLUGIN_ROOT>/shared/settled-findings.md` and drop from the merged review every code finding that `<task dir>/settled.md` already closes, unless it brings a new concrete failing case (keep it, labeled `re-raised`). A fixed finding that returns is a regression and stays. Record `settled: <n> dropped, <n> re-raised` in `state.md` beside `Review retries`. Reviewers never see the ledger.
+
 ### 5.3 Handle review verdict
 
 Apply the PASS row only after every mandatory isolated review completed with verified isolation. Otherwise retain the report, set the task blocked and do not advance.
@@ -114,6 +116,8 @@ Apply the PASS row only after every mandatory isolated review completed with ver
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **PASS** | Proceed to 5.4.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **FAIL** | Dispatch `pipeline-coder` (opus) with the merged review from `code_review_<n>.md`, the decisions file path, and the instruction to change the code or append a `Defended (question review Q<n>): <reason>` line to `decisions.md` for each question-review finding, optional ones included. Re-verify (5.1). Re-review. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. |
+
+A fixer may answer a code finding with a defense instead of a change. You judge it, and if it holds you append the entry to `<task dir>/settled.md`. Question-review defenses stay in `decisions.md`.
 
 **Retry limit**: `MAX_REVIEW_RETRIES = 2`. If the review still fails after 2 retries, escalate via AskUserQuestion with the reviewer's feedback and ask the user how to proceed.
 
