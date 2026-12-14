@@ -98,4 +98,4 @@ Everything stays on the machine, and the plugin makes no network calls.
 
 ## License
 
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
+[MIT](https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE)

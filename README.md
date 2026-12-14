@@ -11,7 +11,7 @@
   <a href="#t3-code-multi-vendor-host"><img src="https://img.shields.io/badge/T3%20Code-6445A3?style=flat" alt="T3 Code" /></a>
   <a href="#plugins"><img src="https://img.shields.io/badge/Marketplace-6445A3?style=flat" alt="Plugin marketplace" /></a>
   <a href="plugins/mz-orchestrate/README.md"><img src="https://img.shields.io/badge/Orchestration-126B67?style=flat" alt="Agent orchestration" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1D5EAA?style=flat" alt="License: Apache-2.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1D5EAA?style=flat" alt="License: MIT" /></a>
 </p>
 
 Multi-agent plugins for [Claude Code](https://claude.com/claude-code), [Codex](https://openai.com/codex), and [Antigravity](https://antigravity.google) (`agy`), with optional multi-vendor orchestration under T3 Code. Autonomous development pipelines, code review, deep research, and writing, all as slash commands.
@@ -646,6 +646,6 @@ Some rules in `mz-rules` were inspired by [iamfakeguru/claude-md](https://github
 
 ## License
 
-[Apache-2.0](LICENSE)
+[MIT](LICENSE)
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for upstream attributions.

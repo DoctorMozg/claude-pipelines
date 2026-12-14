@@ -194,4 +194,4 @@ The plugin runs inside your Claude Code session and has no server of its own. As
 
 ## License
 
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
+[MIT](https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE)
