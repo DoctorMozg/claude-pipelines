@@ -69,9 +69,9 @@ ______________________________________________________________________
 
 **Goal**: Ensure tests are comprehensive, high-quality, and actually validate the behavior the plan promises — before the coder ever sees them.
 
-Initialize `test_review_iteration` once and preserve it across Phase 5 rewrites.
+Initialize `test_review_iteration` to 1 for round 1, once, and preserve it across Phase 5 rewrites. Every later review round, including one after a Phase 5 rewrite, increments it first.
 
-**Loop start:**
+Round 1 is a full review by both roles through 4.1 and 4.2. Every later round is a repair round from 4.2.
 
 ### Mechanical checks
 
@@ -174,7 +174,10 @@ Save both reviews to `<PROJECT_ROOT>/.mz/task/<task_name>/test_review_<iteration
 - Increment `test_review_iteration`
 - Consolidate all failure feedback into a single fix list
 - Spawn a `pipeline-test-writer` agent (model: **opus**) with the consolidated feedback to fix the tests. Reinforce: **still TDD mode — no production code, no mocking the missing implementation.** When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
-- **Go to Loop start**
+- Run the mechanical checks above before the repair round dispatch.
+- Read and apply `<PLUGIN_ROOT>/skills/build/references/test-review-repair.md` for this repair round: dispatch two fresh, independently qualified roles with the manifest above, then consolidate them here.
+- Its recorded hashes are the test file identities and hashes in tests.md and the hashes binding mechanical check logs to the reviewed tests.
+- When the procedure reopens full review, send the 4.1 prompts to fresh instances, each beginning with a `Full review reopened: <reason>` line outside the reviewed evidence.
 
 **If any FAIL and test_review_iteration >= 3**:
 
@@ -236,7 +239,8 @@ The following tests passed against zero implementation, which means they assert 
 Rewrite each of these tests so they assert the actual behavior the plan promises. Do not stub the production code. Do not weaken assertions. Re-run will verify they now FAIL.
 ```
 
-- After any rewrite, repeat the affected Phase 4 coverage and craftsmanship reviews with fresh qualified reviewers and rerun 5.2. Carry forward the RED and review retry counters.
+- If `test_review_iteration >= 3` when a rewrite is ready, run no fourth review round and don't rerun RED on the unreviewed rewrite: escalate via AskUserQuestion with the rewrite and the unexpected-pass list, as 4.2 does at its cap.
+- Otherwise, after the rewrite, increment `test_review_iteration` and review it as a Phase 4 repair round under the `test-review-repair.md` procedure, within the same budget, then rerun 5.2 before any Phase 6 implementation. Carry forward the RED and review retry counters.
 
 **If `red_iteration >= MAX_RED_ITERATIONS` and tests still unexpectedly pass**: escalate via AskUserQuestion with the unexpected-pass list and plan excerpts. Do not proceed to Phase 6 — silently broken tests defeat the entire pipeline.
 
