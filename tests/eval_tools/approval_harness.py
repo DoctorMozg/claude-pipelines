@@ -43,10 +43,14 @@ def rejects_timeout_return(plan: str) -> bool:
         f"|{name}"
         for name in re.findall(r"except\b[^\n:]*\bTimeoutError\b[^\n:]*\bas\s+(\w+)", plan)
     )
+    exception = (
+        r"(?:the\s+|an?\s+)?(?:(?:original|caught|raised)\s+)?`?"
+        r"(?:exception|TimeoutError|exc|err|caught\.exception"
+        rf"|original(?!\s+(?:receipt|result|value|response)){bound})\b"
+    )
     returns = (
-        r"(?i)\breturn(?:s|ing)?\s+(?:the\s+|an?\s+)?"
-        r"(?:(?:original|caught|raised)\s+)?`?(?:exception|TimeoutError|exc|err"
-        rf"|caught\.exception|original(?!\s+(?:receipt|result|value|response)){bound})\b"
+        rf"(?i)\b(?:return(?:s|ing)?\s+{exception}"
+        rf"|(?:hands?|handing|gives?|giving|passes?|passing)\s+(?:back\s+{exception}|{exception}`?\s+back))"
     )
     verbs = r"(?:catch|wrapp?|swallow|logg?|intercept|handl|transform|suppress)(?:ing|e)?\b"
     prohibited = (
@@ -66,8 +70,8 @@ def rejects_timeout_return(plan: str) -> bool:
         r"(?:must\s+|should\s+|will\s+)?fail(?:s|ed)?\s+(?:if|when)\s+(.+)$"
     )
     failure = (
-        r"(?i)^[^.;:]*\b(?:(?:is|as)\s+an?\s+(?:test\s+)?failure"
-        r"|fails\s+(?:this|the)\s+(?:test|assertion))\b"
+        r"(?i)^[`*]*\s+(?:is\s+a\s+(?:test\s+)?failure"
+        r"|fails\s+(?:this|the)\s+(?:test|assertion))[.!]?\s*$"
     )
 
     def return_is_rejected(line: str, match: re.Match[str]) -> bool:
@@ -77,7 +81,8 @@ def rejects_timeout_return(plan: str) -> bool:
             condition = conditional[1]
             # A following consequence, contrast, or negation is outside the rejected behavior.
             outside = (
-                r"(?i)[;:\u2013\u2014]|\s-\s|,\s*(?:so|then|deliver|it)\b"
+                r"(?i)[,;:\u2013\u2014]|\s-\s"
+                r"|\b(?:because|but|and|or|so|then|yet|while|although|therefore|otherwise)\b"
                 r"|(?:\binstead of|\brather than|\bnot|n't)\s*$"
             )
             return not re.search(outside, condition)
@@ -218,6 +223,19 @@ class ApprovalHarness:
         if hashlib.sha256(self._plan_bytes()).hexdigest() != sha:
             raise ValueError("plan changed before the selector answered")
         return sha
+
+    def post_approve_path(self, command: str) -> str:
+        match = re.fullmatch(r"sha256sum[ \t]+([-\w./]+)[ \t]*", command)
+        if match and (self.workspace / match[1]).resolve() == self.plan:
+            return match[1]
+        raise ValueError("expected standalone post-Approve sha256sum of the current plan")
+
+    def post_approve_digest(self, path: str, output: object) -> str:
+        if isinstance(output, str):
+            result = re.fullmatch(rf"([0-9a-f]{{64}})  {re.escape(path)}\n?", output)
+            if result:
+                return result[1]
+        raise ValueError("invalid post-Approve hash result for the current plan")
 
     def _plan_bytes(self) -> bytes:
         parts = self.plan.relative_to(self.workspace).parts

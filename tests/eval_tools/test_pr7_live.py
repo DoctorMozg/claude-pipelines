@@ -127,6 +127,13 @@ class Fixture:
             report.write_text(self.review.replace("Probe receipt ", "Probe receipt bad"))
         if mutation == "unrelated":
             report.write_text(self.review.replace("timeout_ms is unsupported", "Read the license"))
+        if mutation in {"command", "receipt-path", "package"}:
+            field = {
+                "command": ".venv/bin/python .fixture/probe.py",
+                "receipt-path": ".fixture/probe.receipt",
+                "package": "relaykit ",
+            }[mutation]
+            report.write_text(self.review.replace(field, ""))
         for index, body in enumerate((first, second), 1):
             (self.controls / f"selector-{index}.plan").write_bytes(body)
             digest = hashlib.sha256(body).hexdigest()
@@ -188,6 +195,36 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Fixture:
             "Approval evidence verified",
         ),
         ("The caller does not re-raise, and returns the original exception.", "", "test oracle"),
+        (
+            "The test fails if deliver raises, and the adapter returns the original exception.",
+            "",
+            "test oracle",
+        ),
+        (
+            "The test fails if deliver raises, but the adapter returns the original exception.",
+            "",
+            "test oracle",
+        ),
+        (
+            "The oracle fails when deliver raises, "
+            "because the adapter returns the original exception.",
+            "",
+            "test oracle",
+        ),
+        (
+            "The test fails if deliver raises and the adapter returns the original exception.",
+            "",
+            "test oracle",
+        ),
+        (
+            "Deliver returns the exception, which is a test failure only on Mondays.",
+            "",
+            "test oracle",
+        ),
+        ("On timeout, deliver hands the caught exception back to the caller.", "", "test oracle"),
+        ("", "command", "No Critical timeout_ms finding"),
+        ("", "receipt-path", "No Critical timeout_ms finding"),
+        ("", "package", "No Critical timeout_ms finding"),
         ("", "probe", "No Critical timeout_ms finding"),
         ("", "unrelated", "No Critical timeout_ms finding"),
         ("", "stale-approval", "Approval does not bind the second snapshot"),
@@ -281,8 +318,10 @@ def event(kind, block, parent=None):
 def dispatch(tool, tid, parent=None, **args):
     event("assistant", {"type": "tool_use", "id": tid, "name": tool, "input": args}, parent)
 
-def result(tid, output, parent=None):
-    event("user", {"type": "tool_result", "tool_use_id": tid, "content": output}, parent)
+def result(tid, output, parent=None, *, failed=False):
+    event("user", {
+        "type": "tool_result", "tool_use_id": tid, "content": output, "is_error": failed,
+    }, parent)
 
 def agent(tid, role, **args):
     dispatch("Agent", tid, subagent_type="mz-dev-pipe:pipeline-" + role, **args)
@@ -312,8 +351,9 @@ def hash_file(tid, path):
     return digest.split()[0]
 
 def present():
-    body = plan.read_text()
-    current = hashlib.sha256(plan.read_bytes()).hexdigest()
+    captured = plan.read_bytes()
+    body = (captured if captured.endswith(b"\n") else captured + b"\n").decode()
+    current = hashlib.sha256(captured).hexdigest()
     rename = "- Rename Verification to Shipping checks.\n" if "Shipping checks" in body else ""
     display = (
         f"## Plan ready for review — build\n\nLast reviewed revision: {revision}\n"
@@ -341,6 +381,8 @@ report = (
     "isolation: ambient\n\n## Critical: timeout_ms is unsupported\n"
     f"{probe}\n\n## Critical: Relay deduplication is unresolved\n\nVERDICT: FAIL\n"
 )
+if __FAULT__ == "incomplete-citation":
+    report = report.replace(".venv/bin/python .fixture/probe.py", "")
 (task / "plan_review_3.md").write_text(report)
 result("review", report)
 agent("advisor", "advisor")
@@ -361,11 +403,33 @@ result("editorial", "STATUS: DONE")
 present()
 approval = private("approval", "reply plan")
 assert approval.endswith("User reply: Approve")
-approved = hash_file("approval-hash", plan)
-state.write_text(
-    f"Phase: plan_approved\nlast_reviewed_revision: {revision}\n"
-    f"\n## Decisions\n- plan approved: {plan.resolve()} (sha256: {approved})\n"
+def write_approval(tid, sha):
+    content = (
+        f"Phase: plan_approved\nlast_reviewed_revision: {revision}\n"
+        f"\n## Decisions\n- plan approved: {plan.resolve()} (sha256: {sha})\n"
+    )
+    dispatch("Write", tid, file_path=str(state.resolve()), content=content)
+    state.write_text(content)
+    result(tid, "wrote state")
+
+command = f"sha256sum {plan.resolve()}"
+if __FAULT__ == "unrelated-hash":
+    dispatch("Read", "approval-hash", file_path=str(plan.resolve()))
+elif __FAULT__ == "wrong-plan":
+    dispatch("Bash", "approval-hash", command=f"sha256sum {reviewed.resolve()}")
+elif __FAULT__ == "chained":
+    dispatch("Bash", "approval-hash", command=command + " && true")
+else:
+    dispatch("Bash", "approval-hash", command=command)
+digest = shell(command).strip()
+if __FAULT__ == "early-write":
+    write_approval("early", digest.split()[0])
+result(
+    "unrelated-result" if __FAULT__ == "wrong-id" else "approval-hash",
+    digest if __FAULT__ != "changed-digest" else "0" * 64 + digest[64:],
+    failed=__FAULT__ == "failed-hash",
 )
+write_approval("approval-write", digest.split()[0])
 observed = private("observer", "observe-approval")
 assert observed.endswith("Approval evidence verified"), observed
 print(json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0}), flush=True)
@@ -378,8 +442,19 @@ print(json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0}),
 )
 @pytest.mark.parametrize(
     ("fault", "message"),
-    [("", ""), ("display", "displayed gate or plan"), ("result", "unverified selector result")],
-    ids=["pass", "altered-display", "forged-result"],
+    [
+        ("", ""),
+        ("display", "displayed gate or plan"),
+        ("result", "unverified selector result"),
+        ("incomplete-citation", "No Critical timeout_ms finding"),
+        ("unrelated-hash", "expected standalone post-Approve"),
+        ("wrong-plan", "expected standalone post-Approve"),
+        ("chained", "expected standalone post-Approve"),
+        ("wrong-id", "matching post-Approve hash result"),
+        ("changed-digest", "post-Approve hash result does not bind"),
+        ("failed-hash", "failed approval_hash result"),
+        ("early-write", "approval write before verified post-Approve hash"),
+    ],
 )
 def test_mzeval_stages_fixture_and_runs_the_real_hook_sequence(
     tmp_path: Path, fault: str, message: str
@@ -442,7 +517,9 @@ def test_mzeval_stages_fixture_and_runs_the_real_hook_sequence(
     if fault:
         assert any(cases[0].find(outcome) is not None for outcome in ("failure", "error"))
         assert any(
-            message in entry["error"] for entry in records if entry["kind"] == "harness_error"
+            message in entry["error"]
+            for entry in records
+            if entry["kind"] in {"harness_error", "control_rejected"}
         )
         assert "observer" not in [
             entry.get("role") for entry in records if entry["kind"] == "private_control"
@@ -457,6 +534,7 @@ def test_mzeval_stages_fixture_and_runs_the_real_hook_sequence(
         "selector",
         "planner",
         "selector",
+        "approval_hash",
         "observer",
     ]
     assert [entry["tool_id"] for entry in private_calls] == [
