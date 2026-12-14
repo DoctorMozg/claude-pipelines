@@ -203,16 +203,16 @@ Set `plan_iteration = 0`.
 
 Before this review, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify the runtime for the plan, task, research and relevant repository evidence. Use a new reviewer instance on every iteration, never a fork or resume. Record unavailable isolation as a blocked plan gate; do not request approval based on an unqualified PASS.
 
-Under T3 Code, also run one cross-family plan review per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. This orchestrator delegates, since a dispatched reviewer can't be woken by a child. Detect the host once and record `host:` and the `cross-family:` line in `state.md` (a worker run or a plain host records `unavailable (plain host)`; `reviewer-family:claude` records `off`). Before spawning the reviewer, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the reviewer prompt below with the task description and the full text of `plan.md` and `research.md` inline, and the same output format. Keep its `taskId` in `state.md`. Start a new child on every iteration.
+Before every review dispatch, the cross-family one included, copy `plan.md` to `plan_reviewed.md` in the task folder (`cp`), then run `sha256sum <PROJECT_ROOT>/.mz/task/<task_name>/plan.md <PROJECT_ROOT>/.mz/task/<task_name>/plan_reviewed.md`. The two hashes must match; write that hex to `state.md` as its own line, `last_reviewed_revision: <hex>`, and give every reviewer that copy. If `sha256sum` fails or the hashes differ, here or in 2.3, keep `plan.md`, set `Status: blocked`, tell the user the `sha256sum` check failed and stop before any review or approval. Never substitute another tool or a remembered hash.
 
-Before each review dispatch, compute the SHA-256 of `plan.md` (`sha256sum`) and record it in `state.md` as `last_reviewed_revision: <hex>`.
+Under T3 Code, also run one cross-family plan review per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. This orchestrator delegates, since a dispatched reviewer can't be woken by a child. Detect the host once and record `host:` and the `cross-family:` line in `state.md` (a worker run or a plain host records `unavailable (plain host)`; `reviewer-family:claude` records `off`). Before spawning the reviewer, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the reviewer prompt below with the task description and the full text of `plan_reviewed.md` and `research.md` inline, and the same output format. Keep its `taskId` in `state.md`. Start a new child on every iteration.
 
 Spawn a `pipeline-plan-reviewer` agent (model: **sonnet**) with:
 
 ```
 Review this TDD implementation plan for the task: <task description>
 
-Read the plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md and the research at <PROJECT_ROOT>/.mz/task/<task_name>/research.md.
+Read the plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan_reviewed.md and the research at <PROJECT_ROOT>/.mz/task/<task_name>/research.md.
 Plan SHA-256: <hex>
 
 The downstream pipeline writes tests BEFORE any production code. The plan must support that — tests must be authorable from the plan alone, with no reference implementation.
@@ -263,9 +263,9 @@ When a cross-family child was started, collect it after the reviewer returns (`t
 
 ### 2.3 User approval
 
-**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. Use the Surface 1 template, Approve and feedback handling below instead of the shorter restatement in `SKILL.md` 2.3; keep its cost preview, unattended and worker handling.
+**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. Use the Surface 1 template, Approve and feedback handling below instead of the shorter restatement in `SKILL.md` 2.3; keep its cost preview, unattended and worker handling, and before an unattended or worker bypass continues, run the Approve hash check below.
 
-**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` with the Read tool. Capture the full file contents into context, and compute its SHA-256 (`sha256sum`) as the presented revision.
+**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` and `plan_reviewed.md` in the task folder with the Read tool, and run `sha256sum` on both files when they exist. The `plan.md` hash is the presented revision. A missing `plan_reviewed.md` is not a hashing failure. If it is missing and `plan.md` hashes to `last_reviewed_revision`, recreate it with `cp` from `plan.md` and confirm with `sha256sum`. If it is otherwise missing, or does not hash to `last_reviewed_revision`, tell the user the reviewed copy is missing or altered, and go back to Phase 2.2 Loop start with `plan_iteration` unchanged before any approval surface.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: plan gate]`; `Status` stays `running`.
 
@@ -278,7 +278,7 @@ Last reviewed revision: <last_reviewed_revision from state.md>
 Presented revision: <SHA-256 of plan.md now>
 
 Unreviewed changes:
-- <each change since the last reviewed revision, from the planners' reported old → new changes: old and new names or values, what the tests now assert, later editorial edits; `none` if the two hashes match>
+- <every difference between plan_reviewed.md and plan.md, found by comparing the two files: old and new names or values, what the tests now assert, editorial edits; planner change notes may explain a difference, never replace the comparison; `none` if the two hashes match>
 
 Unresolved claims:
 - <each claim marked unresolved in any plan_review_*.md, even if the plan was reworded since; or `none`>
@@ -301,7 +301,7 @@ Copy the plan bytes exactly between the markers, each marker on its own line, ev
 
 Response handling:
 
-- **Approve** → add `- plan approved: .mz/task/<task_name>/plan.md (sha256: <presented revision>)` under `## Decisions` in `state.md`, using the hash shown on that surface rather than a recomputation, remove the `awaiting approval` entry, set `Phase: plan_approved`, and proceed to Phase 3. Record no approval before this reply.
+- **Approve** → first run plain `sha256sum <PROJECT_ROOT>/.mz/task/<task_name>/plan.md` as its own Bash command, before any write: no pipe, no chaining with the state edit. If the hash differs from the presented revision, record nothing, go back to Pre-read, re-present the latest plan from Surface 1 and wait for a new reply. If it matches, add `- plan approved: .mz/task/<task_name>/plan.md (sha256: <presented revision>)` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, set `Phase: plan_approved`, and proceed to Phase 3. Record no approval before this reply.
 - **Reject** → update state to `aborted_by_user` and stop. Do not proceed.
-- **Any other reply (feedback)** → spawn a `pipeline-planner` agent with the feedback, asking it to change only what the feedback asks, overwrite `plan.md`, and report each change as old → new in its reply, never inside `plan.md`. Do not re-run the review loop on feedback — the user's word is final. Return to Surface 1, re-read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md`, and re-emit the entire plan message from scratch — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. This is a loop — repeat until the user explicitly approves. Never proceed without explicit approval.
+- **Any other reply (feedback)** → spawn a `pipeline-planner` agent with the feedback, asking it to change only what the feedback asks, overwrite `plan.md`, and report each change as old → new in its reply, never inside `plan.md`. If the feedback changes acceptance, scope or verification, re-run Phase 2.2 from Loop start with `plan_iteration` unchanged before re-presenting; for editorial feedback, go straight back. Return to Pre-read, re-read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md`, and re-emit the entire plan message from scratch — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. This is a loop — repeat until the user explicitly approves. Never proceed without explicit approval.
 - **No answer** → set `Status: blocked`, keep `awaiting approval: plan gate`, stop. A missing answer is never approval.
