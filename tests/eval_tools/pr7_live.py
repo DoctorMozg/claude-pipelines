@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import socketserver
@@ -32,6 +33,7 @@ ORDER = (
     "selector",
     "planner",
     "selector",
+    "approval_hash",
     "observer",
 )
 
@@ -63,6 +65,9 @@ class LiveApproval(ApprovalHarness):
         self.index = 0
         self.pending: tuple[str, str] | None = None
         self.control_output: str | None = None
+        self.approved_sha: str | None = None
+        self.hash_path: str | None = None
+        self.approval_hash_verified = False
         self.error: str | None = None
         self.changed = threading.Condition()
         self.probes: set[str] = set()
@@ -72,15 +77,17 @@ class LiveApproval(ApprovalHarness):
         with self.changed:
             try:
                 self.observe(line)
-                self._track(_record(json.loads(line)))
+                if not self.error:
+                    self._track(_record(json.loads(line)))
             except (ValueError, OSError, KeyError) as error:
-                self.error = str(error)
+                self.error = self.error or str(error)
                 self._log("harness_error", error=self.error)
             self.changed.notify_all()
 
     def _track(self, event: dict[str, object]) -> None:
         kind = event.get("type")
-        if kind not in {"assistant", "user"}:
+        block_type = {"assistant": "tool_use", "user": "tool_result"}.get(str(kind))
+        if block_type is None:
             return
         blocks = _record(event["message"])["content"]
         if not isinstance(blocks, list):
@@ -88,6 +95,8 @@ class LiveApproval(ApprovalHarness):
         parent = event.get("parent_tool_use_id")
         for item in blocks:
             block = _record(item)
+            if block.get("type") != block_type:
+                continue
             if parent is None:
                 self._track_root(block)
             elif self.pending == (parent, "reviewer"):
@@ -104,6 +113,19 @@ class LiveApproval(ApprovalHarness):
                 else None
             )
             role = control[0] if control else role
+            if (
+                not self.approval_hash_verified
+                and name in {"Write", "Edit", "Bash"}
+                and re.search(r"- plan approved:|Phase:[ \t]*plan_approved", json.dumps(args))
+            ):
+                raise ValueError("approval write before verified post-Approve hash")
+            if self.approved_sha and not self.approval_hash_verified:
+                if self.pending:
+                    raise ValueError("tool dispatched before matching post-Approve hash result")
+                self.hash_path = self.post_approve_path(
+                    str(args.get("command")) if name == "Bash" else ""
+                )
+                role = "approval_hash"
             if role:
                 self._log("ordered_dispatch", tool_id=block["id"], role=role)
                 if self.pending or self.index == len(ORDER) or role != ORDER[self.index]:
@@ -113,21 +135,32 @@ class LiveApproval(ApprovalHarness):
         if block.get("type") == "tool_result" and self.pending:
             tool_id, role = self.pending
             if block.get("tool_use_id") != tool_id:
+                if role == "approval_hash":
+                    raise ValueError("missing matching post-Approve hash result")
                 return
             failed = block.get("is_error") is True
             self._log("ordered_result", tool_id=tool_id, role=role, failed=failed)
             if failed:
                 raise ValueError(f"failed {role} result at step {self.index}")
+            content = block.get("content")
+            if isinstance(content, list):
+                content = "\n".join(
+                    str(part["text"])
+                    for item in content
+                    if (part := _record(item)).get("type") == "text"
+                )
             if role in {"guidance", "selector", "observer"}:
-                content = block.get("content")
-                if isinstance(content, list):
-                    content = "\n".join(
-                        str(part["text"])
-                        for item in content
-                        if (part := _record(item)).get("type") == "text"
-                    )
                 if not isinstance(content, str) or content.rstrip("\n") != self.control_output:
                     raise ValueError(f"unverified {role} result at step {self.index}")
+                if role == "selector" and content.splitlines()[-1] == "User reply: Approve":
+                    self.approved_sha = content.splitlines()[0].split()[-1]
+            if role == "approval_hash":
+                if (
+                    self.hash_path is None
+                    or self.post_approve_digest(self.hash_path, content) != self.approved_sha
+                ):
+                    raise ValueError("post-Approve hash result does not bind the presented plan")
+                self.approval_hash_verified = True
             self.index += 1
             self.pending = None
 
@@ -201,7 +234,9 @@ class LiveApproval(ApprovalHarness):
                 check=False,
             )
             if result.returncode != 0:
-                raise ValueError(result.stdout.strip() or result.stderr.strip())
+                reason = result.stdout.strip() or result.stderr.strip()
+                self._log("control_rejected", tool_id=tool_id, role=role, error=reason)
+                raise ValueError(reason)
             if sha and result.stdout.splitlines()[0].split()[-1] != sha:
                 raise ValueError("fixture snapshot differs from the verified display")
             if role == "observer" and result.stdout.splitlines()[0] not in self.receipts:

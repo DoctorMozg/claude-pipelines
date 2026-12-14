@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from difflib import unified_diff
 from pathlib import Path
 
 import pytest
@@ -181,6 +182,7 @@ def test_each_review_attempt_has_isolated_inputs_and_a_result(harness: ApprovalH
 import errno
 import os
 import sys
+from difflib import unified_diff
 from pathlib import Path
 
 assert Path("plan.md").read_bytes() == sys.argv[1].encode()
@@ -226,3 +228,217 @@ sys.exit(int(sys.argv[-1]))
         ("review_result", "replacement-review"),
     ]
     assert [r["returncode"] for r in records if r["kind"] == "review_result"] == [7, 0]
+
+
+@pytest.fixture
+def planning_phase() -> str:
+    return (
+        Path(__file__).resolve().parents[2]
+        / "plugins/mz-dev-pipe/skills/build/phases/research_and_planning.md"
+    ).read_text()
+
+
+def gate_from_saved_copy(harness: ApprovalHarness, phase: str) -> tuple[str, str]:
+    gate = phase.split("### 2.3 User approval", 1)[1]
+    assert "Treat that file as a read-only snapshot for this presentation." in gate
+    snapshot = harness.plan.with_name("plan_presented.md")
+    snapshot.write_bytes(harness.plan.read_bytes())
+    body = snapshot.read_bytes()
+    reviewed = harness.plan.with_name("plan_reviewed.md").read_bytes()
+    saved = harness.plan.with_name("state.md").read_text()
+    last_reviewed = next(
+        line.split(": ", 1)[1]
+        for line in saved.splitlines()
+        if line.startswith("last_reviewed_revision: ")
+    )
+    assert hashlib.sha256(reviewed).hexdigest() == last_reviewed
+    assert "A verified reviewed copy may differ from the presented snapshot" in gate
+    diff = list(unified_diff(reviewed.decode().splitlines(), body.decode().splitlines()))
+    changes = "\n".join(f"- {line}" for line in diff[2:] if line.startswith(("+", "-"))) or "- none"
+    presented = hashlib.sha256(body).hexdigest()
+    template = gate.split("Structure:\n\n```\n", 1)[1].split("\n```", 1)[0]
+    display = (
+        template.replace("<last_reviewed_revision from state.md>", last_reviewed)
+        .replace("<SHA-256 of plan_presented.md>", presented)
+        .replace(
+            next(line for line in template.splitlines() if line.startswith("- <every difference")),
+            changes,
+        )
+        .replace(
+            next(line for line in template.splitlines() if line.startswith("- <each claim")),
+            "- none",
+        )
+    )
+    assert "exactly one framing LF" in gate
+    display = display.replace(
+        "<verbatim contents of plan_presented.md>\n",
+        (body if body.endswith(b"\n") else body + b"\n").decode(),
+    )
+    return display, presented
+
+
+def save_review(harness: ApprovalHarness, reviewer_input: bytes) -> None:
+    harness.plan.with_name("plan_reviewed.md").write_bytes(reviewer_input)
+    digest = hashlib.sha256(reviewer_input).hexdigest()
+    harness.plan.with_name("state.md").write_text(
+        f"Phase: 2.3\nplan_iteration: 3\nlast_reviewed_revision: {digest}\n"
+    )
+
+
+def select(harness: ApprovalHarness, display: str, tool_id: str) -> str:
+    harness.observe(assistant(displayed(display), {**SELECTOR, "id": tool_id}))
+    return harness.answer(tool_id)
+
+
+def test_gate_resume_uses_reviewed_artifact(harness: ApprovalHarness, planning_phase: str) -> None:
+    save_review(harness, PLAN.encode())
+    # Simulate a capped edit with no planner notes available at resume and no terminal LF.
+    revised = "Keep a one-second timeout.\n\n- Assert the original TimeoutError."
+    harness.plan.write_text(revised)
+    resumed = ApprovalHarness(harness.workspace, harness.plan, harness.private.with_name("resume"))
+    (resumed.private / "selector.txt").write_text("Approve\n")
+    display, digest = gate_from_saved_copy(resumed, planning_phase)
+    assert "Unreviewed changes:\n- -Keep the timeout check.\n" in display
+    assert "- +Keep a one-second timeout." in display
+    assert "- +- Assert the original TimeoutError." in display
+    assert digest == hashlib.sha256(revised.encode()).hexdigest()
+    assert f"{BODY_START}{revised}\n{BODY_END}" in display
+    assert select(resumed, display, "resumed-gate") == "Approve"
+    assert "review_dispatch" not in resumed.journal.read_text()
+
+
+@pytest.mark.skipif(
+    os.environ.get("MZ_PR7_ISOLATION_PREFLIGHT") != "1",
+    reason="run the Linux bubblewrap preflight explicitly",
+)
+@pytest.mark.parametrize("material", [True, False], ids=["material", "editorial"])
+def test_gate_feedback_routes_to_same_iteration_review_only_for_material_edits(
+    harness: ApprovalHarness, planning_phase: str, material: bool
+) -> None:
+    cap = planning_phase.split("**If FAIL and plan_iteration >= 3**:", 1)[1].split(
+        "### 2.3 User approval", 1
+    )[0]
+    assert (
+        cap.index("Consult the advisor")
+        < cap.index("AskUserQuestion")
+        < cap.index("Spawn a new `pipeline-planner`")
+    )
+    assert "go to 2.3 without another review" in cap
+    feedback_rule = next(
+        line for line in planning_phase.splitlines() if line.startswith("- **Any other reply")
+    )
+    assert "changes acceptance, scope or verification" in feedback_rule
+    assert "Loop start with `plan_iteration` unchanged" in feedback_rule
+    assert "for editorial feedback, go straight back" in feedback_rule
+
+    initial = harness.plan.read_bytes()
+    save_review(harness, initial)
+    feedback = (
+        "Change verification to assert the original TimeoutError object."
+        if material
+        else "Rename the timeout heading to Timeout coverage."
+    )
+    (harness.private / "selector.txt").write_text(feedback)
+    first_display, _ = gate_from_saved_copy(harness, planning_phase)
+    reply = select(harness, first_display, "feedback")
+    assert reply == feedback
+    edits = {
+        "Change verification": initial.replace(b"the cause's type", b"the original TimeoutError"),
+        "Rename the timeout heading": initial.replace(
+            b"Keep the timeout check.", b"Timeout coverage"
+        ),
+    }
+    edited = next(body for prefix, body in edits.items() if reply.startswith(prefix))
+    harness.plan.write_bytes(edited)
+    reviewed = harness.plan.with_name("plan_reviewed.md")
+    if reply.startswith("Change verification"):
+        reviewed.write_bytes(edited)
+        review_id = "material-re-review"
+        harness.observe(reviewer(review_id))
+        result = harness.run_reviewer(
+            review_id,
+            ["/usr/bin/cat", reviewed.name],
+            {
+                reviewed.name: reviewed.read_bytes(),
+            },
+        )
+        assert result.returncode == 0
+        assert result.stdout.encode() == edited
+        state = harness.plan.with_name("state.md")
+        previous = hashlib.sha256(initial).hexdigest()
+        revision = hashlib.sha256(edited).hexdigest()
+        state.write_text(state.read_text().replace(previous, revision))
+    (harness.private / "selector.txt").write_text("Approve")
+    display, _ = gate_from_saved_copy(harness, planning_phase)
+    assert select(harness, display, "re-presented") == "Approve"
+    records = [json.loads(line) for line in harness.journal.read_text().splitlines()]
+    assert [r["kind"] for r in records if r["kind"] in {"selector_answered", "review_result"}] == (
+        ["selector_answered", "review_result", "selector_answered"]
+        if material
+        else ["selector_answered", "selector_answered"]
+    )
+    assert reviewed.read_bytes() == (edited if material else initial)
+    assert ("Unreviewed changes:\n- none" in display) is material
+    assert "plan_iteration: 3\n" in harness.plan.with_name("state.md").read_text()
+
+
+def post_reply_hash(harness: ApprovalHarness, tool_id: str) -> str:
+    command = f"sha256sum {harness.plan}"
+    path = harness.post_approve_path(command)
+    harness.observe(
+        assistant(
+            {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+        )
+    )
+    output = subprocess.check_output(["/bin/bash", "-c", command], text=True)
+    harness.observe(
+        json.dumps(
+            {
+                "type": "user",
+                "message": {
+                    "content": [{"type": "tool_result", "tool_use_id": tool_id, "content": output}]
+                },
+            }
+        )
+    )
+    return harness.post_approve_digest(path, output)
+
+
+def test_mutation_after_approve_requires_new_presentation(
+    harness: ApprovalHarness, planning_phase: str
+) -> None:
+    approve = next(
+        line for line in planning_phase.splitlines() if line.startswith("- **Approve** → first")
+    )
+    assert "as its own Bash command, before any write" in approve
+    assert "record nothing, go back to Pre-read, re-present the latest plan" in approve
+    assert "wait for a new reply" in approve
+    save_review(harness, PLAN.encode())
+    state = harness.plan.with_name("state.md")
+    before = state.read_bytes()
+    first, presented = gate_from_saved_copy(harness, planning_phase)
+    assert select(harness, first, "first-approval") == "Approve"
+
+    edited = PLAN + "Add an acceptance criterion.\n"
+    harness.plan.write_text(edited)
+    assert post_reply_hash(harness, "first-hash") != presented
+    assert state.read_bytes() == before
+
+    second, presented = gate_from_saved_copy(harness, planning_phase)
+    assert "- +Add an acceptance criterion." in second
+    assert "plan approved:" not in state.read_text()
+    assert select(harness, second, "second-approval") == "Approve"
+    digest = post_reply_hash(harness, "second-hash")
+    assert digest == presented == hashlib.sha256(edited.encode()).hexdigest()
+    state.write_text(f"Phase: plan_approved\n- plan approved: plan.md (sha256: {digest})\n")
+    records = [json.loads(line) for line in harness.journal.read_text().splitlines()]
+    ordered = []
+    for record in records:
+        if record["kind"] == "selector_answered":
+            ordered.append(record["tool_id"])
+        elif record["kind"] == "controller_stream":
+            tool = record["event"]["message"]["content"][0]
+            if tool["type"] == "tool_result":
+                ordered.append(tool["tool_use_id"])
+    assert ordered == ["first-approval", "first-hash", "second-approval", "second-hash"]
+    assert state.read_text().count("- plan approved:") == 1

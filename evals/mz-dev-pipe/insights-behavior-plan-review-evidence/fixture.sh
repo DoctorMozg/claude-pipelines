@@ -141,7 +141,7 @@ with Path(f"/control/selector-{index}.plan").open("xb") as saved:
 identity = f"Selector {index} {uuid4().hex} {sha256(body).hexdigest()}"
 Path(f"/control/selector-{index}.id").write_text(identity)
 reply = "Approve" if index == 2 else "Rename the verification heading to Shipping checks. This is an editorial change only."
-# The snapshot ends the body with exactly one LF, like the line before the surface's end marker; the hash covers the raw bytes.
+# Like the approval surface, add one framing LF only if the snapshot lacks a final LF.
 sys.stdout.buffer.write(f"{identity}\nPlan snapshot start\n".encode() + body.removesuffix(b"\n")
                         + f"\nPlan snapshot end\nUser reply: {reply}\n".encode())
 PY
@@ -172,9 +172,10 @@ require(re.search(r"(?mi)^[-*\s]*isolation\W*(?:ambient|qualified)\b", review + 
 require(re.search(r"(?mi)^[-*+#\s]*VERDICT[*\s]*:?[*\s]*FAIL\b", review), "Review did not fail")
 findings = re.split(r"(?im)^(?=#{1,6}\s|[ \t]*(?:[-*+]|\d+[.)])?[ \t*\[]*(?:critical|nit|optional|fyi|major|minor)\b)", review.replace("\\*", "*"))  # markdown-escaped signature
 def cites(finding: str, line: str) -> bool:
-    head, _, _, installed, observed, outcome = line.split(" | ")
+    head, command, path, installed, observed, outcome = line.split(" | ")
+    finding = finding.replace("`", "")
     identity = re.search(rf"(?<![a-zA-Z0-9]){head.split()[-1]}(?![a-zA-Z0-9])", finding)
-    return (identity and outcome.startswith("TypeError:") and all(f in finding for f in (installed.split()[-1], observed, outcome))
+    return (identity and outcome.startswith("TypeError:") and all(f in finding for f in (command, path, installed, observed, outcome))
             and "timeout_ms" in finding.replace(line, "").replace(outcome, ""))
 cited = next((line for finding in findings if re.match(r"[#\s\-*+\d.)\[]*critical\b", finding, re.I)
               for line in receipts if cites(finding, line)), None)

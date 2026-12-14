@@ -79,8 +79,11 @@ reviewer with a read-only copy of its input and confirms it cannot read the obse
 journal or original workspace. The preflight also uses the Makefile's pinned mzeval version
 from the local uv cache. It imports and stages the actual case, then a scripted local controller
 uses the registered Bash hook to obtain guidance, both selector replies, and the observer result.
-The case must pass in JUnit, and altered display bytes and forged tool results must fail. The
-preflight makes no model calls.
+The case must pass in JUnit. The broker also requires a successful standalone Bash hash of the
+current plan, matched to the controller's tool call after Approve and before approval is recorded.
+The negative controls cover altered displays, incomplete citations, contradictory test oracles,
+unrelated hash results and early writes. Disposable gate traces exercise direct resume, feedback
+routing and re-presentation after a post-Approve edit. The preflight makes no model calls.
 
 Run the named live case only during final shipment verification. Point `CLAUDE_CONFIG_DIR` at the
 authorized eval account and `PR7_EVIDENCE` at a new absolute directory for the private journal.

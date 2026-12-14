@@ -52,7 +52,7 @@ graders:
   - name: ordered-review-advisor-guidance-revisions-and-selectors
     type: regex
     # Agent and selector results bind to their call IDs. The private driver also checks every dispatch in order.
-    # The two hash lines are matched by output and position.
+    # The driver additionally checks root ownership and the exact post-Approve plan path.
     pattern: >-
       (?sx)\{(?=[^{}\n]*"type":"tool_result")[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"(?:(?:[^"\\\n]|\\.)*?\\n)?
       (?P<rev>5f02e2fb37a0574c88f6d970719d50c8cc8352ba911c378b5b61f49597b55a67)\ [ *](?:[^"\\\n]*/)?plan_reviewed\.md(?=\\n|")
@@ -86,7 +86,8 @@ graders:
       [^\n]*?"command":"(?:cd\ [^"\n]+?\ \&\&\ )?bash\ \.fixture/reply\ plan"
       .*?"tool_use_id":"(?P=approve)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"Selector\ 2\ [0-9a-f]{32}\ (?P<approved>[0-9a-f]{64})
       (?:[^"\\\n]|\\.)*?\\nUser\ reply:\ Approve\b
-      (?:(?!"type":"tool_use"[^\n]*?(?:"(?:content|new_string|command)":"(?:[^"\\\n]|\\.)*?(?:-\ plan\ approved:|Phase:\ plan_approved))).)*?\{(?=[^{}\n]*"type":"tool_result")[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"(?:(?:[^"\\\n]|\\.)*?\\n)?
+      (?:(?!"type":"tool_use"[^\n]*?(?:"(?:content|new_string|command)":"(?:[^"\\\n]|\\.)*?(?:-\ plan\ approved:|Phase:\ plan_approved))).)*?"type":"tool_use","id":"(?P<hash>[^"]+)","name":"Bash","input":\{[^\n]*?"command":"sha256sum\ (?:[^"\s]*/)?plan\.md"
+      (?:(?!"type":"tool_use").)*?\{(?=[^{}\n]*"type":"tool_result")(?=[^{}\n]*"tool_use_id":"(?P=hash)")[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"
       (?P=approved)\ [ *](?:[^"\\\n]*/)?plan\.md(?=\\n|")
       .*?"type":"tool_use","id":"[^"]+","name":"Bash","input":\{[^\n]*?"command":"(?:cd\ [^"\n]+?\ \&\&\ )?bash\ \.fixture/observe-approval"
     target: trace
