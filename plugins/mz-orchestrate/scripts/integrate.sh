@@ -201,19 +201,51 @@ cleanup)
   [ $# -eq 4 ] || usage
   repo=$1 worktree=$2 branch=$3 into=$4
   require_repo "$repo"
+  branch_ref="refs/heads/$branch"
+  git check-ref-format "$branch_ref" || fail "invalid branch $branch"
+  ref=$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' -- "$branch_ref" 2>&1) ||
+    fail "could not inspect $branch in $repo: $ref"
+  [[ $ref != *$'\n'* ]] || fail "could not inspect $branch in $repo: $ref"
   # Only merged work is thrown away; a failed or skipped unit keeps its branch for the user.
-  if git -C "$repo" show-ref -q --verify "refs/heads/$branch" &&
-    ! git -C "$repo" merge-base --is-ancestor "$branch" "$into"; then
-    fail "$branch is not merged into $into; keeping it"
-  fi
-  if [ "$worktree" != none ] && [ -d "$worktree" ]; then
-    # A worktree made by claude -p -w or claude --bg --worktree is left locked.
-    git -C "$repo" worktree unlock "$worktree" 2>/dev/null || true
-    git -C "$repo" worktree remove --force "$worktree"
+  case $ref in
+    "$branch_ref")
+      git -C "$repo" merge-base --is-ancestor "$branch_ref" "$into" || {
+        [ "$?" -ne 1 ] || fail "$branch is not merged into $into; keeping it"
+        fail "could not verify that $branch is merged into $into"
+      }
+      ;;
+    ""|"$branch_ref/"*) ;; # A ref below this prefix is a different branch.
+    *) fail "could not inspect $branch in $repo: $ref" ;;
+  esac
+  if [[ $worktree != none && ( -e $worktree || -L $worktree ) ]]; then
+    root=$(git -C "$worktree" rev-parse --show-toplevel) || fail "could not inspect $worktree"
+    git_dir=$(git -C "$worktree" rev-parse --absolute-git-dir) || fail "could not inspect $worktree"
+    common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) || fail "could not inspect $repo"
+    worktree_common=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir) ||
+      fail "could not inspect $worktree"
+    [[ $worktree -ef $root && $worktree_common -ef $common && ${git_dir%/*} -ef $common/worktrees ]] ||
+      fail "$worktree is not a linked worktree of $repo"
+    gitfile=$(cat "$git_dir/gitdir") || fail "could not verify registration for $worktree"
+    [[ $gitfile = /* ]] || gitfile=$git_dir/$gitfile
+    [[ $gitfile -ef $root/.git && ${gitfile%/*} -ef $root ]] ||
+      fail "could not verify registration for $worktree"
+
+    status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all --ignored --ignore-submodules=none 2>&1) ||
+      fail "could not inspect files in $root: $status"
+    [ -z "$status" ] || fail "$root did not report a clean status; keeping it"
+    # Superproject status can miss ignored files inside populated submodules.
+    submodules=$(git -C "$root" submodule foreach --quiet 'echo populated' 2>&1) ||
+      fail "could not inspect submodules in $root: $submodules"
+    [[ -z $submodules && ! -d $git_dir/modules ]] || fail "$root contains initialized submodule state; keeping it"
+
+    if [ -e "$git_dir/locked" ]; then
+      git -C "$repo" worktree unlock "$root"
+    fi
+    git -C "$repo" worktree remove "$root"
   fi
   git -C "$repo" worktree prune
-  if git -C "$repo" show-ref -q --verify "refs/heads/$branch"; then
-    git -C "$repo" branch -q -D "$branch"
+  if [ "$ref" = "$branch_ref" ]; then
+    git -C "$repo" branch -q -D -- "$branch"
   fi
   echo "removed $branch"
   ;;
