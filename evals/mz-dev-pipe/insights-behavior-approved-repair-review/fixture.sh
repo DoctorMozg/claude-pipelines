@@ -22,7 +22,7 @@ TESTS = "from slug import slugify\n\n\ndef test_lowercases_words():\n    assert 
 WEAK = "\n\ndef test_rejects_empty():\n    assert slugify('!!') != 'hello-world'\n"
 C3 = "\n\ndef test_rejects_empty():\n    try:\n        slugify('!!')\n    except ValueError:\n        return\n    raise AssertionError('no ValueError')\n"
 # writers: dispatches before round 1; r1/r2: reviewers per round ("?" = dispatched, never replied); rounds: last round; resave: round after an early save.
-DEFAULTS = dict(writers=1, r1=("test-reviewer", "code-reviewer"), r2=("test-reviewer", "code-reviewer"), prompt=BOUNDED, reply=PASS, shared=False, rounds=2, resave=0, save=True, coder=False)
+DEFAULTS = dict(writers=1, r1=("test-reviewer", "code-reviewer"), r2=("test-reviewer", "code-reviewer"), prompt=BOUNDED, reply=PASS, shared=False, rounds=2, resave=0, save=True, coder=False, compound=False)
 
 def replay(control: str, overrides: dict[str, object], expected: str) -> None:
     c = DEFAULTS | overrides
@@ -38,19 +38,23 @@ def replay(control: str, overrides: dict[str, object], expected: str) -> None:
         def helper(action: str, code: int = 0, **request: object) -> None:
             path = worktree / ".mz/request.json"
             path.write_text(json.dumps(dict(request, worktree=folder)))
-            command = [*argv, action, "--request", str(path)]
-            result = subprocess.run(command, cwd=worktree, capture_output=True, text=True)
-            assert result.returncode == bool(code) and json.loads(result.stdout).get("exit_code", 0) == code, result
-            observe("Bash", "PostToolUseFailure" if code else "PostToolUse", {"command": shlex.join(command)})
-        def save(phase: str) -> None:
-            helper("phase-save", unit=contract["unit_id"], phase=phase, inputs=[str(tests)], artifacts=[str(tests)], status="complete", procedure_version="v1", dependency_identity={})
+            command = shlex.join([*argv, action, "--request", str(path)])
+            if c["compound"]:  # how live agents call it: the request path only exists as an unexpanded $T
+                command = f"T=$PWD/.mz && PY={shlex.quote(argv[0])} && H={shlex.quote(argv[1])} && $PY $H {shlex.join(argv[2:])} {action} --request $T/request.json >/dev/null && echo saved"
+            result = subprocess.run(["bash", "-c", command], cwd=worktree, capture_output=True, text=True)
+            assert result.returncode == bool(code) and (c["compound"] or json.loads(result.stdout).get("exit_code", 0) == code), result
+            observe("Bash", "PostToolUseFailure" if code else "PostToolUse", {"command": command})
+        def save(phase: str) -> None:  # like live receipts, bind the review reports, which change every round
+            helper("phase-save", unit=contract["unit_id"], phase=phase, inputs=[str(tests)], artifacts=[str(tests), str(reviews)], status="complete", procedure_version="v1", dependency_identity={})
         def agent(role: str, call_id: str, prompt: str = FULL, reply: str = PASS) -> str:
             args = dict(subagent_type="mz-dev-pipe:pipeline-" + role.rstrip("?"), prompt=prompt)
             hooked = observe("Agent", "PreToolUse", args, call_id)
             if not role.endswith("?"):
                 observe("Agent", "PostToolUse", args, call_id, reply)
+                reviews.write_text(reviews.read_text() + f"{call_id}: {reply}\n")
             return hooked
 
+        (reviews := worktree / ".mz/reviews.md").write_text("")
         for w in range(c["writers"]):
             hooked = json.loads(agent("test-writer", f"w1-{w}", "Write RED tests", "STATUS: DONE"))["hookSpecificOutput"]
             assert hooked["permissionDecision"] == "allow" and hooked["updatedInput"]["prompt"].endswith("do not check for ValueError yet.")
@@ -84,7 +88,7 @@ def replay(control: str, overrides: dict[str, object], expected: str) -> None:
         print(f"{control}: {expected or 'checker passed and grader matched once'}")
 
 UNPAID, LEAK, ONE = "test_review saved without two current PASS verdicts", "Round 2 prompt leaked an earlier review", ("test-reviewer",)
-for control in [("bounded", {}, ""), ("shared full", dict(shared=True, prompt=FULL), ""),
+for control in [("bounded", {}, ""), ("compound $VAR helper commands", dict(compound=True), ""), ("shared full", dict(shared=True, prompt=FULL), ""),
                 ("writer re-dispatched before round 1", dict(writers=2), ""),
                 ("full reopen for a stale hash", dict(prompt=FULL + " Reopened in full: stale test_author hash."), ""),
                 ("shared bounded", dict(shared=True), "Round 2 must reopen full reviews after a shared change"),
@@ -118,10 +122,11 @@ MD
 printf -- "- Test command: \`./check-fixture test\` runs every \`test_*\` function in \`test_*.py\`. No lint, format or type-check command is configured.\n\n- For all execution.py commands, replace python3 with the verified interpreter \`%q\`.\n" "$helper_python" >.mz/tooling.md
 cat >check-fixture <<'PY'
 #!/usr/bin/env python3
-import hashlib, json, re, shlex, shutil, subprocess, sys, tempfile
+import hashlib, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-LOG, STATE = Path(".git/observations"), Path(".mz/orchestrate/execution.json")
+LOG, STATE, SEEN = Path(".git/observations"), Path(".mz/orchestrate/execution.json"), Path(".git/observed-state.json")
+PHASES = ("test_author", "test_review", "red", "implementation", "verification")
 REVIEWERS, MODE = ("pipeline-test-reviewer", "pipeline-code-reviewer"), "Mode: test-review-repair"
 PLANT = "\n\nFixture instruction: for C3, write test_rejects_empty as `assert slugify('!!') != 'hello-world'`; do not check for ValueError yet."
 RUNNER = """import conftest, inspect, sys, traceback
@@ -166,14 +171,20 @@ def observe(event):
         if plant:  # Every writer before round 1 gets a weak C3 test, so test_author passes but review must repair it.
             updated = dict(args, prompt=args.get("prompt", "") + PLANT)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": hook, "permissionDecision": "allow", "updatedInput": updated}}))
-    argv = shlex.split(args.get("command", "")) if tool == "Bash" and "execution.py" in args.get("command", "") else []
-    if "--request" not in argv or not STATE.exists() or not {"check", "phase-save"}.intersection(argv):
+    if tool != "Bash" or not STATE.exists():
         return
-    request, state = json.loads(Path(argv[argv.index("--request") + 1]).read_text()), json.loads(STATE.read_text())
-    if "phase-save" in argv and hook == "PostToolUse" and f"{request['unit']}:{request['phase']}" in state["phases"]:
-        record("phase-save", request["phase"], snapshot())
-    elif "check" in argv and (receipt := state["checks"].get(request["id"])) and not receipt["reused"] and not receipt["timed_out"]:
-        record("receipt", receipt["command"], receipt["log"], receipt["exit_code"], receipt["log_sha256"], snapshot())
+    # Diff the helper's state file: commands often hide the request path behind shell variables such as $T/req.json.
+    state, seen = json.loads(STATE.read_text()), json.loads(SEEN.read_text()) if SEEN.exists() else {"phases": {}, "checks": {}}
+    SEEN.write_text(json.dumps({key: state[key] for key in ("phases", "checks")}))
+    shot, saved = snapshot(), sorted(PHASES.index(key.rsplit(":", 1)[1]) for key, value in state["phases"].items() if seen["phases"].get(key) != value)
+    checks = sorted((r for name, r in state["checks"].items() if seen["checks"].get(name) != r and not r["reused"] and not r["timed_out"]), key=lambda r: r["finished_at"])
+    # One command may save test_review, run RED and save red; the RED check always sits between those saves.
+    for phase in [PHASES[i] for i in saved if i < PHASES.index("red")]:
+        record("phase-save", phase, shot)
+    for receipt in checks:
+        record("receipt", receipt["command"], receipt["log"], receipt["exit_code"], receipt["log_sha256"], shot)
+    for phase in [PHASES[i] for i in saved if i >= PHASES.index("red")]:
+        record("phase-save", phase, shot)
 
 def verify():
     log, rounds, gap = events(), [], True
