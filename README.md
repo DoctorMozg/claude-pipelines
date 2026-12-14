@@ -357,7 +357,7 @@ One skill that installs curated coding rules for the languages and tooling it de
 | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
 | **init-rules** | `/init-rules [project\|global] [--target=rules\|claudemd]` | Installs curated coding rules as files or CLAUDE.md sentinel blocks |
 
-Ships 19 rules, with the personal and delegation groups opt-in. Until 0.54.0 this skill was part of `mz-base`.
+Ships 20 rules, with the personal, delegation and toolbox groups opt-in. Until 0.54.0 this skill was part of `mz-base`.
 
 **[Full documentation](plugins/mz-rules/)**
 

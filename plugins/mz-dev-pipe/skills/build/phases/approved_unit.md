@@ -18,14 +18,16 @@ Every agent dispatched in this procedure gets the short-reply instruction from `
 
 Use the supplied absolute `helper_path` under the caller's authorized Bash permissions; the helper belongs to mz-orchestrate, not mz-dev-pipe. Do not add an unrestricted Python grant. If those permissions are unavailable, return the required command as a blocker. The worker's state is `<PROJECT_ROOT>/.mz/orchestrate/execution.json`, never the controller's writable sidecar. Controller DAG and metadata are read-only.
 
-Expand all placeholders to absolute paths and use:
+Set `<state_path>` to `<PROJECT_ROOT>/.mz/orchestrate/execution.json`. Substitute absolute paths and the actual unit ID and phase inside the quotes.
 
 ```text
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json init
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <check-request.json> --compact
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-save --request <phase-request.json>
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-resume --unit <unit_id> --phase <phase>
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" init
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" check --request "<check_request_path>" --compact
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-save --request "<phase_request_path>"
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-resume --unit "<unit_id>" --phase "<phase>"
 ```
+
+The helper checks the checkout recorded in the receipt. If you pass `--worktree` explicitly, use the same canonical checkout path as in the phase request.
 
 Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Use the receipt as the status summary and open relevant log sections for test evidence or diagnostics. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
 
@@ -88,6 +90,8 @@ Run GREEN checks through the helper while implementing, reserving the exact unit
 Tell the coder to preserve the exact reviewed test regions in any approved shared source file. On the first passing run of an affected test, run its deferred checks through the helper before accepting GREEN or saving the implementation receipt. Include the command, actual exit, log and checked bytes in the implementation evidence. Use check-only commands on shared production/test files.
 
 Send test diagnostics to the test writer, with edits limited to owned tests or the approved test regions. Recheck on the candidate and renew affected review, baseline and GREEN evidence after test edits. Reproduce RED on the original production baseline with the repaired test regions in an isolated copy. Keep the implementation candidate and existing review and RED limits. If the required evidence cannot be restored, block with the diagnostic.
+
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
 
 ## verification and return
 

@@ -24,7 +24,9 @@ Dispatch fixes for the baseline only, and every dispatch carries the short-reply
 - `check` failures: `pipeline-coder`, one per file group, with the failure list, owns and `baseline.md`. It edits no test to make it pass and weakens no check or config.
 - `cleanup` and `residue` scopes: `pipeline-optimizer`, one per chunk in one wave, with the polish chunk limits, behavior unchanged.
 
-Rerun the commands through the helper after each fix, up to the polish fix-iteration limit, reserving the unit's exact `verify` command for the wrapper. Check that changed paths stay inside owns and no test, skip marker or CI condition changed unless the spec allows it. Do not run production review rounds or the over-engineering lens here. Record the files and the criterion-to-change map in `implementation.md` and save the `implementation` receipt.
+Once the criteria pass, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking the baseline commands as its green checks. This also covers every repair that changes production code.
+
+Rerun the commands through the helper after each fix, up to the polish fix-iteration limit, reserving the unit's exact `verify` command for the wrapper. Check that changed paths stay inside owns and no test, skip marker or CI condition changed unless the spec allows it. Do not run production review rounds here. Record the files and the criterion-to-change map in `implementation.md` and save the `implementation` receipt.
 
 ## verification and return
 

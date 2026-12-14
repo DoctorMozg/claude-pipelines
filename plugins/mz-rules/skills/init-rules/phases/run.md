@@ -79,11 +79,12 @@ Bundled at `<SKILL_DIR>/rules/`.
 
 These files carry one person's taste rather than broadly evidenced defaults, so they install only on an explicit choice.
 
-**Delegation group (only when chosen in Step 4):**
+**Delegation and Toolbox groups (only when chosen in Step 4):**
 
 | Group      | Rule files                                                                   | Offered when    | Summary                                                                                                                                                                                    |
 | ---------- | ---------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Delegation | `delegation.md`, plus `delegation-naturalize.md` when mz-creative is enabled | mz-base enabled | Sends sourced web research to `pipeline-web-researcher`, wide read-only searches to `Explore` and docs writing to `technical-writer`; with mz-creative, docs then go through `/naturalize` |
+| Toolbox    | `project-toolbox.md`                                                         | always          | Sessions read `.mz/toolbox.md` before running tests, lint, format or type checks, and record each command that passed there without asking, with what failed first and why                 |
 
 `delegation.md` names agents that mz-base ships, so the group is offered only when mz-base is enabled; otherwise skip its question in Step 4 and record `Delegation: skip`. `delegation-naturalize.md` names a mz-creative skill, so it joins only when mz-creative is enabled. A plugin counts as enabled when `enabledPlugins` holds a `<plugin>@<marketplace>` key set to `true`. Check the settings files in precedence order, skipping any that don't exist: in project scope `.claude/settings.local.json`, then `.claude/settings.json` (both at the repository root), then `<CONFIG_DIR>/settings.json`; in global scope only the last one. For each file and plugin (`mz-base`, `mz-creative`) run:
 
@@ -97,9 +98,9 @@ The first `true` or `false` decides; `unset`, or a file jq can't parse, moves on
 
 Skip on `--uninstall`.
 
-A group counts as installed when any of its files already exists at the target (rules mode) or any of its ids has a start sentinel in CLAUDE.md (claudemd mode). Installed groups stay selected and get the normal skip or replace handling in Step 5. Ask only about the offered groups that are not installed. Drop a question whose groups are all installed, and skip the call when neither question remains.
+A group counts as installed when any of its files already exists at the target (rules mode) or any of its ids has a start sentinel in CLAUDE.md (claudemd mode). Installed groups stay selected and get the normal skip or replace handling in Step 5. Ask only about the offered groups that are not installed. Drop a question whose groups are all installed, and skip the call when no question remains.
 
-This is an input collector, not an approval gate. Call AskUserQuestion once, with both questions:
+This is an input collector, not an approval gate. Call AskUserQuestion once, with every remaining question:
 
 1. Personal groups, with `multiSelect: true`:
    - question: `Which personal preference groups should be installed too?`
@@ -110,8 +111,9 @@ This is an input collector, not an approval gate. Call AskUserQuestion once, wit
    - question: `Install the delegation rules, which send web research, wide searches and docs writing to specialised agents?`
    - header: `Delegation`
    - options: **Install** — the group's files from the Step 3 table, naming `delegation-naturalize.md` only when mz-creative is enabled · **Skip** — install neither file
+1. The Toolbox group, with `multiSelect: false`, header `Toolbox`, question `Install the toolbox rule, which has sessions keep verified test, lint and format commands in .mz/toolbox.md?` and options **Install** — `project-toolbox.md` · **Skip** — don't install it
 
-Add the chosen groups' files to the selection. Record the personal group names in `state.md` → `PersonalGroups`, and the Delegation answer in `Delegation` as `install`, `installed` or `skip`. An answer of **None**, **Skip**, or no selection adds nothing.
+Add the chosen groups' files to the selection. Record the personal group names in `state.md` → `PersonalGroups`, the Delegation answer in `Delegation` and the Toolbox answer in `Toolbox`, each as `install`, `installed` or `skip`. An answer of **None**, **Skip**, or no selection adds nothing.
 
 ## Step 5: Build the plan
 
@@ -133,7 +135,7 @@ In rules mode "present" means `<target>/<filename>` exists and its version is th
 1. Hand-written copies, in both modes: read the scope's CLAUDE.md (`./CLAUDE.md` for project, `<CONFIG_DIR>/CLAUDE.md` for global). Outside sentinel blocks, find each heading that matches a Sections row as `retired.md` describes. A section runs from its heading to the next heading of the same or higher level. Propose it as `hand-remove` when its Now in is `retired`, or when the rule named there is selected in this run. A parent heading left with no content once its subsections go is proposed too.
 1. Never propose text inside sentinel blocks, and leave everything outside the proposed sections as it is.
 
-**Uninstall.** Rules mode lists every bundled or retired rule filename that exists at the target, personal and delegation files included. Claudemd mode lists every `<!-- mz-rule:<id>` sentinel pair in CLAUDE.md.
+**Uninstall.** Rules mode lists every bundled or retired rule filename that exists at the target, personal, delegation and toolbox files included. Claudemd mode lists every `<!-- mz-rule:<id>` sentinel pair in CLAUDE.md.
 
 **Settings.** Read `phases/enforce.md` and run its Step 1 to add the settings section: entries to add or remove, and the limits it says to state.
 
@@ -154,6 +156,7 @@ Rules target: <resolved path> (<create-new | create-new, imports AGENTS.md | mod
 Detected: <context tags>
 Personal groups: <chosen groups | none>
 Delegation: <install | installed | skip> (mz-base <enabled in <settings file> | not enabled>, mz-creative <enabled in <settings file> | not enabled>)
+Toolbox: <install | installed | skip>
 
 Rules:
 <one line per rule: <id> — install | replace (--force) | upgrade <old> → <new> | skip (<reason>)>
@@ -360,7 +363,7 @@ Marker regex: `^<!-- mz-rule:<id> v=(\S+) -->$`. A file at the target without it
 
 - **Stack detection**: manifest files + language-extension globs before rule selection.
 - **Conditional mapping**: look up in the Step 3 tables; never invent rules.
-- **Opt-in groups**: personal and delegation files install only through the Step 4 choice, never by detection alone.
+- **Opt-in groups**: personal, delegation and toolbox files install only through the Step 4 choice, never by detection alone.
 - **Idempotent writes**: honor `--force`; never silently clobber.
 - **Sentinel-bounded edits** (claudemd mode): detection via start-sentinel grep, replacement bounded by matching end sentinel. Preserve all content outside the block.
 - **Frontmatter stripping**: on inject, remove YAML frontmatter and demote any stray H1 to H2 so CLAUDE.md stays single-rooted.
@@ -369,7 +372,7 @@ Marker regex: `^<!-- mz-rule:<id> v=(\S+) -->$`. A file at the target without it
 ## Red Flags
 
 - You invented rule files instead of reading the Step 3 tables.
-- You installed a personal or delegation file the user did not choose in Step 4.
+- You installed a personal, delegation or toolbox file the user did not choose in Step 4.
 - You installed `delegation-naturalize.md` without a settings file from Step 3 setting `mz-creative@<marketplace>` to `true`.
 - You copied rules to a non-standard location.
 - You skipped stack detection.
