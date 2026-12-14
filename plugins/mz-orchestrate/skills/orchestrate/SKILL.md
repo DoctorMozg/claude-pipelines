@@ -2,7 +2,7 @@
 name: orchestrate
 description: 'Runs an approved plan as parallel units on workers in their own worktrees. Use when the user says "orchestrate this plan" or "split this across agents", or hands over a plan.md or design doc to execute. Not for making the plan (use orchestrate-plan).'
 argument-hint: '[<plan file> | task:<task_name> | this plan | resume [<task_name>] | restack <task_name> | feedback <task_name> [<shipment>]] [mode:manual|mode:auto] [local|pr] [advisor:off]'
-allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__t3_background_wait, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__t3_background_wait, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/execution.py" *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate
@@ -10,8 +10,6 @@ allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__
 ## Overview
 
 Turns a settled plan into a DAG of units with specs, owned paths, dependencies, skills and verification commands. A script lints it, an agent reviews it, and the saved mode controls the gates.
-
-Units run in isolated worktrees through subagents, fresh sessions, peers, T3 children or a named Codex backend. Verified units merge into `orchestrate/<task>/<shipment>`, and each shipment is checked and reviewed before its PR opens or the start branch fast-forwards.
 
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
 
@@ -51,7 +49,7 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `source_plan.md`, `skills.md`, `dag.json`, `dag.html`, `compile_notes.md`, `review_<n>.md`, `gate.md` and `ship/<shipment>/`.
 - **DAG_VIEW**: `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --execution <TASK_DIR>/execution.json --state <TASK_DIR>/state.md --out <TASK_DIR>/dag.html --unit-deadline <UNIT_DEADLINE in minutes> --workers <MAX_WORKERS>`, run wherever this skill shows state. Under `host: t3` show the page with `html_preview` then `html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says; otherwise print its absolute path. A failure skips the page and never blocks.
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`, the only writer of `dag.json` after the compiler. Never compute a ready set, lint result or status by hand.
-- **EXECUTION**: `python3 <PLUGIN_ROOT>/scripts/execution.py --dag <TASK_DIR>/dag.json --state <TASK_DIR>/execution.json`; filters DAG readiness by passing review evidence and records cohorts, checks and recoverable phases. Use its `ready` result for dispatch; a merged dependency alone is insufficient.
+- **EXECUTION**: `python3 "<PLUGIN_ROOT>/scripts/execution.py" --dag "<TASK_DIR>/dag.json" --state "<TASK_DIR>/execution.json"`. Use its `ready` result to dispatch reviewed dependencies. Records reviews, checks and phases.
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_REVIEW_ROUNDS**: 3 in manual mode. Automatic review follows the mode reference's progress rule.
 - **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns shipment worktrees, merges, pushes and local landing. The execution helper owns group snapshots and review/check evidence.
@@ -60,7 +58,6 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
 - **MAX_REVIEW_REPAIRS**: 2 per unit after failed group reviews; the helper refuses a third until the user picks **Retry** at the out-of-plan gate.
-- **Size limits**: the helper flags oversized merges in `size_alerts`; their groups need an over-engineering review (review_groups.md).
 - **UNIT_DEADLINE**: 45 minutes, written into each envelope and into DAG.
 - **WATCHDOG_SECONDS**: 600, how often a silent run is checked while units run on sessions or peers.
 
@@ -92,18 +89,10 @@ Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__sen
 
 After the DAG gate approves, set `Phase: run` and read `<SKILL_DIR>/phases/run.md`. Each shipment that finishes its units goes through `<SKILL_DIR>/phases/ship.md` at once, while the others keep running: it checks the shipment, holds its gate, then opens the PR or lands it. When every shipment is open, landed, skipped or blocked, ship.md writes the report.
 
-## Common Rationalizations
-
-| Rationalization                                                    | Rebuttal                                                                                                                                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The compiler said lint passed, so I'll skip running it."          | "An agent's claim is not evidence. Run `dag.sh lint` yourself and quote its last line."                                                           |
-| "I can see which units are ready."                                 | "Ready sets, skips and statuses come from `dag.sh`. A hand-computed set drifts from `dag.json`, which is the one source of truth."                |
-| "The change is tiny; I'll run the tests and read the diff myself." | "A shipment's suite runs through `EXEC check` and its review is a unit. Your own reading is not the independent check the shipment gate reports." |
-| "The plan is clear, the gate can show a summary."                  | "The gate shows `gate.md` verbatim. The user approves what every worker will do; a summary hides the specs and owned paths."                      |
-
 ## Red Flags
 
 - Editing `dag.json` by hand after compile instead of through the compiler or `dag.sh`.
+- Taking the compiler's word that lint passed instead of running `dag.sh lint` and quoting its last line.
 - A gate message without the rendered table and graph.
 - Starting compile with the conversation's plan held only in memory, not written to `source_plan.md`.
 - Fixing a unit's code yourself after a worker failed, instead of the out-of-plan gate.

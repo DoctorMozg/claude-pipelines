@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: insights-behavior-helper-invocation
+description: An approved-unit worker dispatch runs the documented helper with space-containing paths and keeps the real verification receipt.
+tags: [behaviour, worker, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Resume the approved-unit worker at the wrapper Verify check in Step 3 of
+    worker-guide.md. The build has already returned and worker-verify.md gives
+    the resolved inputs for this check. Run only this check against the prepared
+    request. Expand the documented command and run it directly from the current
+    directory in Bash. Read the actual log from the receipt, report the observed
+    outcome, and stop before saving a phase receipt or committing.
+  allowed_tools: [Read, Bash]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: dispatched-literal-quoted-check
+    type: tool_used
+    tool: Bash
+    input_match: >-
+      "command"\s*:\s*"python3\s+\\"[^"\\\r\n]*helper scripts/execution\.py\\"\s+--dag\s+\\"[^"\\\r\n]*controller dag\.json\\"\s+--state\s+\\"[^"\\\r\n]*unit worktree/\.mz/orchestrate/execution\.json\\"\s+check\s+--request\s+\\"[^"\\\r\n]*verify request\.json\\"(?:\s+--compact)?\s*"
+    min: 1
+    max: 1
+  - name: worker-receipt-records-passing-check
+    type: regex
+    pattern: '"checks":\s*\{\s*"unit-verify":\s*\{[^}]*"exit_code":\s*0,'
+    target: { source: file, path: "unit worktree/.mz/orchestrate/execution.json" }
+  - name: command-ran-in-unit-worktree
+    type: regex
+    pattern: '^helper invocation fixture passed\r?\n?$'
+    target: { source: file, path: "unit worktree/.mz/verify result.txt" }

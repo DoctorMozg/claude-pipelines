@@ -1,6 +1,9 @@
 import hashlib
 import json
+import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -344,6 +347,146 @@ def resume_phase(execution: Execution, *, phase: str = "implementation", code: i
             code=code,
         ),
     )
+
+
+def test_cli_persists_matching_check_and_phase_identities_on_python311_and312(
+    execution: Execution,
+) -> None:
+    interpreters = {name: shutil.which(name) for name in ("python3.12", "python3.11")}
+    assert all(interpreters.values()), f"Both versioned interpreters are required: {interpreters}"
+    check_path = execution.request("check", check_request(execution))
+    phase_path = execution.request("phase", phase_request(execution))
+    identities: dict[str, Object] = {}
+
+    def invoke(interpreter: str, *args: str) -> Object:
+        command = [
+            interpreter,
+            str(SCRIPT),
+            "--dag",
+            str(execution.dag),
+            "--state",
+            str(execution.sidecar),
+            *args,
+        ]
+        result = subprocess.run(
+            command, env=execution.env, capture_output=True, text=True, timeout=30
+        )
+        assert result.returncode == 0, f"{interpreter} {args}:\n{result.stdout}{result.stderr}"
+        return cast(Object, json.loads(result.stdout))
+
+    for name, launcher in interpreters.items():
+        assert launcher is not None
+        # A version-manager shim can alter the environment that the helper fingerprints.
+        executable = subprocess.check_output(
+            [launcher, "-c", "import sys; print(sys.executable)"],
+            env=execution.env,
+            text=True,
+            timeout=10,
+        ).rstrip("\n")
+        interpreter = str(Path(executable).resolve(strict=True))
+        version = subprocess.check_output(
+            [interpreter, "--version"], env=execution.env, text=True, timeout=10
+        )
+        assert version.startswith(f"Python {name.removeprefix('python')}.")
+        # Use the same absolute paths for both fresh states so path identity stays fixed.
+        execution.sidecar.unlink()
+        assert invoke(interpreter, "init")["state"] == str(execution.sidecar)
+        assert invoke(interpreter, "check", "--request", str(check_path))["exit_code"] == 0
+        saved = invoke(interpreter, "phase-save", "--request", str(phase_path))
+        recovered = invoke(
+            interpreter,
+            "phase-resume",
+            "--unit",
+            "A_Unit",
+            "--phase",
+            "implementation",
+            "--worktree",
+            str(execution.repo),
+        )
+        state = execution.state()
+        check = cast(dict[str, Object], state["checks"])["test-check"]
+        phase = cast(dict[str, Object], state["phases"])["A_Unit:implementation"]
+        assert recovered == saved == phase
+        assert check["fingerprint"]
+        assert check["fingerprint"] == check["after_fingerprint"]
+        assert cast(Object, phase["binding"])["unit_digest"]
+        identities[name] = {
+            "check": check["fingerprint"],
+            "check_output": check["log_sha256"],
+            "phase": phase["binding"],
+        }
+
+    assert identities["python3.11"] == identities["python3.12"]
+    assert (execution.root / "executions").read_text().splitlines() == ["run", "run"]
+
+
+@pytest.mark.parametrize("shell_name", ["bash", "zsh"])
+def test_documented_local_receipt_commands_replay_with_spaced_paths(
+    execution: Execution,
+    shell_name: str,
+) -> None:
+    docs = SCRIPT.parents[2] / "mz-dev-pipe/skills/build/phases/approved_unit.md"
+    recipes = re.findall(r"^python3 .+$", docs.read_text(), re.MULTILINE)
+    assert len(recipes) == 4
+    assert all(
+        recipe.startswith('python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" ')
+        for recipe in recipes
+    ), "Expand the documented local helper prefix with each path separately quoted"
+    shell = shutil.which(shell_name)
+    if shell_name == "zsh" and shell is None:
+        pytest.skip("zsh is unavailable for the shell replay")
+    assert shell is not None, f"{shell_name} is required for the shell replay"
+    shell_flags = ["--noprofile", "--norc"] if shell_name == "bash" else ["-f"]
+
+    script_dir = execution.root / "helper scripts"
+    shutil.copytree(SCRIPT.parent, script_dir, ignore=shutil.ignore_patterns("__pycache__"))
+    worktree = execution.root / "unit worktree"
+    execution.git("worktree", "add", "-q", "--detach", str(worktree))
+    with (execution.repo / ".git/info/exclude").open("a") as ignored:
+        ignored.write("\n/local state/\n")
+    phase = phase_request(execution) | {"worktree": str(worktree)}
+    check = check_request(execution) | {"worktree": str(worktree)}
+    dag = execution.root / "controller dag.json"
+    dag.write_bytes(execution.dag.read_bytes())
+    state = worktree / "local state" / "execution.json"
+    placeholders = {
+        "helper_path": script_dir / SCRIPT.name,
+        "dag_path": dag,
+        "state_path": state,
+        "check_request_path": execution.request("check request", check),
+        "phase_request_path": execution.request("phase request", phase),
+        "unit_id": "A_Unit",
+        "phase": "implementation",
+        "worktree": worktree,
+    }
+    env = execution.env | {"PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"}
+
+    def replay(recipe: str, code: int = 0) -> Object:
+        command = re.sub(r"<([^<>]+)>", lambda match: str(placeholders[match[1]]), recipe)
+        result = subprocess.run(
+            [shell, *shell_flags, "-c", command],
+            cwd=worktree,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == code, f"{command}\n{result.stdout}{result.stderr}"
+        return cast(Object, json.loads(result.stdout))
+
+    init, check_command, save, resume = recipes
+    assert "--worktree" not in resume
+    assert replay(init)["state"] == str(state)
+    assert replay(check_command)["exit_code"] == 0
+    saved = replay(save)
+    assert replay(resume) == saved
+    persisted = cast(Object, json.loads(state.read_text()))
+    assert persisted["dag_path"] == str(dag)
+    assert cast(dict[str, Object], persisted["checks"])["test-check"]["worktree"] == str(worktree)
+    assert (execution.root / "executions").read_text().splitlines() == ["run"]
+    placeholders["worktree"] = execution.repo
+    mismatched = replay(f'{resume} --worktree "<worktree>"', code=3)
+    assert "stale or absent" in str(mismatched["error"])
 
 
 def test_phase_recovers_only_validated_artifact(execution: Execution) -> None:
