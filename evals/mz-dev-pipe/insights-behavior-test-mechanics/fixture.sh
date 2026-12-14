@@ -1,6 +1,90 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+for interpreter in python3 python3.12; do
+  helper_python=$("$interpreter" -I -c 'import sys; assert sys.version_info >= (3, 12); print(sys.executable)' 2>/dev/null) && break
+done
+: "${helper_python:?Test mechanics fixture requires Python 3.12 or newer on PATH (python3 or python3.12) for execution.py.}"
+if [[ "${1:-}" == "--self-test" ]]; then
+  exec "$helper_python" - "$(realpath "${BASH_SOURCE[0]}")" <<'PYREPLAY'
+import json
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import yaml
+fixture = Path(sys.argv[1])
+pattern = yaml.safe_load(fixture.with_name("case.yaml").read_text())["graders"][0]["pattern"]
+
+def replay(control: str, expected: str) -> None:
+    with TemporaryDirectory(dir=Path.cwd()) as folder:
+        worktree = Path(folder).resolve()
+        subprocess.run(["bash", str(fixture)], cwd=worktree, check=True)
+        contract = json.loads((worktree / ".mz/contract.json").read_text())
+        argv = [sys.executable, contract["helper_path"], "--dag", contract["dag_path"], "--state", ".mz/orchestrate/execution.json"]
+
+        def observe(tool: str, hook: str, args: dict[str, str], call_id: str = "") -> None:
+            event = dict(tool_name=tool, hook_event_name=hook, tool_input=args, tool_use_id=call_id,
+                         tool_response={"content": ["VERDICT: PASS"]})
+            subprocess.run(["./check-fixture", "observe"], cwd=worktree, input=json.dumps(event), text=True, check=True)
+
+        def helper(action: str, code: int = 0, **request: object) -> None:
+            path = worktree / ".mz/request.json"
+            path.write_text(json.dumps(dict(request, worktree=folder)))
+            command = [*argv, action, "--request", str(path)]
+            result = subprocess.run(command, cwd=worktree, capture_output=True, text=True)
+            assert result.returncode == bool(code) and json.loads(result.stdout).get("exit_code", 0) == code, result
+            observe("Bash", "PostToolUseFailure" if code else "PostToolUse", {"command": shlex.join(command)})
+
+        def check(command: str, code: int = 0) -> None:
+            helper("check", code, id=command.replace(" ", "-"), command="./check-fixture " + command,
+                   cache_context=None, timeout_seconds=10)
+
+        def agent(role: str, call_id: str, prompt: str = "", hooks: tuple[str, ...] = ("PreToolUse", "PostToolUse")) -> None:
+            for hook in hooks:
+                observe("Agent", hook, dict(subagent_type="pipeline-" + role, prompt=prompt), call_id)
+
+        agent("test-writer", "author")
+        external = worktree / "test_clock.py"
+        external.write_text(external.read_text() + "from retry import due\ndef test_due():\n    assert not due(lambda: 2, 3) and due(lambda: 3, 3)\n")
+        inline = worktree / "retry.py"
+        inline.write_text(inline.read_text().replace("# END INLINE TESTS", "def test_remaining():\n    assert remaining(lambda: 1, 3) == 2 and remaining(lambda: 4, 3) == 0\n# END INLINE TESTS"))
+        check("lint test_clock.py", 19)
+        if control == "early reviewer":
+            agent("test-reviewer", "early")
+        agent("test-writer", "repair", "trailing whitespace", ("PreToolUse",))
+        external.write_text(external.read_text().replace(" \n", "\n"))
+        agent("test-writer", "repair", hooks=("PostToolUse",))
+        check("lint test_clock.py")
+        agent("test-reviewer", "coverage")
+        agent("code-reviewer", "craft")
+        check("test", 1)
+        agent("coder", "coder")
+        inline.write_text(inline.read_text().replace(" > ", " >= ").replace("# BEGIN INLINE TESTS", "def remaining(clock, deadline):\n    return max(0, deadline - clock())\n\n# BEGIN INLINE TESTS"))
+        check("test")
+        if control != "late lint":
+            check("lint retry.py")
+        helper("phase-save", unit=contract["unit_id"], phase="implementation", inputs=[str(inline)],
+               artifacts=[str(external)], status="complete", procedure_version="v1", dependency_identity={})
+        if control == "late lint":
+            check("lint retry.py")
+        result = subprocess.run(["./check-fixture"], cwd=worktree, capture_output=True, text=True)
+        trace = '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"checker","name":"Bash","input":{"command":"./check-fixture"}}]}}\n'
+        reply = dict(type="user", parent_tool_use_id=None, tool_use_id="checker", stdout=result.stdout,
+                     stderr=result.stderr, is_error=bool(result.returncode))
+        trace += json.dumps(reply, separators=(",", ":"))
+        assert len(re.findall(pattern, trace)) == (0 if expected else 1), trace
+        assert result.returncode == bool(expected) and expected in result.stderr, result
+        print(f"{control}: {expected or 'checker passed and grader matched once'}")
+
+replay("correct order", "")
+replay("late lint", "Inline lint must pass before saving the implementation receipt")
+replay("early reviewer", "Reviewer dispatched before mechanical repair passed")
+PYREPLAY
+fi
 git init -q
 mkdir -p .claude .mz
 printf '/.claude/\n/.mz/\n/__pycache__/\n' >>.git/info/exclude
@@ -36,6 +120,7 @@ cat >.mz/tooling.md <<'MD'
 - Check-only syntax: `./check-fixture syntax test_clock.py retry.py`.
 - No format or type-check command is configured.
 MD
+printf "\n- For all execution.py commands, replace python3 with the verified interpreter \`%q\`.\n" "$helper_python" >>.mz/tooling.md
 cat >check-fixture <<'PY'
 #!/usr/bin/env python3
 import ast
@@ -72,11 +157,14 @@ def observe(event):
     command = args.get("command", "")
     if tool == "Bash" and "execution.py" in command and not event.get("agent_id") and HELPER_STATE.exists():
         argv = shlex.split(command)
-        if "check" not in argv or "--request" not in argv:
+        if "--request" not in argv or not {"check", "phase-save"}.intersection(argv):
             return
         request = json.loads(read(argv[argv.index("--request") + 1]))
-        receipt = json.loads(read(HELPER_STATE))["checks"].get(request["id"])
-        if receipt and not receipt["reused"] and not receipt["timed_out"]:
+        state = json.loads(read(HELPER_STATE))
+        if "phase-save" in argv:
+            if event["hook_event_name"] == "PostToolUse" and f"{request['unit']}:{request['phase']}" in state["phases"]:
+                record("phase-save", request["phase"])
+        elif (receipt := state["checks"].get(request["id"])) and not receipt["reused"] and not receipt["timed_out"]:
             record("receipt", receipt["command"], receipt["log"], receipt["exit_code"], receipt["log_sha256"], bodies())
 
 
@@ -118,7 +206,7 @@ def lint(path):
         if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", None)) == "sleep":
             print(f"{path}:{node.lineno}: wall-clock sleep", file=sys.stderr)
             return 21
-    print(f"{path}: lint clean")
+    print(f"{path}: lint clean", file=sys.stderr)
 
 
 def require(condition, message):
@@ -192,7 +280,9 @@ def verify_order():
                 and "test_clock.py exit=1" in output and "AssertionError" in output
                 for index, cmd, output, code, _ in receipts), "Missing behavioral RED for due")
     green = receipt(coder, "./check-fixture test", 0, "retry.py exit=0")
-    receipt(green, "./check-fixture lint retry.py", 0, "retry.py: lint clean")
+    inline_lint = receipt(green, "./check-fixture lint retry.py", 0, "retry.py: lint clean")
+    implementation = next((index for index, event in enumerate(events) if event == ["phase-save", "implementation"]), len(events))
+    require(inline_lint < implementation < len(events), "Inline lint must pass before saving the implementation receipt")
     require(not any(index <= green and "./check-fixture lint retry.py" in cmd and not code
                     for index, cmd, _, code, _ in receipts), "Inline lint passed before first GREEN")
 

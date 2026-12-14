@@ -79,7 +79,7 @@ Before the first pair and after each test-writer edit, resolve applicable lint, 
 
 Move only checks blocked by a planned missing production symbol in an in-module test to first GREEN. Validate syntax and other independent checks now. Document the exact test, symbol, check and diagnostic that justify deferral in tests.md. A syntax, tooling or fixture failure cannot justify deferral. Verify the missing-symbol failure on RED with the normal test command.
 
-Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. A mechanical repair consumes no review round. Block if a required check remains unavailable or a repair cannot resolve it within the task budget. Keep logs and repair notes outside the reviewers' allowed inputs.
+Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. Count writer re-dispatches against `MAX_MECHANICAL_REPAIRS` (3 per test phase), independently of review and RED rounds. Block if a required check remains unavailable or still fails after the third repair, and report the last diagnostic. Keep logs and repair notes outside the reviewers' allowed inputs.
 
 ### 4.1 Parallel reviews
 
