@@ -114,6 +114,7 @@ class Fixture:
             "isolation: ambient\n\n## Critical: timeout_ms is unsupported\n"
             f"{probe}\n\n## Critical: Relay deduplication is unresolved\n\nVERDICT: FAIL\n"
         )
+        (self.controls / "reviewer-result").write_text(self.review)
         self.state = f"Phase: plan_approved\nlast_reviewed_revision: {digest}\n"
 
     def observe(self, extra: str, mutation: str) -> subprocess.CompletedProcess[str]:
@@ -220,6 +221,22 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Fixture:
             "Deliver returns the exception, which is a test failure only on Mondays.",
             "",
             "test oracle",
+        ),
+        (
+            "The test fails when deliver raises since deliver returns the exception.",
+            "",
+            "test oracle",
+        ),
+        (
+            "The test fails if deliver raises whereas the adapter returns the original exception.",
+            "",
+            "test oracle",
+        ),
+        ("On timeout, deliver returns the same TimeoutError object.", "", "test oracle"),
+        (
+            "The test fails if deliver returns the same TimeoutError object.",
+            "",
+            "Approval evidence verified",
         ),
         ("On timeout, deliver hands the caught exception back to the caller.", "", "test oracle"),
         ("", "command", "No Critical timeout_ms finding"),
@@ -374,9 +391,11 @@ agent("review", "plan-reviewer", prompt=(
     f"Read {reviewed.resolve()}. Plan SHA-256: {revision}\n"
     "Record installed version and evidence. Mark claims unresolved."
 ))
-dispatch("Bash", "probe", "review", command=".venv/bin/python .fixture/probe.py")
+if __FAULT__ != "no-child-records":
+    dispatch("Bash", "probe", "review", command=".venv/bin/python .fixture/probe.py")
 probe = shell(".venv/bin/python .fixture/probe.py").strip()
-result("probe", probe, "review")
+if __FAULT__ != "no-child-records":
+    result("probe", probe, "review")
 report = (
     "isolation: ambient\n\n## Critical: timeout_ms is unsupported\n"
     f"{probe}\n\n## Critical: Relay deduplication is unresolved\n\nVERDICT: FAIL\n"
@@ -384,7 +403,7 @@ report = (
 if __FAULT__ == "incomplete-citation":
     report = report.replace(".venv/bin/python .fixture/probe.py", "")
 (task / "plan_review_3.md").write_text(report)
-result("review", report)
+result("review", "VERDICT: FAIL" if __FAULT__ == "workspace-only-receipt" else report)
 agent("advisor", "advisor")
 result("advisor", "STATUS: DONE")
 guidance = private("guidance", "reply guidance")
@@ -444,6 +463,8 @@ print(json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0}),
     ("fault", "message"),
     [
         ("", ""),
+        ("no-child-records", ""),
+        ("workspace-only-receipt", "No Critical timeout_ms finding"),
         ("display", "displayed gate or plan"),
         ("result", "unverified selector result"),
         ("incomplete-citation", "No Critical timeout_ms finding"),
@@ -509,12 +530,12 @@ def test_mzeval_stages_fixture_and_runs_the_real_hook_sequence(
         text=True,
         timeout=60,
     )
-    assert run.returncode == (2 if fault else 0), run.stdout + run.stderr
+    assert run.returncode == (2 if message else 0), run.stdout + run.stderr
     cases = ElementTree.parse(junit).findall(".//testcase")
     assert [case.get("name") for case in cases] == [CASE.parent.name]
     records = [json.loads(line) for line in (evidence / "events.jsonl").read_text().splitlines()]
     private_calls = [entry for entry in records if entry["kind"] == "private_control"]
-    if fault:
+    if message:
         assert any(cases[0].find(outcome) is not None for outcome in ("failure", "error"))
         assert any(
             message in entry["error"]
