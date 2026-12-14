@@ -100,6 +100,9 @@ Re-read all test files to ensure:
 - Imports are correct
 - Test data is realistic
 - Assertions check specific observable outcomes and would catch a plausible defect in the logic. A copied algorithm, a mock interaction alone, or a tautology such as `assert True` provides no behavioral evidence.
+- Bound every wait. Drive time or ordering with a controlled clock, explicit synchronization or a deterministic scheduler. Wall-clock sleeps and timing gaps provide no ordering evidence.
+- Pair an empty `try_recv` with positive behavioral evidence, such as observing the expected delivery after releasing a barrier. Name a plausible wrong implementation the assertions would reject.
+- For a planned in-module RED, identify the exact missing symbol, affected test and check, and mark the test region in a shared source file so the coder can preserve it verbatim.
 
 ## Output Format
 

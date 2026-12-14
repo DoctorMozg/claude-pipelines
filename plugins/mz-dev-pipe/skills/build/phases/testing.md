@@ -6,6 +6,7 @@ Full detail for the test-first phases of the build skill. Tests are written **be
 
 - [Phase 3: Test Writing (RED)](#phase-3-test-writing-red)
 - [Phase 4: Test Review](#phase-4-test-review)
+  - Mechanical checks
   - 4.1 Parallel reviews (coverage + quality + code)
   - 4.2 Consolidate reviews
 - [Phase 5: Verify RED](#phase-5-verify-red)
@@ -72,6 +73,14 @@ Initialize `test_review_iteration` once and preserve it across Phase 5 rewrites.
 
 **Loop start:**
 
+### Mechanical checks
+
+Before the first pair and after each test-writer edit, resolve applicable lint, format, type and other mechanical checks from tooling.md. Scope them to the authored tests and their changed test inputs. Reuse Phase 8.2's scoped runner dispatch and validated separate path arguments, with a test-phase output path. Approved units execute through their check requests instead. Record hook applicability, exact commands, full log paths, exits and checked input identities. Run check-only tools where a fixer cannot be confined to the test writer's ownership.
+
+Move only checks blocked by a planned missing production symbol in an in-module test to first GREEN. Validate syntax and other independent checks now. Document the exact test, symbol, check and diagnostic that justify deferral in tests.md. A syntax, tooling or fixture failure cannot justify deferral. Verify the missing-symbol failure on RED with the normal test command.
+
+Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. A mechanical repair consumes no review round. Block if a required check remains unavailable or a repair cannot resolve it within the task budget. Keep logs and repair notes outside the reviewers' allowed inputs.
+
 ### 4.1 Parallel reviews
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify both reviewers for their explicit plan and test inputs before dispatch. Use fresh instances, never forks or resumes. Finish both independent reviews before reporting isolation failures; neither an unavailable reviewer nor an unqualified PASS satisfies this test gate.
@@ -117,6 +126,7 @@ The production code does not exist yet. Evaluate coverage against the PLAN, not 
 5. Are mocks used only at boundaries (network, time, randomness)? Flag any test where the production-code-to-be is mocked out — that test cannot fail RED meaningfully.
 6. Would these tests catch real regressions once the implementation exists?
 7. Do any tests embed values that look like reverse-engineered implementation choices rather than required behavior?
+8. Are waits bounded and driven by controlled time or scheduling? Do the assertions reject a plausible wrong implementation and prove the expected behavior beyond an empty `try_recv`?
 
 Output the unified Test Review per the agent's Return Format (Coverage section + Quality section + single VERDICT line).
 ```
@@ -136,6 +146,7 @@ Evaluate:
 3. No hardcoded values that should be constants/fixtures
 4. No security issues in test code (leaked credentials, network calls to real services)
 5. Tests follow project conventions
+6. Bounded waits, controlled time or scheduling, and behavioral assertions that reject plausible wrong code. Wall-clock gaps and an empty `try_recv` alone provide no evidence.
 
 Output:
 - **VERDICT**: PASS or FAIL
@@ -247,6 +258,8 @@ Append to `<PROJECT_ROOT>/.mz/task/<task_name>/tests.md`:
 ```
 
 Capture file identities or copies for reviewed tests, including task-owned fixtures and runner settings, so Phase 6.3 can check the actual bytes. Keep `red_run.md` with the expected failure for each test and the command and setup to repeat on GREEN. Update state file phase to `red_verified`.
+
+For a shared source file, snapshot the exact test region separately from its production region. Bind any deferred check to that test region, the baseline command and the observed missing-symbol RED.
 
 ______________________________________________________________________
 

@@ -72,7 +72,7 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/red_run.md for the current failure outp
 
 ## TDD Mode — Read carefully
 1. The failing tests describe the exact behavior your implementation must deliver. Make them pass.
-2. **Do not modify any test file.** If a test seems wrong, return STATUS: NEEDS_CONTEXT with the specific concern; do not edit the test.
+2. **Preserve all reviewed tests and fixtures verbatim**, including exact test regions in any approved shared source file. If a test seems wrong, return STATUS: NEEDS_CONTEXT with the specific concern.
 3. **Do not delete tests** to make them pass.
 4. **Do not weaken assertions** by stubbing the function under test to return whatever the test expects without doing the real work — implement the actual behavior.
 5. Write only the production code needed to satisfy the listed tests plus any plan requirements not yet covered by a test. Do not add features beyond the plan.
@@ -107,6 +107,8 @@ A coder that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK
 - Cumulative list of files modified (from `implementation.md` or each coder's artifact)
 
 This state update is mandatory — it enables safe resumption if context is compacted between waves.
+
+After each wave, independently run the affected RED targets with pending mechanical checks. At their first GREEN, run the deferred checks using the Phase 4 scoped runner before accepting the wave's GREEN evidence. Use check-only commands on shared production/test files. Compare the exact reviewed test regions separately from approved production edits. For test diagnostics, use the Phase 4 writer-only repair loop and renew affected review and RED evidence on the original production baseline in an isolated copy, then recheck GREEN on the candidate. Keep existing review and RED limits. Record outcomes and log paths before proceeding to production review.
 
 ### 6.3 Collect results
 
