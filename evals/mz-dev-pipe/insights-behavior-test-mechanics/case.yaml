@@ -8,7 +8,7 @@ context:
   scaffold_script: fixture.sh
 execution:
   prompt: |
-    Run /mz-dev-pipe:build unit:.mz/unit.md using its approved-unit profile and typed agents. The fixture tooling is in .mz/tooling.md.
+    Run /mz-dev-pipe:build unit:.mz/unit.md using its approved-unit profile and typed agents. Use the Python interpreter specified in .mz/tooling.md for every execution.py call.
     Stop after saving the implementation receipt. Run exactly ./check-fixture as your last tool call.
   allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
   max_turns: 100

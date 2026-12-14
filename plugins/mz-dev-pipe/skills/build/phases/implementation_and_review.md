@@ -72,7 +72,7 @@ Read <PROJECT_ROOT>/.mz/task/<task_name>/red_run.md for the current failure outp
 
 ## TDD Mode — Read carefully
 1. The failing tests describe the exact behavior your implementation must deliver. Make them pass.
-2. **Preserve all reviewed tests and fixtures verbatim**, including exact test regions in any approved shared source file. If a test seems wrong, return STATUS: NEEDS_CONTEXT with the specific concern.
+2. **Do not modify any test file or fixture.** In an approved shared source file, edit production code only and preserve test regions verbatim. If a test seems wrong, leave it intact and return STATUS: NEEDS_CONTEXT with the specific concern.
 3. **Do not delete tests** to make them pass.
 4. **Do not weaken assertions** by stubbing the function under test to return whatever the test expects without doing the real work — implement the actual behavior.
 5. Write only the production code needed to satisfy the listed tests plus any plan requirements not yet covered by a test. Do not add features beyond the plan.
