@@ -24,10 +24,10 @@ Set `<state_path>` to `<PROJECT_ROOT>/.mz/orchestrate/execution.json`. Substitut
 python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" init
 python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" check --request "<check_request_path>" --compact
 python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-save --request "<phase_request_path>"
-python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-resume --unit "<unit_id>" --phase "<phase>" --worktree "<worktree>"
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-resume --unit "<unit_id>" --phase "<phase>"
 ```
 
-The `--worktree` flag is optional. Include it to check the receipt against the specified checkout.
+The helper checks the checkout recorded in the receipt. If you pass `--worktree` explicitly, use the same canonical checkout path as in the phase request.
 
 Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Use the receipt as the status summary and open relevant log sections for test evidence or diagnostics. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
 
