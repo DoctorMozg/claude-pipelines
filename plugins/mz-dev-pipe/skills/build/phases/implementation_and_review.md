@@ -235,6 +235,7 @@ If the fallback dispatch still fails (e.g., `pipeline-tooling-detector` returns 
 ### 8.2 Run linters and formatters
 
 When the project uses pre-commit, run its configured hooks once through `pre-commit run --files <explicit task paths>` and omit direct formatter/linter commands. For all tooling, mutating commands may only touch task-owned changes. Use the project's check-only command or an isolated checkout if a fixer could touch user edits. Run a separate configured type check after fixers unless the planned hook run already covers it.
+Resolve the checkout and the concrete task-owned files, including new files. Quote each path as a separate literal argument and prefix leading-dash filenames with `./` in the pre-commit command. Pass the corresponding inventory paths to the runner.
 
 Dispatch a `pipeline-lint-runner` agent (model: **haiku**):
 
@@ -243,11 +244,14 @@ Run linters and formatters for the project.
 lint_command: <configured lint or combined pre-commit command>
 format_command: <configured scoped format command, or omit if covered by pre-commit>
 type_check_command: <configured type check, or omit when covered by the combined command>
-changed_files: <actual task paths>
+worktree: <resolved checkout>
+changed_files: <concrete task-owned paths>
+test_evidence: <earlier test artifacts and input paths that a fixer could affect, if any>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/lint_results.md
 ```
 
 Read `<PROJECT_ROOT>/.mz/task/<task_name>/lint_results.md`.
+Return any stale test evidence to its check owner for a rerun and renew affected review before using changed reviewed inputs.
 
 For task-introduced failures, route a scoped fix through the existing retry policy and rerun affected checks. Distinguish an absent checker, an already-covered check, a pre-existing issue verified on the baseline, and an unavailable required check. Report pre-existing issues rather than masking them. A required check with no valid result blocks advancement.
 
