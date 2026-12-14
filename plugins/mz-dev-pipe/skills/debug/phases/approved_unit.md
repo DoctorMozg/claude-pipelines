@@ -15,9 +15,9 @@ Required phase receipts, in order: `test_author`, `test_review`, `red`, `impleme
 
 ## test_author
 
-Dispatch `pipeline-test-writer` with `effort: medium` on the Agent call, in TDD/RED mode, because the approved contract already carries the test strategy. Supply `plan.md`, `context.md`, the test strategy, owns constraints and the named existing tests and fixtures. Ask for one focused regression test that exercises the exact code path of the reported symptom and asserts the expected behavior from the spec, independent of the production logic, plus the adjacent cases the spec names. It may edit only owned test paths and never production code. Tell it to write its report to a named file and reply with `STATUS`, the path and at most 10 lines.
+Dispatch `pipeline-test-writer` with `effort: medium` on the Agent call, in TDD/RED mode, because the approved contract already carries the test strategy. Supply `plan.md`, `context.md`, the test strategy, owns constraints and the named existing tests and fixtures. Ask for one focused regression test that exercises the exact code path of the reported symptom and asserts the expected behavior from the spec, independent of the production logic, plus the adjacent cases the spec names. It may edit only owned test paths and never production code, except the approved, marked test region of an in-module test in a shared source file. Tell it to write its report to a named file and reply with `STATUS`, the path and at most 10 lines.
 
-Write `tests.md` mapping each acceptance criterion to test files and test names. Re-read the test files. Save the `test_author` receipt. Verify: the symptom has an executable test target and production code is untouched.
+Write `tests.md` mapping each acceptance criterion to test files and test names. Re-read the test files. Save the `test_author` receipt. Verify: the symptom has an executable test target and production code outside approved test regions is untouched.
 
 ## test_review, red
 
