@@ -11,7 +11,7 @@ Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follo
 - Never write `research.md`, `diagnosis.md` or a hypothesis report, and never dispatch `pipeline-researcher`, `pipeline-planner` or a diagnosis panel.
 - A bug the spec cannot turn into a failing test, or a spec that gives no observable symptom, returns `STATUS: BLOCKED` with the missing facts. This is the "can't reproduce" blocker; do not guess a diagnosis.
 
-Required phase receipts, in order: `test_author`, `test_review`, `red`, `implementation`, `verification`.
+Required phase receipts, in order: `test_author`, `test_review`, `red`, `implementation`, `local_verification`, `verification`.
 
 ## test_author
 
@@ -33,4 +33,4 @@ Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skil
 
 ## verification and return
 
-Follow build's verification and return section: repeat RED on the candidate, run regression, lint/format and type checks through check requests from the supplied tooling, record `checks.md`, mark the unit `verify` as `pending-wrapper`. Return files, root cause, regression test name, RED evidence, checks and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`. The orchestrator owns grouped production reviews and question review.
+Follow build's verification and return section: repeat RED on the candidate, run regression, lint/format and type checks through check requests from the supplied tooling, record `checks.md`, mark the unit `verify` as `pending-wrapper` and save `local_verification` after the local checks complete. Return files, root cause, regression test name, RED evidence, checks and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`. The orchestrator owns grouped production reviews and question review.

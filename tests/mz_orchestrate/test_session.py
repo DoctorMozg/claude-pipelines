@@ -360,6 +360,7 @@ class TestResult:
 
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+IMPLEMENTED = ("test_author", "test_review", "red", "implementation")
 
 
 class TestRecover:
@@ -560,11 +561,21 @@ class TestRecover:
         return authorization
 
     @pytest.mark.parametrize(
-        ("error_code", "prior_phase", "next_phase"),
+        ("error_code", "saved_phases", "stale_phase", "next_phase"),
         [
-            ("ECONNRESET", "valid", "test_review"),
-            ("EAI_AGAIN", "absent", "test_author"),
-            ("EAI_AGAIN", "stale", "test_author"),
+            ("ECONNRESET", ("test_author",), None, "test_review"),
+            ("EAI_AGAIN", (), None, "test_author"),
+            ("EAI_AGAIN", ("test_author",), "test_author", "test_author"),
+            ("ECONNRESET", IMPLEMENTED, None, "local_verification"),
+            ("ECONNRESET", (*IMPLEMENTED, "verification"), None, "local_verification"),
+            ("ECONNRESET", (*IMPLEMENTED, "local_verification"), None, "verification"),
+            (
+                "ECONNRESET",
+                (*IMPLEMENTED, "local_verification", "verification"),
+                "local_verification",
+                "local_verification",
+            ),
+            ("ECONNRESET", (*IMPLEMENTED, "local_verification", "verification"), None, "complete"),
         ],
     )
     def test_authorized_disconnect_starts_fresh_in_the_retained_checkout(
@@ -576,7 +587,8 @@ class TestRecover:
         log: Path,
         connectivity: Path,
         error_code: str,
-        prior_phase: str,
+        saved_phases: tuple[str, ...],
+        stale_phase: str | None,
         next_phase: str,
     ) -> None:
         worktree, receipt = retained
@@ -590,18 +602,18 @@ class TestRecover:
         (repo / ".git/info/exclude").write_text(".mz/\n")
         ignored.write_bytes(b"local evidence\n")
         out = envelope.with_suffix(".json")
-        if prior_phase != "absent":
-            phase_input = envelope.with_name("phase-input.md")
-            phase_input.write_text("Original test-author input.\n")
+        for phase in saved_phases:
+            artifact = ignored.with_name(f"{phase}.md")
+            artifact.write_text(f"Completed {phase}.\n")
             request = envelope.with_name("phase-request.json")
             request.write_text(
                 json.dumps(
                     {
                         "unit": "WU-1",
-                        "phase": "test_author",
+                        "phase": phase,
                         "worktree": str(worktree),
-                        "inputs": [str(phase_input)],
-                        "artifacts": [str(ignored)],
+                        "inputs": [str(pending)],
+                        "artifacts": [str(artifact)],
                         "status": "complete",
                         "procedure_version": "v1",
                         "dependency_identity": {},
@@ -624,8 +636,8 @@ class TestRecover:
                 capture_output=True,
                 timeout=15,
             )
-            if prior_phase == "stale":
-                phase_input.write_text("Updated test-author input.\n")
+        if stale_phase is not None:
+            ignored.with_name(f"{stale_phase}.md").write_text("Changed after phase save.\n")
 
         result = fields(
             run(
@@ -647,6 +659,10 @@ class TestRecover:
         assert log.with_suffix(".connectivity").read_text() == str(connectivity)
         assert log.with_suffix(".envelope").read_text() == str(envelope)
         assert log.with_suffix(".phase").read_text().splitlines() == [f"phase={next_phase}"]
+        if next_phase == "local_verification":
+            state = json.loads((worktree / ".mz/orchestrate/execution.json").read_text())
+            assert "WU-1:implementation" in state["phases"]
+            assert "WU-1:verification" not in state["phases"]
         assert result == {"worktree": str(worktree), "worktree_branch": "orch/t/WU-1", "exit": "0"}
         assert not receipt.exists()
         assert pending.read_bytes() == b"unstaged\n"

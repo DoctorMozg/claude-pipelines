@@ -19,8 +19,15 @@ def test_lean_build_has_explicit_profile_branch_before_full_setup() -> None:
 
 
 LEAN_PHASES = {
-    "debug": ("test_author", "test_review", "red", "implementation", "verification"),
-    "polish": ("red", "implementation", "verification"),
+    "debug": (
+        "test_author",
+        "test_review",
+        "red",
+        "implementation",
+        "local_verification",
+        "verification",
+    ),
+    "polish": ("red", "implementation", "local_verification", "verification"),
 }
 
 
@@ -52,9 +59,18 @@ def test_validators_name_the_same_skills_and_phase_lists() -> None:
     codex = (PLUGINS / "mz-orchestrate/scripts/codex.sh").read_text()
     assert (
         "mz-dev-pipe:build | mz-dev-pipe:debug) "
-        'lean_phases="test_author test_review red implementation"' in codex
+        'lean_phases="test_author test_review red implementation local_verification"' in codex
     )
-    assert 'mz-dev-pipe:polish) lean_phases="red implementation"' in codex
+    assert 'mz-dev-pipe:polish) lean_phases="red implementation local_verification"' in codex
+
+
+def test_connectivity_worker_finishes_local_checks_before_wrapper() -> None:
+    worker = (PLUGINS / "mz-orchestrate/skills/orchestrate-worker/SKILL.md").read_text()
+    assert '`phase=local_verification`, enter the skill\'s "verification and return"' in worker
+    assert (
+        "`phase=verification` or `phase=complete`, proceed directly to wrapper verification "
+        "because the entry gate validated `local_verification`" in worker
+    )
 
 
 def test_worker_mode_rules_cover_lean_and_full_profile_substitutions() -> None:

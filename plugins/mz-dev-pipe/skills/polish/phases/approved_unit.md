@@ -11,7 +11,7 @@ Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follo
 - Polish lean writes no new tests. A behavioral criterion that no existing test covers returns `STATUS: BLOCKED` naming it, since it belongs to a build or debug unit. There is no `test_author` or `test_review` receipt.
 - Never dispatch `pipeline-researcher`, `pipeline-planner` or the question-review agents, and never present the assessment approval gate.
 
-Required phase receipts, in order: `red`, `implementation`, `verification`.
+Required phase receipts, in order: `red`, `implementation`, `local_verification`, `verification`.
 
 ## red (baseline)
 
@@ -30,4 +30,4 @@ Rerun the commands through the helper after each fix, up to the polish fix-itera
 
 ## verification and return
 
-Follow build's verification and return section: rerun every baseline command and the lint/format and type checks through check requests, using `pre-commit run --files <explicit task paths>` where configured, record `checks.md` and mark the unit `verify` as `pending-wrapper`. Return files, per-criterion status, baseline versus final results and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`.
+Follow build's verification and return section: rerun every baseline command and the lint/format and type checks through check requests, using `pre-commit run --files <explicit task paths>` where configured. Record `checks.md`, mark the unit `verify` as `pending-wrapper` and save `local_verification` after the local checks complete. Return files, per-criterion status, baseline versus final results and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`.

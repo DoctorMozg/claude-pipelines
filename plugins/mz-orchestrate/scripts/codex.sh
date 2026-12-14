@@ -112,8 +112,8 @@ case $profile in
 full) ;;
 approved-unit-v1)
   case $skill in
-  mz-dev-pipe:build | mz-dev-pipe:debug) lean_phases="test_author test_review red implementation" ;;
-  mz-dev-pipe:polish) lean_phases="red implementation" ;;
+  mz-dev-pipe:build | mz-dev-pipe:debug) lean_phases="test_author test_review red implementation local_verification" ;;
+  mz-dev-pipe:polish) lean_phases="red implementation local_verification" ;;
   *) lean_phases="" ;;
   esac
   if [ "$kind" != change ] || [ -z "$lean_phases" ] || [ ! -r "$contract" ]; then
@@ -219,14 +219,19 @@ if [ -n "$verify" ]; then
     python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
       check --request "$request" >"$out/verify-receipt.json" && verified=pass
     [ "$verified" = pass ] || result FAILED fail none "" "verify failed; see $out/verify-receipt.json"
+    if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
+      phase-resume --unit "$unit" --phase local_verification --worktree "$wt" >"$out/phase-local_verification.json"; then
+      result BLOCKED fail none "" "local_verification evidence became stale during verify; see $out/phase-local_verification.json"
+    fi
     # The wrapper records its own stage only after the build's required artifacts validate.
     inputs=$(git -C "$wt" ls-files --cached --others --exclude-standard -z | jq -Rs 'split("\u0000")[:-1]')
     jq -n --arg unit "$unit" --arg wt "$wt" --arg receipt "$out/verify-receipt.json" \
+      --arg local_receipt "$out/phase-local_verification.json" \
       --arg brief "$wt/.mz/orchestrate/unit.md" --argjson inputs "$inputs" \
       --slurpfile implementation "$out/phase-implementation.json" \
       '{unit:$unit,phase:"verification",worktree:$wt,status:"complete",procedure_version:"v1",
         dependency_identity:$implementation[0].dependency_identity,
-        inputs:([$brief] + ($inputs | map($wt + "/" + .))),artifacts:[$receipt]}' \
+        inputs:([$brief] + ($inputs | map($wt + "/" + .))),artifacts:[$local_receipt,$receipt]}' \
       >"$wt/.mz/orchestrate/verification-phase.json"
     python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
       phase-save --request "$wt/.mz/orchestrate/verification-phase.json" >"$out/verification-phase.json" ||

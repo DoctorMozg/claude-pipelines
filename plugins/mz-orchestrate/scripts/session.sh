@@ -272,7 +272,7 @@ recovery-entry)
   state=$worktree/.mz/orchestrate/execution.json
   [[ ! -L $worktree/.mz && ! -L $worktree/.mz/orchestrate && ! -L $state && ! -L $state.lock ]] ||
     fail "recovery phase evidence paths must stay in the retained worktree"
-  for phase in test_author test_review red implementation verification; do
+  for phase in test_author test_review red implementation local_verification verification; do
     if python3 "$script_dir/execution.py" --dag "$dag" --state "$state" \
       phase-resume --unit "$unit" --phase "$phase" --worktree "$worktree" >/dev/null; then
       continue

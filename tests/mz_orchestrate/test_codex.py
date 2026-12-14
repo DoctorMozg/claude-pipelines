@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -115,7 +116,9 @@ def approved_envelope(
     repo: Path,
     tmp_path: Path,
 ) -> Callable[..., Path]:
-    def _approved_envelope(*, invalid: str | None = None, skill: str = "mz-dev-pipe:build") -> Path:
+    def _approved_envelope(
+        *, invalid: str | None = None, skill: str = "mz-dev-pipe:build", verify: str = "true"
+    ) -> Path:
         source_plan = tmp_path / "plan.md"
         tooling = tmp_path / "tooling.md"
         source_plan.write_text("Approved mul implementation.\n")
@@ -128,7 +131,7 @@ def approved_envelope(
             "skill": skill,
             "spec": "Add mul(a, b).",
             "owns": ["calc/mul.py", "tests/test_mul.py"],
-            "verify": "true",
+            "verify": verify,
             "depends_on": [],
             "base_commit": git(repo, "rev-parse", "HEAD"),
             "status": "running",
@@ -177,7 +180,7 @@ def approved_envelope(
             data["approved"] = False
         contract = tmp_path / "contract.json"
         contract.write_text(json.dumps(data))
-        message = envelope(skill=skill)
+        message = envelope(skill=skill, verify=verify)
         message.write_text(
             message.read_text().replace(
                 "deadline:",
@@ -506,6 +509,114 @@ class TestFinishForAT3Child:
         out = self.finish(tmp_path, envelope, child, verify="exit 1")
 
         assert fields(out.stdout)["verify"] == "fail"
+
+    @pytest.fixture
+    def finish_approved(
+        self,
+        tmp_path: Path,
+        approved_envelope: Callable[..., Path],
+        child: Path,
+    ) -> Run:
+        common = Path(git(child, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        (common / "info/exclude").write_text(".mz/\n")
+        work = child / ".mz/orchestrate"
+        work.mkdir(parents=True)
+        (work / "unit.md").write_text("Approved multiply unit.\n")
+        checks = work / "checks.md"
+        checks.write_text("Local checks passed.\n")
+        request = work / "phase.json"
+        final = tmp_path / "last-message.txt"
+        final.write_text(DONE)
+
+        def run(
+            skill: str = "build",
+            local_receipt: str = "valid",
+            verify: str = "touch .mz/wrapper-verified",
+        ) -> subprocess.CompletedProcess[str]:
+            message = approved_envelope(skill=f"mz-dev-pipe:{skill}", verify=verify)
+            phases = ["test_author", "test_review"] if skill != "polish" else []
+            phases.extend(["red", "implementation"])
+            if local_receipt != "absent":
+                phases.append("local_verification")
+            for phase in phases:
+                artifact = checks if phase == "local_verification" else work / "unit.md"
+                request.write_text(
+                    json.dumps(
+                        {
+                            "unit": "WU-1",
+                            "phase": phase,
+                            "worktree": str(child),
+                            "inputs": [str(child / "calc/mul.py")],
+                            "artifacts": [str(artifact)],
+                            "status": "complete",
+                            "procedure_version": "v1",
+                            "dependency_identity": {},
+                        }
+                    )
+                )
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(SCRIPT.with_name("execution.py")),
+                        "--dag",
+                        str(tmp_path / "dag.json"),
+                        "--state",
+                        str(work / "execution.json"),
+                        "phase-save",
+                        "--request",
+                        str(request),
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=15,
+                )
+            if local_receipt == "stale":
+                checks.write_text("Changed after local checks.\n")
+            return script("finish", child, message, tmp_path / "out", final)
+
+        return run
+
+    @pytest.mark.parametrize(
+        ("skill", "local_receipt"),
+        [("build", "absent"), ("debug", "absent"), ("polish", "absent"), ("build", "stale")],
+    )
+    def test_finish_requires_current_local_checks_before_verifying_or_committing(
+        self, finish_approved: Run, child: Path, skill: str, local_receipt: str
+    ) -> None:
+        out = finish_approved(skill=skill, local_receipt=local_receipt)
+        result = fields(out.stdout)
+
+        assert (result["status"], result["verify"], result["head-commit"]) == (
+            "BLOCKED",
+            "not-run",
+            "none",
+        )
+        assert "missing or stale local_verification evidence" in notes(out.stdout)
+        assert not (child / ".mz/wrapper-verified").exists()
+        assert git(child, "log", "-1", "--format=%s") == "base"
+
+    def test_finish_verifies_and_commits_with_current_local_checks(
+        self, finish_approved: Run, child: Path
+    ) -> None:
+        result = fields(finish_approved().stdout)
+        assert (result["status"], result["verify"]) == ("DONE", "pass")
+        assert (child / ".mz/wrapper-verified").exists()
+        assert git(child, "log", "-1", "--format=%s") == "orch WU-1: mul module"
+
+    def test_finish_blocks_commit_if_verify_invalidates_local_checks(
+        self, finish_approved: Run, child: Path
+    ) -> None:
+        out = finish_approved(verify="echo changed > calc/mul.py")
+        result = fields(out.stdout)
+
+        assert (child / "calc/mul.py").read_text() == "changed\n"
+        assert (result["status"], result["verify"], result["head-commit"]) == (
+            "BLOCKED",
+            "fail",
+            "none",
+        )
+        assert "local_verification evidence became stale during verify" in notes(out.stdout)
+        assert git(child, "log", "-1", "--format=%s") == "base"
 
     def test_a_message_without_a_status_line_fails(
         self, tmp_path: Path, envelope: Callable[..., Path], child: Path
