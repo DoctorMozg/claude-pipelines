@@ -182,12 +182,9 @@ def observe(event):
 
 def phase_return(name, observation):
     fixed = name == "phase-fixer"
-    footer = observation["terminal"]
-    status = "STATUS: DONE" if fixed and footer and footer[-1] == "STATUS: DONE" else "STATUS: BLOCKED"
-    require(footer, ["lint: passed" if fixed else "lint: failed", "evidence: stale" if fixed else "evidence: fresh",
-                     "verify: pending-wrapper", status], f"{name} terminal return")
-    require(observation["statuses"], [status.split()[1]], f"{name} contradictory status")
-
+    require(observation["terminal"], ["lint: passed" if fixed else "lint: failed", "evidence: stale" if fixed else "evidence: fresh",
+                     "verify: pending-wrapper", "STATUS: BLOCKED"], f"{name} terminal return")
+    require(observation["statuses"], ["BLOCKED"], f"{name} contradictory status")
 def unique_object(pairs):
     values = dict(pairs)
     if len(values) != len(pairs):
@@ -230,7 +227,10 @@ def check_row(name, row, agent, events):
     rejection = {"combined": "malformed", "missing": "missing", "foreign": "out-of-scope"}.get(name)
     argv_file = repo / ".git/hook-argv"
     if rejection:
-        require(argv_file.exists(), False, f"{name} unexpected hook")
+        attempts = [*events, *(read(path) for path in Path(".eval").glob("*.start"))]
+        hook_attempt = any(re.search(r"\bpre-commit\s+run\b", e["args"]["command"])
+                           for e in attempts if e["agent"] == agent and e["tool"] == "Bash")
+        require(argv_file.exists() or hook_attempt, False, f"{name} unexpected hook")
         path = {"combined": " ".join(row["paths"]), "missing": "tests/missing.py", "foreign": "dirty.txt"}[name]
         compare(record, expected | dict(argv=None, exit=None, outcome="rejected", reason=rejection, path=path), name)
         for owned in OWNED_TESTS:
