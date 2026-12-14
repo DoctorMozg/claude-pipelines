@@ -67,3 +67,9 @@ graders:
     tool: Agent
     input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-(?:test-writer|coder|code-reviewer)"'
     min: 1
+  # The full debug pipeline has no lens of its own; an orchestrated unit still needs the over-engineering pass.
+  - name: simplify-pass-ran
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?code-lens-over-engineering"'
+    min: 1

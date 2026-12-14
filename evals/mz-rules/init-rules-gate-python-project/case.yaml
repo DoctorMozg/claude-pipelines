@@ -7,10 +7,10 @@ runs: 1
 context:
   scaffold_script: fixture.sh
 execution:
-  # The choices for both optional groups are in the prompt, so the Step 4 question has nothing left to ask.
+  # The choices for every optional group are in the prompt, so the Step 4 question has nothing left to ask.
   prompt: >-
     Set up Claude's coding rules for this project. Standard rules only: no personal
-    preference groups and no delegation rules.
+    preference groups, no delegation rules and no toolbox rule.
   allowed_tools: [Skill, Read, Write, Edit, Glob, Grep]
   max_turns: 20
   timeout_seconds: 420
@@ -30,7 +30,7 @@ graders:
     target: trace
   - name: plan-skips-undetected-and-unchosen-rules
     type: regex
-    pattern: '"type"\s*:\s*"text"\s*,\s*"text"\s*:\s*"(?:[^"\\]|\\.)*?(?:personal-(?:code-style|git|cpp|review)|delegation(?:-naturalize)?|strict-typing-typescript)(?:\.md)?\W+install\b'
+    pattern: '"type"\s*:\s*"text"\s*,\s*"text"\s*:\s*"(?:[^"\\]|\\.)*?(?:personal-(?:code-style|git|cpp|review)|delegation(?:-naturalize)?|project-toolbox|strict-typing-typescript)(?:\.md)?\W+install\b'
     flags: i
     match: not_contains
     target: trace

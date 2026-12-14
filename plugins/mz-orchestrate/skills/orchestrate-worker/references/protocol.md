@@ -71,6 +71,7 @@ deadline: <UTC ISO time>
 execution-profile: approved-unit-v1|full
 execution-contract: <absolute controller contract JSON path, or none>
 recovery-evidence: <absolute worker-local finding receipt path, optional>
+connectivity-authorization: <absolute controller authorization JSON path, optional>
 --- spec ---
 <self-contained brief>
 END ORCH-UNIT
@@ -87,6 +88,12 @@ The controller writes the contract before dispatch. It is JSON containing `schem
 The worker reads controller metadata but writes receipts only to its own `<worktree>/.mz/orchestrate/execution.json`. It uses `helper_path --dag <dag_path> --state <local state>`; the controller's `<TASK_DIR>/execution.json` remains controller-owned. Neither a worker `DONE` nor DAG `merged` means code/design review passed. The controller records merge and qualified group review evidence separately before releasing dependents.
 
 `recovery-evidence` is sent only for a controller-authorized approved-unit continuation on the retained worktree. The worker copies it to brief metadata, validates that it resolves to the named receipt within that worktree's task folder, and leaves the original contract and spec unchanged. A backend without safe worktree re-entry cannot accept it.
+
+`connectivity-authorization` is exclusive of `recovery-evidence`. It is sent only for a controller-authorized retained-worktree recovery of an approved build or debug change after the host confirms a terminal connectivity error. The controller writes the JSON beside the original execution contract. It has `kind: "connectivity-v1"`, `task`, `unit`, `repo`, `worktree`, `branch`, `base_commit`, `skill`, `contract_sha256` of the original contract bytes, `error_code` (exactly `ECONNRESET` or `EAI_AGAIN`), the original nonempty `launch_id` and `account_fingerprint` from `session.sh account`. It binds the exact approved unit and checkout. No finding receipt is required.
+
+`session.sh account` fingerprints the configured Claude launcher using its `auth status --json` only when logged in with usable identity. The digest covers three newline-terminated lines: `command -v` for the launcher, raw `MZ_ORCHESTRATE_WORKER_ARGS` (empty if unset), and a compact JSON array of email, org ID, config directory, API provider and auth method in that order. The output is the SHA-256 alone.
+
+The retained launcher checks the account and passes the exact absolute authorization and envelope paths in `MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION` and `MZ_ORCHESTRATE_RECOVERY_ENVELOPE`. Before any checkout or local state/brief setup, the worker checks the original prompt and full contract and invokes `session.sh recovery-entry` in the retained checkout. That gate verifies the marker, authorization, Git registration, branch, exact base and approved contract. It uses the shipped `execution.py phase-resume` against the contract DAG and the retained checkout's sidecar, returning the first missing or stale phase in order: `test_author`, `test_review`, `red`, `implementation`, `verification`, or `phase=complete` when all are valid. Other errors block recovery. The worker preserves the matching brief and enters the existing approved recovery procedure using that phase.
 
 Scoped recovery reuses validated phase artifacts in a surviving worktree, never a reviewer session. Persist receipt and artifact paths in the unit's state; before cleanup copy the required evidence into controller-owned storage and verify the copy hashes. A new worktree invalidates command receipts. Context-unit reports and required decisions remain full artifacts; other internal summaries contain identifiers, status, artifact paths and at most 20 diagnostic lines.
 

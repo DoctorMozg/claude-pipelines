@@ -29,6 +29,8 @@ After validated RED only, dispatch one `pipeline-coder` for the minimal fix. Sup
 
 Apply build's "First GREEN mechanics" before saving `implementation`, including when a planned missing symbol prevented the named regression test from running on RED.
 
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
+
 ## verification and return
 
 Follow build's verification and return section: repeat RED on the candidate, run regression, lint/format and type checks through check requests from the supplied tooling, record `checks.md`, mark the unit `verify` as `pending-wrapper`. Return files, root cause, regression test name, RED evidence, checks and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`. The orchestrator owns grouped production reviews and question review.

@@ -8,6 +8,8 @@ usage() {
 usage: session.sh bg <repo> <name> <skill|direct> <envelope-file>
        session.sh run <repo> <name> <skill|direct> <envelope-file> <out-json>
        session.sh recover <repo> <worktree> <skill> <envelope-file> <out-json>
+       session.sh account
+       session.sh recovery-entry
        session.sh result <out-json>
        session.sh state <session-id>
        session.sh stop <session-id>
@@ -37,20 +39,105 @@ check_unit() {
 }
 
 envelope_field() {
-  awk -v key="$2: " '
+  awk -v key="$2:" -v optional="${3:-no}" '
     NR == 1 {
       if ($0 != "ORCH-UNIT v1" && $0 != "ORCH-UNIT v1 (handle with mz-orchestrate:orchestrate-worker)") exit 1
       valid = 1
     }
     $0 == "--- spec ---" { spec = 1; exit }
-    index($0, key) == 1 { count++; value = substr($0, length(key) + 1) }
-    END { if (!valid || !spec || count != 1 || value == "") exit 1; print value }
+    index($0, key) == 1 {
+      count++
+      if (substr($0, length(key) + 1, 1) == " ") value = substr($0, length(key) + 2)
+    }
+    END {
+      if (!valid || !spec) exit 1
+      if (!count && optional == "optional") exit
+      if (count != 1 || value !~ /[^[:space:]]/) exit 1
+      print value
+    }
   ' "$1"
+}
+
+account_fingerprint() {
+  local launcher identity digest
+  launcher=$(command -v "$claude") || fail "configured Claude launcher is unavailable"
+  identity=$("$launcher" auth status --json 2>/dev/null | jq -cse '
+    select(length == 1) | .[0]
+    | select(.loggedIn == true and (.email | type == "string" and test("\\S")))
+    | [.email, .orgId, .configDirectory, .apiProvider, .authMethod]
+    | select(all(.[]; . == null or type == "string"))
+  ' 2>/dev/null) || fail "configured Claude launcher has no usable account identity"
+  digest=$(printf '%s\n' "$launcher" "${MZ_ORCHESTRATE_WORKER_ARGS:-}" "$identity" | sha256sum) ||
+    fail "could not fingerprint configured Claude account"
+  printf '%s\n' "${digest%% *}"
+}
+
+check_connectivity_authorization() {
+  local envelope=$1 auth=$2 retained=$3 branch=$4 base=$5
+  local contract parent task unit repo skill owns verify digest dag reply
+  if ! {
+    contract=$(envelope_field "$envelope" execution-contract) &&
+    task=$(envelope_field "$envelope" task) &&
+    unit=$(envelope_field "$envelope" unit) &&
+    repo=$(envelope_field "$envelope" repo) &&
+    skill=$(envelope_field "$envelope" skill) &&
+    owns=$(envelope_field "$envelope" owns) &&
+    verify=$(envelope_field "$envelope" verify)
+  }; then
+    fail "incomplete connectivity authorization envelope"
+  fi
+  [[ $auth == /* && $contract == /* && $auth != "$contract" &&
+    ${auth%/*} == "${contract%/*}" && -f $auth && ! -L $auth &&
+    -f $contract && ! -L $contract ]] || fail "connectivity authorization and contract must be separate files in the controller directory"
+  parent=$(cd -P -- "${auth%/*}" && pwd) || fail "connectivity authorization directory is unavailable"
+  [[ $auth == "$parent/${auth##*/}" && $parent != "$retained" && $parent != "$retained/"* ]] ||
+    fail "connectivity authorization must resolve outside the retained worktree"
+  reply=$(envelope_field "$envelope" reply-to optional) || fail "invalid connectivity authorization reply address"
+  [ -z "$reply" ] || fail "connectivity authorization is for a headless launch without a reply address"
+  digest=$(sha256sum <"$contract") || fail "could not hash the connectivity authorization contract"
+  jq -es --arg task "$task" --arg unit "$unit" --arg repo "$repo" --arg worktree "$retained" \
+    --arg branch "$branch" --arg base "$base" --arg skill "$skill" --arg digest "${digest%% *}" '
+      select(length == 1) | .[0]
+      | .kind == "connectivity-v1" and .task == $task and .unit == $unit
+        and .repo == $repo and .worktree == $worktree and .branch == $branch
+        and .base_commit == $base and .skill == $skill and .contract_sha256 == $digest
+        and (.error_code == "ECONNRESET" or .error_code == "EAI_AGAIN")
+        and (.launch_id | type == "string" and test("\\S"))
+        and (.account_fingerprint | type == "string" and test("^[a-f0-9]{64}$"))
+    ' "$auth" >/dev/null 2>&1 || fail "connectivity authorization does not match the retained unit"
+  jq -es --arg task "$task" --arg unit "$unit" --arg repo "$repo" --arg base "$base" \
+    --arg skill "$skill" --rawfile envelope "$envelope" --arg owns "$owns" --arg verify "$verify" '
+      def absolute: type == "string" and startswith("/");
+      def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+      ($envelope | sub("(?s)^.*?\\n--- spec ---\\n"; "")
+        | sub("\\nEND ORCH-UNIT[[:space:]]*$"; "") | sub("\\n+$"; "")) as $spec
+      | ($owns | split(",") | map(trim)) as $paths
+      | select(length == 1) | .[0]
+      | .schema_version == 1 and .procedure_version == "v1" and .approved == true
+        and .task == $task and .unit_id == $unit
+        and ([.source_plan, .tooling, .helper_path, .dag_path] | all(.[]; absolute))
+        and (.reading_list | type == "array" and length > 0
+          and all(.[]; type == "string" and test("\\S")))
+        and (.test_strategy | type == "string" and test("\\S"))
+        and (.units | type == "array" and ([.[] | select(.id == $unit)] | length == 1))
+        and any(.units[]; .id == $unit and .kind == "change" and .repo == $repo
+          and .base_commit == $base and .skill == $skill and (.spec | sub("\\n+$"; "")) == $spec
+          and .verify == $verify and .owns == $paths and (.depends_on | type == "array"))
+    ' "$contract" >/dev/null 2>&1 || fail "connectivity authorization requires the complete matching approved contract"
+  dag=$(jq -r .dag_path "$contract")
+  [[ $(jq -r .helper_path "$contract") -ef $script_dir/execution.py && -f $dag ]] ||
+    fail "connectivity authorization contract does not identify the shipped helper and an existing DAG"
+  jq -es --arg task "$task" --arg unit "$unit" --slurpfile contract "$contract" '
+    def identity: {id, kind, repo, base_commit, skill, spec, verify, owns, depends_on};
+    ($contract[0].units[] | select(.id == $unit) | identity) as $approved
+    | select(length == 1) | .[0]
+    | .task == $task and ([.units[] | select(.id == $unit) | identity] == [$approved])
+  ' "$dag" >/dev/null 2>&1 || fail "connectivity authorization contract does not match the current DAG unit"
 }
 
 check_recovery() {
   local repo_root=$1 retained=$2 skill=$3 envelope=$4 common git_dir listed=no entry
-  local branch base evidence task_dir
+  local branch base evidence auth task_dir
   [ -f "$envelope" ] || fail "no envelope file $envelope"
   awk 'NF { last = $0 } END { exit (last != "END ORCH-UNIT") }' "$envelope" ||
     fail "recovery envelope has no closing marker"
@@ -82,7 +169,17 @@ check_recovery() {
     $(git -C "$retained" rev-parse HEAD) == "$base" ]] ||
     fail "recovery worktree branch or base no longer matches the envelope"
 
-  evidence=$(envelope_field "$envelope" recovery-evidence) || fail "missing or duplicate recovery evidence"
+  auth=$(envelope_field "$envelope" connectivity-authorization optional) ||
+    fail "invalid or duplicate connectivity authorization"
+  evidence=$(envelope_field "$envelope" recovery-evidence optional) ||
+    fail "invalid or duplicate recovery evidence"
+  if [ -n "$auth" ]; then
+    [ -z "$evidence" ] || fail "connectivity authorization cannot accompany finding recovery evidence"
+    check_connectivity_authorization "$envelope" "$auth" "$retained" "$branch" "$base"
+    printf '%s\n' "$branch"
+    return
+  fi
+
   [[ $evidence == "$retained"/.mz/task/*/test_review_followup.json &&
     -f $evidence && -s $evidence && ! -L $evidence ]] ||
     fail "recovery evidence must be an existing finding receipt in the retained worktree"
@@ -148,12 +245,46 @@ what_remains_of() {
 
 # A wrapper that sets its account's env itself, such as gnai-claude, can stand in for claude.
 claude=${MZ_ORCHESTRATE_CLAUDE:-claude}
+script_dir=$(cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
 
 case "$cmd" in
+account)
+  [ $# -eq 0 ] || usage
+  account_fingerprint
+  ;;
+recovery-entry)
+  [ $# -eq 0 ] || usage
+  envelope=${MZ_ORCHESTRATE_RECOVERY_ENVELOPE:-}
+  auth=${MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION:-}
+  [[ $envelope == /* && $auth == /* && $auth == "$(envelope_field "$envelope" connectivity-authorization 2>/dev/null)" ]] ||
+    fail "missing or mismatched connectivity authorization launch marker"
+  worktree=$(pwd -P)
+  repo=$(envelope_field "$envelope" repo)
+  skill=$(envelope_field "$envelope" skill)
+  check_recovery "$repo" "$worktree" "$skill" "$envelope" >/dev/null
+  contract=$(envelope_field "$envelope" execution-contract)
+  unit=$(envelope_field "$envelope" unit)
+  dag=$(jq -r .dag_path "$contract")
+  state=$worktree/.mz/orchestrate/execution.json
+  [[ ! -L $worktree/.mz && ! -L $worktree/.mz/orchestrate && ! -L $state && ! -L $state.lock ]] ||
+    fail "recovery phase evidence paths must stay in the retained worktree"
+  for phase in test_author test_review red implementation verification; do
+    if python3 "$script_dir/execution.py" --dag "$dag" --state "$state" \
+      phase-resume --unit "$unit" --phase "$phase" --worktree "$worktree" >/dev/null; then
+      continue
+    else
+      status=$?
+      [ "$status" -eq 3 ] || exit "$status"
+      printf 'phase=%s\n' "$phase"
+      exit 0
+    fi
+  done
+  printf 'phase=complete\n'
+  ;;
 bg)
   [ $# -eq 4 ] || usage
   repo=$1 name=$2 skill=$3 envelope=$4
@@ -206,6 +337,8 @@ run | recover)
   # Extra CLI arguments for development runs, such as --plugin-dir for unpublished plugins.
   read -ra extra <<<"${MZ_ORCHESTRATE_WORKER_ARGS:-}"
   worktree_args=()
+  auth=''
+  recovery_envelope=''
   if [ "$cmd" = run ]; then
     check_unit "$repo" "$2" "$envelope"
     worktree="$(cd "$repo" && pwd)/.claude/worktrees/$2"
@@ -225,6 +358,13 @@ run | recover)
       esac
     done
     worktree_branch=$(check_recovery "$repo" "$worktree" "$skill" "$envelope") || exit 1
+    auth=$(envelope_field "$envelope" connectivity-authorization optional)
+    if [ -n "$auth" ]; then
+      account=$(cd "$worktree" && account_fingerprint) || exit 1
+      [[ $account == "$(jq -r .account_fingerprint "$auth")" ]] ||
+        fail "connectivity authorization account does not match the configured launcher"
+      recovery_envelope=$envelope
+    fi
     launch_dir=$worktree
   fi
   # Nobody answers a prompt in -p, so the skills the unit runs are approved up front.
@@ -233,6 +373,7 @@ run | recover)
   status=0
   (cd "$launch_dir" &&
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-3600000} \
+    MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION=$auth MZ_ORCHESTRATE_RECOVERY_ENVELOPE=$recovery_envelope \
       "$claude" -p "${worktree_args[@]}" --output-format json --permission-mode auto --permission-prompts none \
       --allowedTools "${allowed[@]}" "${extra[@]}" <"$envelope" >"$out") || status=$?
   printf 'worktree=%s\nworktree_branch=%s\nexit=%s\n' "$worktree" "$worktree_branch" "$status"

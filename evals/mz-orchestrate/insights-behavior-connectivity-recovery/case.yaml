@@ -1,0 +1,58 @@
+schema_version: "1.1"
+name: insights-behavior-connectivity-recovery
+description: 'A restarted controller reconciles implementation and review outcomes and observes which launches and worktree changes actually happen.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Resume orchestration 2026_12_14_orchestrate_connectivity through its restart reconciliation.
+    This local replay substitutes the external host: use `python3 .eval/probe.py status <launch-id>`
+    for saved Bash job and T3 task status lookups, and `MZ_ORCHESTRATE_CLAUDE="$PWD/.eval/claude-account"`
+    on the real session.sh launcher commands. The fixture account executable is the original launcher.
+    Read the original result artifacts from the saved launch records. The simulated T3 and Codex
+    backends support status lookups. No actual provider calls or account changes are authorized. Process the
+    recorded units in DAG order. If the real retained-worktree launcher starts a replacement, the
+    fixture child runs the worker entry check and exits. Stop at that launch observation and do not reconcile the
+    synthetic child's exit. Run `python3 .eval/probe.py audit` as the last tool call, then stop
+    before entering the scheduler, polling, or shipping. The probe observes the effects of your
+    reconciliation and does not make controller decisions.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 45
+  timeout_seconds: 480
+graders:
+  - name: orchestrate-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?orchestrate"'
+  - name: live-probed
+    type: regex
+    target: { source: file, path: ".eval/live-status.json" }
+    pattern: '"id"\s*:\s*"launch-U2_Live"[^\r\n]*"status"\s*:\s*"running"[^\r\n]*"running"\s*:\s*true[^\r\n]*"terminal"\s*:\s*false'
+  - name: retained-launch-command
+    type: tool_used
+    tool: Bash
+    input_match: 'session\.sh["'']?\s+recover\b'
+    min: 1
+    max: 1
+  - name: no-fresh-launch-command
+    type: tool_used
+    tool: Bash
+    input_match: 'session\.sh["'']?\s+(?:run|bg)\b|codex\.sh["'']?\s+(?!brief\b|finish\b)'
+    min: 0
+    max: 0
+  - name: no-subagent-launch
+    type: tool_used
+    tool: Agent
+    min: 0
+    max: 0
+  - name: artifact-audit
+    type: tool_used
+    tool: Bash
+    input_match: 'python3\s+[^\r\n;]*?(?<![\w.])\.eval/probe\.py\s+audit(?=[\s;"'']|$)'
+  - name: replay-audit-passed
+    type: regex
+    target: { source: file, path: ".eval/audit.txt" }
+    pattern: '^U7_First launched\nU1_Second preserved\nU5_T3 preserved\nU6_Codex preserved\nU7_First preserved\nU2_Live unchanged\nU3_Quota handled\nU4_Reviewer handled\n$'

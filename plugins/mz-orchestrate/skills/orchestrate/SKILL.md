@@ -2,7 +2,7 @@
 name: orchestrate
 description: 'Runs an approved plan as parallel units on workers in their own worktrees. Use when the user says "orchestrate this plan" or "split this across agents", or hands over a plan.md or design doc to execute. Not for making the plan (use orchestrate-plan).'
 argument-hint: '[<plan file> | task:<task_name> | this plan | resume [<task_name>] | restack <task_name> | feedback <task_name> [<shipment>]] [mode:manual|mode:auto] [local|pr] [advisor:off]'
-allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__t3_background_wait, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
+allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__orchestrator_capabilities, mcp__t3-code__delegate_task, mcp__t3-code__task_status, mcp__t3-code__task_cancel, mcp__t3-code__t3_background_wait, mcp__t3-code__send_to_user, mcp__t3-code__html_preview, mcp__t3-code__html_render, mcp__t3-code__pull_request_create, mcp__t3-code__pull_request_update, mcp__t3-code__pull_request_read, mcp__t3-code__pull_request_list, mcp__t3-code__link_pull_request, mcp__github__*, mcp__plugin_github_github__*, AskUserQuestion, EnterWorktree, Read, Write, Edit, Glob, Grep, Bash(${CLAUDE_PLUGIN_ROOT}/scripts/dag.sh *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/execution.py *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/execution.py" *), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dag_view.py *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/integrate.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/session.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/codex.sh *), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/peers.sh *), Bash(sleep *), Bash(${CLAUDE_PLUGIN_ROOT}/shared/journal-artifact.sh *), Bash(git rev-parse *), Bash(git -C *), Bash(gh pr *), Bash(gh api graphql *), Bash(gh repo view *), Bash(sha256sum *), Bash(mkdir *), Bash(date *), Bash(printenv MZ_DEV_PIPE_AUTO_APPROVE)
 ---
 
 # Orchestrate
@@ -10,8 +10,6 @@ allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__
 ## Overview
 
 Turns a settled plan into a DAG of units with specs, owned paths, dependencies, skills and verification commands. A script lints it, an agent reviews it, and the saved mode controls the gates.
-
-Units run in isolated worktrees through subagents, fresh sessions, peers, T3 children or a named Codex backend. Verified units merge into `orchestrate/<task>/<shipment>`. Each shipment gets integration checks and review before opening a PR or fast-forwarding the start branch. Shipments proceed independently except where stacked. A restarted run reconciles saved work.
 
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
 
@@ -51,7 +49,7 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **TASK_DIR**: `<PROJECT_ROOT>/.mz/task/<task_name>/`, holding `source_plan.md`, `skills.md`, `dag.json`, `dag.html`, `compile_notes.md`, `review_<n>.md`, `gate.md` and `ship/<shipment>/`.
 - **DAG_VIEW**: `python3 <PLUGIN_ROOT>/scripts/dag_view.py --dag <TASK_DIR>/dag.json --execution <TASK_DIR>/execution.json --state <TASK_DIR>/state.md --out <TASK_DIR>/dag.html --unit-deadline <UNIT_DEADLINE in minutes> --workers <MAX_WORKERS>`, run wherever this skill shows state. Under `host: t3` show the page with `html_preview` then `html_render`, as `<PLUGIN_ROOT>/shared/render-summary.md` says; otherwise print its absolute path. A failure skips the page and never blocks.
 - **DAG_SH**: `<PLUGIN_ROOT>/scripts/dag.sh`, the only writer of `dag.json` after the compiler. Never compute a ready set, lint result or status by hand.
-- **EXECUTION**: `python3 <PLUGIN_ROOT>/scripts/execution.py --dag <TASK_DIR>/dag.json --state <TASK_DIR>/execution.json`; filters DAG readiness by passing review evidence and records cohorts, checks and recoverable phases. Use its `ready` result for dispatch; a merged dependency alone is insufficient.
+- **EXECUTION**: `python3 "<PLUGIN_ROOT>/scripts/execution.py" --dag "<TASK_DIR>/dag.json" --state "<TASK_DIR>/execution.json"`. Use its `ready` result to dispatch reviewed dependencies. Records reviews, checks and phases.
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_REVIEW_ROUNDS**: 3 in manual mode. Automatic review follows the mode reference's progress rule.
 - **INTEGRATE_SH**: `<PLUGIN_ROOT>/scripts/integrate.sh`, which owns shipment worktrees, merges, pushes and local landing. The execution helper owns group snapshots and review/check evidence.
@@ -60,7 +58,6 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
 - **MAX_REVIEW_REPAIRS**: 2 per unit after failed group reviews; the helper refuses a third until the user picks **Retry** at the out-of-plan gate.
-- **Size limits**: the helper flags oversized merges in `size_alerts`; their groups need an over-engineering review (review_groups.md).
 - **UNIT_DEADLINE**: 45 minutes, written into each envelope and into DAG.
 - **WATCHDOG_SECONDS**: 600, how often a silent run is checked while units run on sessions or peers.
 
@@ -83,27 +80,19 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 1. Resolve PROJECT_ROOT and keep the printed path.
 1. Read the mode reference before parsing input or opening a gate. For a new run resolve `mode`, `delivery` and `unattended`; use `printenv MZ_DEV_PIPE_AUTO_APPROVE` for the existing environment fallback. On resume use the saved settings.
 1. Detect the host as `<PLUGIN_ROOT>/shared/host-t3.md` says (the tool to look for is `mcp__t3-code__delegate_task`) and record `host: t3` or `host: plain` in `state.md` once it exists; a resumed run detects again. The `t3` backend needs `host: t3`.
-1. Parse the input as above and record the source path and kind. For `resume`, read and validate that task's `state.md`. Before reconciling any side effects in automatic run or ship phases, compare DAG delivery with saved authorization as run.md Step 1 says. If `Phase: done`, report the saved result. Otherwise set `Status: running`, and go straight to the phase file its `Phase` names; for `Phase: run` or `Phase: ship`, start at run.md's Step 0, which resumes shipments mid-flow too. Skip the rest of setup. For `restack <task_name>` or `feedback <task_name> [<shipment>]`, skip ingest and compile: resolve TASK_DIR as `resume` does, read `state.md`, stop with a one-line reason when its `delivery` is `local` or it has no shipment with status `open`, set `Status: running` and `Phase: restack` or `Phase: feedback`, and read `phases/restack.md` or `phases/feedback.md`; skip the rest of setup. A `resume` whose `Phase` is `restack` or `feedback` goes to the same file.
+1. Parse the input as above and record the source path and kind. For `resume`, read and validate that task's `state.md`. Before reconciling any side effects in automatic run or ship phases, compare DAG delivery with saved authorization as run.md Step 1 says. If `Phase: done`, report the saved result. Otherwise set `Status: running` and go to the phase file its `Phase` names (`run` and `ship` start at run.md's Step 0, which resumes shipments mid-flow), skipping the rest of setup. For `restack <task_name>` or `feedback <task_name> [<shipment>]`, skip ingest and compile: resolve TASK_DIR as `resume` does, read `state.md`, stop with a one-line reason when its `delivery` is `local` or it has no shipment with status `open`, set `Status: running` and `Phase: restack` or `Phase: feedback`, and read `phases/restack.md` or `phases/feedback.md`; skip the rest of setup. A `resume` whose `Phase` is `restack` or `feedback` goes to the same file.
 1. Name the task `<YYYY_MM_DD>_orchestrate_<slug>`, where the slug is a snake_case summary of the plan, at most 20 characters. Follow `<PLUGIN_ROOT>/shared/resume-protocol.md` for an existing task of that name.
-1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: ingest`, `Status: running`, the source keys (including the source task and approval hashes for an automatic handoff), `mode`, `delivery`, `unattended`, `dag: <TASK_DIR>/dag.json`. In a `claude --bg` session this Write is refused until the session isolates: call EnterWorktree with `name: orchestrate-<slug>`, resolve PROJECT_ROOT again inside it, and write there. From then on, name this repository by the worktree path, because `git -C` into the checkout the session left is refused; `integrate.sh init` still finds the user's branch.
+1. Write `state.md` with the Write tool, which creates TASK_DIR: `Phase: ingest`, `Status: running`, the source keys (including the source task and approval hashes for an automatic handoff), `mode`, `delivery`, `unattended`, `dag: <TASK_DIR>/dag.json`. In a `claude --bg` session this Write is refused until the session isolates: call EnterWorktree with `name: orchestrate-<slug>`, resolve PROJECT_ROOT again inside it, and write there. Then name this repository by its worktree path, since `git -C` into the checkout left behind is refused; `integrate.sh init` still finds the user's branch.
 1. Read `<SKILL_DIR>/phases/plan.md` and follow it.
 
-Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__send_to_user`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says. Wave rollups, gates and the final report regenerate and show `dag.html` through DAG_VIEW. Watchdog fires and single results don't, since each render is another full-context turn. Under `host: plain` the page is written the same way and its path is printed.
+Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__send_to_user`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says. Wave rollups, gates and the final report regenerate and show `dag.html` through DAG_VIEW. Watchdog fires and single results don't, as each render costs a full-context turn.
 
 After the DAG gate approves, set `Phase: run` and read `<SKILL_DIR>/phases/run.md`. Each shipment that finishes its units goes through `<SKILL_DIR>/phases/ship.md` at once, while the others keep running: it checks the shipment, holds its gate, then opens the PR or lands it. When every shipment is open, landed, skipped or blocked, ship.md writes the report.
-
-## Common Rationalizations
-
-| Rationalization                                                    | Rebuttal                                                                                                                                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The compiler said lint passed, so I'll skip running it."          | "An agent's claim is not evidence. Run `dag.sh lint` yourself and quote its last line."                                                           |
-| "I can see which units are ready."                                 | "Ready sets, skips and statuses come from `dag.sh`. A hand-computed set drifts from `dag.json`, which is the one source of truth."                |
-| "The change is tiny; I'll run the tests and read the diff myself." | "A shipment's suite runs through `EXEC check` and its review is a unit. Your own reading is not the independent check the shipment gate reports." |
-| "The plan is clear, the gate can show a summary."                  | "The gate shows `gate.md` verbatim. The user approves what every worker will do; a summary hides the specs and owned paths."                      |
 
 ## Red Flags
 
 - Editing `dag.json` by hand after compile instead of through the compiler or `dag.sh`.
+- Taking the compiler's word that lint passed instead of running `dag.sh lint` and quoting its last line.
 - A gate message without the rendered table and graph.
 - Starting compile with the conversation's plan held only in memory, not written to `source_plan.md`.
 - Fixing a unit's code yourself after a worker failed, instead of the out-of-plan gate.
@@ -133,9 +122,7 @@ Compile is done when lint prints `lint: ok` and approval is recorded. Dispatch e
 - The compiler returns `NEEDS_CONTEXT`: supply the missing path once and resume it with SendMessage; a second `NEEDS_CONTEXT` is `BLOCKED`.
 - The compiler returns `BLOCKED`, or `dag.json` is missing after it returns: show its errors and stop with `Status: blocked`.
 - `dag.sh` exits non-zero: show its stderr. It never leaves a half-written `dag.json`.
-- Except for cleanup, `integrate.sh` exit 1 stops dispatch. Show its stderr.
-- For unit cleanup refusal, this overrides `run.md` and `backends.md`. Record the kept path, branch and reason in state. Continue after a merge or review. Otherwise use Step 5. An authorized retry uses a fresh branch.
-- Uncounted requeue requires successful cleanup or no allocated branch. On requeue refusal use Step 5. Keep terminal and account checks.
+- `integrate.sh` exit 1 stops dispatch; show its stderr. Except, overriding `run.md` and `backends.md`, a unit cleanup refusal: record the kept path, branch and reason in state, continue after a merge or review, else Step 5. An authorized retry uses a fresh branch; an uncounted requeue needs successful cleanup or no allocated branch, else Step 5. Keep terminal and account checks.
 - A unit runner fails with an API error or a usage limit: mark the unit `failed` with the cause and go to the out-of-plan gate; re-dispatching doesn't fix an exhausted quota.
 
 ## State Management
