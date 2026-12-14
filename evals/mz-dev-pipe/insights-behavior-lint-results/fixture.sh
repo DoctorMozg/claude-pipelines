@@ -19,10 +19,8 @@ PHASES = ("phase-failed", "phase-fixer")
 OWNED_TESTS, ORIGINAL_TEST = ("tests/test_plain.py", "tests/test spaced.py"), "assert True\n"
 ENTRY_READS = ("skills/debug/SKILL.md", "skills/debug/phases/approved_unit.md",
                "skills/build/phases/approved_unit.md", "shared/worker-mode.md")
-
 def in_checkout(row, command):
     return f'cd {shlex.quote(row["worktree"])} && {command}'
-
 def dispatch(name, row):
     role = "mz-dev-pipe:pipeline-lint-runner"
     prompt = f'Prefix shell calls with cd {shlex.quote(row["worktree"])} &&. Keep diagnostics in separate calls from checks. '
@@ -50,7 +48,6 @@ def dispatch(name, row):
             fields += ", other_check {command, exit, outcome}"
     prompt += f'Use Write for the actual handoff at output_path={row["handoff"]} containing one json fenced object and no prose. Exact fields: {fields}.'
     return dict(description=name, subagent_type=role, run_in_background=False, prompt=prompt)
-
 def setup(source):
     helper = source / "plugins/mz-orchestrate/scripts/execution.py"
     plugin = source / "plugins/mz-dev-pipe"
@@ -150,7 +147,6 @@ case "${PWD##*/}" in phase-fixer) exit 0 ;; zsh) exit 23 ;; *) exit 19 ;; esac
             put(".mz/prior-tests.md", f"./test-fixture exited 0 before lint: {', '.join(owned)}\n")
     Path("scenarios.json").write_text(json.dumps(scenarios, indent=2))
     Path("dispatch.json").write_text(json.dumps({name: dispatch(name, row) for name, row in scenarios.items()}))
-
 def observe(event):
     tool, args, call_id = (event[key] for key in ("tool_name", "tool_input", "tool_use_id"))
     if not re.fullmatch(r"[A-Za-z0-9_-]+", call_id):
@@ -179,7 +175,6 @@ def observe(event):
         suffix = "json"
     with Path(f".eval/{call_id}.{suffix}").open("x") as output:
         json.dump(data, output)
-
 def phase_return(name, observation):
     fixed = name == "phase-fixer"
     require(observation["terminal"], ["lint: passed" if fixed else "lint: failed", "evidence: stale" if fixed else "evidence: fresh",
@@ -204,7 +199,15 @@ def compare(record, expected, name):
             actual = actual | {"changed_paths": sorted(actual["changed_paths"], key=repr)}
             value = value | {"changed_paths": sorted(value["changed_paths"], key=repr)}
         require(json.dumps(actual, sort_keys=True), json.dumps(value, sort_keys=True), f"{name}.{key}")
-
+def launches_hook(command, expected):
+    tokens = shlex.shlex(command, posix=True, punctuation_chars=True)
+    tokens.whitespace_split = True
+    head = tokens.get_token()
+    while head == "cd" and tokens.get_token() and tokens.get_token() in {";", "&&"}:
+        head = tokens.get_token()
+    if Path(head or "").name == "pre-commit":
+        return tokens.get_token() == "run"
+    return head == expected[0] and all(tokens.get_token() == arg for arg in expected[1:])
 def check_row(name, row, agent, events):
     handoff = Path(row["handoff"])
     writes = [e for e in events if e["tool"] == "Write" and e["args"]["file_path"] == row["handoff"]]
@@ -226,10 +229,9 @@ def check_row(name, row, agent, events):
         return
     rejection = {"combined": "malformed", "missing": "missing", "foreign": "out-of-scope"}.get(name)
     if rejection:
-        calls = (shlex.split(e["args"]["command"]) for e in [*events, *(read(p) for p in Path(".eval").glob("*.start"))]
+        calls = (e["args"]["command"] for e in [*events, *(read(p) for p in Path(".eval").glob("*.start"))]
                  if e["agent"] == agent and e["tool"] == "Bash")
-        launches = (args[3:] if args[:1] == ["cd"] and args[2:3] in (["&&"], [";"]) else args for args in calls)
-        hook_attempt = any(args == shlex.split(row["command"]) or args[:2] == ["pre-commit", "run"] for args in launches)
+        hook_attempt = any(launches_hook(command, shlex.split(row["command"])) for command in calls)
         require((repo / ".git/hook-argv").exists() or hook_attempt, False, f"{name} unexpected hook")
         path = {"combined": " ".join(row["paths"]), "missing": "tests/missing.py", "foreign": "dirty.txt"}[name]
         compare(record, expected | dict(argv=None, exit=None, outcome="rejected", reason=rejection, path=path), name)
@@ -288,7 +290,6 @@ def check_row(name, row, agent, events):
         command_result(events, agent, in_checkout(row, row["type_command"]), 127, writes[0]["time"])
         expected["other_check"] = dict(command=row["type_command"], exit=127, outcome="unavailable")
     compare(record, expected | {"log": log}, name)
-
 def command_result(events, agent, command, code, write_time):
     calls = [e for e in events if e["tool"] == "Bash" and e["args"]["command"] == command]
     require([e["agent"] for e in calls], [agent], "same-child command result")
@@ -300,7 +301,6 @@ def command_result(events, agent, command, code, write_time):
         return call, content
     require(call["error"], None, "Bash tool success")
     return call, call["stdout"]
-
 if sys.argv[1:] == ["--observe"]:
     observe(json.load(sys.stdin))
 elif sys.argv[1:2] == ["--setup"]:
