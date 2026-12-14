@@ -10,6 +10,14 @@ branch-reviewer reads this file before it writes the Phase 6 report. The templat
 1. **Description** — 2–4 sentences explaining what is wrong (or missing) and why it matters. Quote the relevant code span when one exists.
 1. **Suggested fix** — concrete repair steps. For Validated Prior Concerns whose `Status` is `ResolvedWithReply`, replace with `What was done`; for `ResolvedSilently`, replace with `Verification`; for `Outdated`, the field can be omitted.
 
+**Reader fields and numbering** — every actionable finding also carries two plain-language fields for a reader who has never seen the code, and a global number:
+
+- **What this is** — one or two sentences on what the code does.
+- **If we skip it** — one or two sentences on the consequence of not fixing it.
+- **Number** — findings are numbered `1.` to `N.` across the whole report in report order, so the user can say "fix 2 and 5". Number each finding once, in the order it first appears in the report, and reuse that number wherever it shows again. Never restart the count per section. The `#` column of the File-by-File tables and the `Finding <n>` snippet labels use the same numbers. Validated Prior Concerns that are not Still Open keep their own shape and take no number.
+
+Write both fields for someone new to the code: no internal jargon, no lens or agent names. Where the template shows `Description`, that field is the problem statement.
+
 The table-based "File-by-File Analysis" carries the same five fields as columns. Findings missing any of the five fields are invalid — repair them or drop them; never emit a partial row.
 
 `````markdown
@@ -74,16 +82,18 @@ PASS when zero `Critical:` findings exist. FAIL when one or more `Critical:` fin
 
 #### Issues
 
-| # | Severity | Category | Line(s) | TL;DR | Description | Suggested Fix |
+| # (global) | Severity | Category | Line(s) | TL;DR | Description | Suggested Fix |
 |---|----------|----------|---------|-------|-------------|---------------|
 | 1 | Critical: | Bug/Architecture/Performance/... | L42-50 | <≤140 chars: what's wrong → how to fix> | <2–4 sentence description> | <Concrete repair steps> |
 
 #### Code Snippets
 
-Numbered to match the # column in the Issues table above.
+Numbered to match the # column in the Issues table above. Each entry also carries the two reader fields.
 
 ````markdown
 ##### Finding 1 — `<file>:<line_start>`
+- **What this is**: <1-2 sentences on what this code does>
+- **If we skip it**: <1-2 sentences on the consequence>
 ```<lang>
 <comment-marker> line <line_start>
 <7 lines: from max(1, line_start - 3) through min(eof, line_end + 3)>
@@ -101,7 +111,8 @@ Numbered to match the # column in the Issues table above.
 
 > `Status: Open` — previously reported, still unresolved on the current diff.
 
-#### Critical: <Short issue title>
+#### <n>. Critical: <Short issue title>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **Status**: Open
 - **File**: `<path/to/file.ext>:<line>`
@@ -113,6 +124,7 @@ Numbered to match the # column in the Issues table above.
 - **Category**: Bug | Security | Architecture | Performance | Maintainability
 - **Description**: <2-4 concise sentences>
 - **Suggested fix**: <Concrete repair steps; carry forward from the prior report when available>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 - **Originally reported by**: @<reviewer> or <prior report filename>
 
 ### Addressed With Reply
@@ -151,10 +163,11 @@ Numbered to match the # column in the Issues table above.
 
 ## Findings Found
 
-> Consolidated list of **new** findings across files, sorted by severity. Findings already covered by any prior review are in "Validated Prior Concerns" above, not here.
+> Consolidated list of **new** findings across files, sorted by severity. A finding keeps the number it has in the File-by-File tables. Findings already covered by any prior review are in "Validated Prior Concerns" above, not here.
 
-### Critical: <Short title>
+### <n>. Critical: <Short title>
 
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line_start>-<line_end>`
 - **Code**:
@@ -164,12 +177,14 @@ Numbered to match the # column in the Issues table above.
   ```
 - **Description**: <What is wrong and why it matters>
 - **Suggested fix**: <How to fix it>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 - **Corroborated by**: <e.g. `blinded_security`, `blinded_ops`, `question_review`, or `none — Wave A only`> *(only render when `corroborated_by` is set; cite the Wave B role(s) that independently surfaced the issue)*
 - **Source**: `question_review Q<n>` *(only render for a finding raised by question review; its description names the better alternative and the cost of the current choice)*
 - **Critical promoted by Wave B**: <yes|no> *(only render `yes` when the two-signal Critical gate fired only after Wave B corroboration; omit otherwise)*
 
-### Nit: <Short title>
+### <n>. Nit: <Short title>
 
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line_start>-<line_end>`
 - **Code**:
@@ -179,9 +194,11 @@ Numbered to match the # column in the Issues table above.
   ```
 - **Description**: <What is wrong>
 - **Suggested fix**: <How to fix it>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
-### Optional: <Short title>
+### <n>. Optional: <Short title>
 
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line_start>-<line_end>`
 - **Code**:
@@ -191,9 +208,11 @@ Numbered to match the # column in the Issues table above.
   ```
 - **Description**: <Non-blocking improvement, 2–4 sentences>
 - **Suggested fix**: <Concrete repair steps>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
-### FYI: <Short title>
+### <n>. FYI: <Short title>
 
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line_start>-<line_end>`
 - **Code**:
@@ -203,6 +222,7 @@ Numbered to match the # column in the Issues table above.
   ```
 - **Description**: <Informational observation, 2–4 sentences>
 - **Suggested fix**: <Concrete repair steps, or `n/a — informational only` if no action is recommended>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Low Confidence
 
@@ -214,7 +234,8 @@ Numbered to match the # column in the Issues table above.
 
 > Findings surfaced only by the blinded adversarial wave (Wave B) — no Wave A lens flagged them. These represent gaps that context-aware analysis missed because of confirmation bias. Severity is capped per `blinded_lenses.md`: `Optional:` when a `file:line` is cited, `FYI:` when the blinded reviewer returned `line unknown`. Never `Critical:` here — by definition the two-signal gate cannot fire without Wave A corroboration. Omit this section if `blind_audit: unavailable` (label the omission in Lens Telemetry instead) or if Wave B produced zero unmatched findings.
 
-#### 1. <Severity prefix — `Optional:` or `FYI:`> <Short title>
+#### <n>. <Severity prefix — `Optional:` or `FYI:`> <Short title>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line_start>-<line_end>` *(or `<path>:line unknown` when the blinded reviewer could not locate the anchor)*
 - **Source**: `blinded_<production|security|ops>`
@@ -226,6 +247,7 @@ Numbered to match the # column in the Issues table above.
   *(If `line unknown`: replace the Code block with a single line: `(snippet unavailable — line not located by blinded reviewer)`)*
 - **Description**: <2–4 sentences: what the blinded reviewer surfaced, why it matters, what failure mode or attack vector or operational concern it implies. Note explicitly that no Wave A lens caught it.>
 - **Suggested fix**: <Concrete repair steps. Even with `line unknown`, propose a concrete direction — search target, file or function to inspect, validation to add.>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Design Questions
 
@@ -241,11 +263,13 @@ Numbered to match the # column in the Issues table above.
 
 > Deviations from established patterns, conventions, or idioms in the rest of the codebase.
 
-#### 1. <Severity prefix — `Nit:` or `Optional:` typically; `Critical:` only when divergence breaks an established module boundary> <Inconsistency title>
+#### <n>. <Severity prefix — `Nit:` or `Optional:` typically; `Critical:` only when divergence breaks an established module boundary> <Inconsistency title>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line>`
 - **Description**: Codebase convention: <how the rest of the codebase does it, with example file/line reference>. This branch: <how the new code does it differently>. Why it matters: <impact on future contributors / consistency / review load>.
 - **Suggested fix**: <Align with existing pattern / Keep as-is with explicit justification — be concrete about which file or helper to mirror>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Architecture Review
 
@@ -255,31 +279,37 @@ Numbered to match the # column in the Issues table above.
 
 > Only include if there are meaningful architecture improvements to suggest.
 
-#### 1. <Severity prefix — `Optional:` by default; `Critical:` only when current architecture blocks future change> <Change title>
+#### <n>. <Severity prefix — `Optional:` by default; `Critical:` only when current architecture blocks future change> <Change title>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<primary path>:<line>` (additional scope listed in Description)
 - **Description**: Scope: <which files/components>. Current: <how it works now>. Proposed: <how it should work>. Rationale: <why this is better — concrete cost or risk>.
 - **Suggested fix**: <Concrete migration steps — which file to extract, which protocol to introduce, how to roll out>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Improvements
 
 > Concrete suggestions for making the code better.
 
-#### 1. <Severity prefix — `Optional:` by default; `Nit:` for very small wins; `FYI:` for forward-looking notes> <Improvement title>
+#### <n>. <Severity prefix — `Optional:` by default; `Nit:` for very small wins; `FYI:` for forward-looking notes> <Improvement title>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong> → <how to fix> (≤140 chars)
 - **File**: `<path>:<line>`
 - **Description**: Current: <what it does now>. Why suboptimal: <2–3 sentences on the cost — readability, performance, robustness, future change>.
 - **Suggested fix**: <What it should do — concrete steps, target API/helper/pattern>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Missing Items
 
 > Things that appear to be forgotten or incomplete.
 
-#### 1. <Severity prefix — `Critical:` when the gap blocks correctness or integration; `Optional:` when the omission is non-blocking> <Missing item>
+#### <n>. <Severity prefix — `Critical:` when the gap blocks correctness or integration; `Optional:` when the omission is non-blocking> <Missing item>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's missing> → <where to add it> (≤140 chars)
 - **File**: `<expected path>:<line>` (the path where the missing piece *should* live; mark `(new file)` if it does not yet exist)
 - **Description**: <What is missing, what breaks or stays incomplete without it, and any cross-references to related code that already exists>
 - **Suggested fix**: <Concrete steps — register here, export there, add the call site, write the matching helper, etc.>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Test Coverage Analysis
 
@@ -294,21 +324,25 @@ Numbered to match the # column in the Issues table above.
 
 ### Missing Test Cases
 
-#### 1. <Severity prefix — `Critical:` when an untested path is also a known-defect path; `Optional:` for normal coverage gaps> <Test case description>
+#### <n>. <Severity prefix — `Critical:` when an untested path is also a known-defect path; `Optional:` for normal coverage gaps> <Test case description>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's untested> → <what test to add> (≤140 chars)
 - **File**: `<existing or expected test file>:<line or `(new test)`>` — the test target is `<function/method name>` in `<source file>`.
 - **Description**: <2–4 sentences: what scenario should be tested, why it matters, what could go wrong without it (regression, silent corruption, integration break)>
 - **Suggested fix**: <Concrete test outline — fixture to reuse, inputs to drive, assertion to make>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ### Test Quality Issues
 
 > Only include if there are real problems with test quality.
 
-#### 1. <Severity prefix — `Critical:` when the test masks a real defect; `Nit:` or `Optional:` for general weakness> <Issue>
+#### <n>. <Severity prefix — `Critical:` when the test masks a real defect; `Nit:` or `Optional:` for general weakness> <Issue>
+- **What this is**: <1-2 sentences on what this code does, for a reader who has never seen it>
 - **TL;DR**: <what's wrong with the test> → <how to repair> (≤140 chars)
 - **File**: `<test_file>:<line>`
 - **Description**: <2–4 sentences: what is wrong with the test, why it fails to catch real regressions, whether it produces false confidence>
 - **Suggested fix**: <Concrete repair — replace mock with real dependency, tighten assertion, split into independent cases, add the boundary input, etc.>
+- **If we skip it**: <1-2 sentences on the consequence of not fixing it>
 
 ## Positive Aspects
 

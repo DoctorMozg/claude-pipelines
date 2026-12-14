@@ -4,7 +4,7 @@
 
 ## 4.1 Write summary
 
-Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
+Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md`, plus `shortcuts.md` and `load.md` from the same directory, then write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
 
 ```markdown
 # Audit Summary
@@ -20,18 +20,29 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and write `<PROJECT_ROOT>
 - Lenses run: <list>
 - Total findings located (before caps): <raw count>
 - Findings in report (after caps): <count>
+- Assumed load: <from load.md>
 - Findings skipped by caps: <breakdown by severity>
 
 ## Findings
+Number findings `1.` to `N.` across all severity groups in report order, so the user can say "fix 2 and 5". `F<id>` stays as the cross-reference to `findings.md`.
+
 ### Critical
-#### F<id> — <file:line>
+#### <n>. F<id> — <file:line>
 - Lens: <lens>
 - Confidence: <level>
-- Description: <one line>
+- What this is: <1-2 sentences on what this code does, for a reader who has never seen it>
+- Problem: <what is wrong, one or two sentences>
 - Proposed fix: <one line from findings.md>
+- If we skip it: <1-2 sentences on the consequence of not fixing it>
 
 ### High (top 10 of <total>) / Medium (top 5 of <total>)
-(same format as Critical above)
+(same format as Critical above, numbering continues)
+
+## Deferred shortcuts
+One line per `shortcut:` marker collected in research:
+- `<file>:<line> — <limit>. Upgrade: <trigger>.` Add `no-trigger` when the marker names no upgrade trigger.
+
+End with `<N> markers, <M> with no trigger.` Write `No shortcut markers.` when there are none. A marked shortcut is not a finding unless the assumed load already crosses its limit; then it is a finding as usual.
 
 ## Deferred (listed in findings_capped.md)
 - <count> high below the cap

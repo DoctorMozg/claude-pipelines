@@ -4,7 +4,7 @@
 
 ## 4.1 Write summary
 
-Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and `<PROJECT_ROOT>/.mz/task/<task_name>/rollback_plan.md`, then write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
+Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and `<PROJECT_ROOT>/.mz/task/<task_name>/rollback_plan.md`, plus `shortcuts.md` and `load.md` from the same directory, then write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
 
 ```markdown
 # Deep Audit Summary
@@ -22,33 +22,42 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and `<PROJECT_ROOT>/.mz/t
 - Lenses run (Wave B, blinded): blinded_production, blinded_security, blinded_ops
 - Cross-family: <the `cross-family:` line from state.md, with `isolation: ambient (T3 delegate, <provider>/<model>)` when it ran>
 - Design questions: questions: N, sound: N, unclear: N, not_optimal: N, question_review: full | unanswered | ungraded | unavailable
+- Assumed load: <from load.md>
 - Total findings located (before caps): <raw count>
 - Findings in report (after caps): <count>
 - BLOCKING findings (rollback analysis): R
 - Cognitive-load score: S [SPLIT RECOMMENDED if >40]
 - Skeptic pass: <challenged> challenged, <downgraded> downgraded, <verified> verified, <fix_unclear> FIX_UNCLEAR
 
+Number findings `1.` to `N.` across BLOCKING Findings, Findings and Blind Spots in report order, so the user can say "fix 2 and 5". `ROLLBACK-<n>`, `F<id>` and `BS<id>` stay as cross-references to the working files. Every numbered entry also carries `What this is` (1-2 sentences on what the code does, for a reader who has never seen it) and `If we skip it` (1-2 sentences on the consequence of not fixing it).
+
 ## BLOCKING Findings
-#### ROLLBACK-<n> — <file:line>
+#### <n>. ROLLBACK-<n> — <file:line>
 - Severity: critical
 - Evidence tier: T2
-- Description: <one line>
+- What this is: <1-2 sentences on what this code does>
+- Problem: <one line>
+- If we skip it: <1-2 sentences on the consequence>
 
 ## Findings
 ### Critical / High / Medium (top 10)
-#### F<id> — <file:line>
+#### <n>. F<id> — <file:line>
 - Lens: <lens>
 - Confidence: <level>
 - Evidence tier: T0 / T1 / T2 / T3
 - Severity original / capped: <pair>
-- Description: <one line>
+- What this is: <1-2 sentences on what this code does, for a reader who has never seen it>
+- Problem: <what is wrong, one or two sentences>
 - Proposed fix: <one line from findings.md>
+- If we skip it: <1-2 sentences on the consequence of not fixing it>
 
 ## Blind Spots (Wave B — unmatched by Wave A)
-#### BS<id> — <file:line or "location unknown">
+#### <n>. BS<id> — <file:line or "location unknown">
 - Source: blinded_<production|security|ops>
 - Evidence tier: T2 / T3
-- Description: <one line>
+- What this is: <1-2 sentences on what this code does, or "unknown" when the location is unknown>
+- Problem: <one line>
+- If we skip it: <1-2 sentences on the consequence>
 
 ## Design Questions
 <the "Report section" block of <PLUGIN_ROOT>/shared/question_review.md, filled from findings.md and question_review/: its telemetry line, then one ### Q<n> entry per question. Finding names the lattice level and ID, such as `HIGH F12`, or "none"; with question_review unanswered or ungraded, list the questions (and any answers) as INFO with no finding. When question_review is unavailable, the section holds the telemetry line alone.>
@@ -58,6 +67,12 @@ Read `<PROJECT_ROOT>/.mz/task/<task_name>/findings.md` and `<PROJECT_ROOT>/.mz/t
 
 ## Split Recommendation (if score > 40)
 <cut-point suggestions from findings.md>
+
+## Deferred shortcuts
+One line per `shortcut:` marker collected in research:
+- `<file>:<line> — <limit>. Upgrade: <trigger>.` Add `no-trigger` when the marker names no upgrade trigger.
+
+End with `<N> markers, <M> with no trigger.` Write `No shortcut markers.` when there are none. A marked shortcut is not a finding unless the assumed load already crosses its limit; then it is a finding as usual.
 
 ## Deferred (listed in findings_capped.md)
 - <count> medium below the cap
