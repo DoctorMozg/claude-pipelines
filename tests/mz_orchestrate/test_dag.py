@@ -463,6 +463,49 @@ class TestScheduling:
         a = json.loads(dag_path.read_text())["units"][0]
         assert (a["status"], a["attempts"]) == ("running", 1)
 
+    def test_requeue_refuses_a_branch_held_by_a_retained_worktree(
+        self, write: Write, run: Run, dag_path: Path, tmp_path: Path
+    ) -> None:
+        repo, retained, retry = (tmp_path / name for name in ("repo", "retained", "retry"))
+        branch = "orch/t/A_Unit"
+        subprocess.run(["git", "init", "-qb", "main", str(repo)], check=True)
+        git = ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "Base"], check=True)
+        (repo / ".git/info/exclude").write_text("worker.log\n")
+        subprocess.run([*git, "worktree", "add", "-qb", branch, str(retained)], check=True)
+        sentinel = retained / "worker.log"
+        sentinel.write_bytes(b"worker evidence\n")
+        cleanup = subprocess.run(
+            [
+                BASH,
+                str(DAG.with_name("integrate.sh")),
+                "cleanup",
+                str(repo),
+                str(retained),
+                branch,
+                "main",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert cleanup.returncode == 1
+        assert "did not report a clean status" in cleanup.stderr
+        write([unit("A_Unit", repo=str(repo), status="failed", attempts=1, branch=branch)])
+        before = dag_path.read_bytes()
+
+        result = run("requeue", "A_Unit", check=False)
+
+        assert result.returncode == 1
+        assert branch in result.stderr
+        assert dag_path.read_bytes() == before
+        retry_branch = branch + ".2"
+        run("mark", "A_Unit", "pending")
+        run("mark", "A_Unit", "running", f"branch={retry_branch}")
+        subprocess.run([*git, "worktree", "add", "-qb", retry_branch, str(retry)], check=True)
+        assert json.loads(dag_path.read_text())["units"][0]["attempts"] == 2
+        assert sentinel.read_bytes() == b"worker evidence\n"
+
     def test_mark_running_records_fields_and_counts_attempts(
         self, run: Run, dag_path: Path
     ) -> None:
