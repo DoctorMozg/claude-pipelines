@@ -117,6 +117,8 @@ Apply the PASS row only after every mandatory isolated review completed with ver
 
 **Retry limit**: `MAX_REVIEW_RETRIES = 2`. If the review still fails after 2 retries, escalate via AskUserQuestion with the reviewer's feedback and ask the user how to proceed.
 
+**Worker mode.** Once the review and any fix it caused are done, and before 5.4, run `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`.
+
 ### 5.4 Exercise the Definition of Done
 
 Run the fixed system through its normal entry point and carry out the user scenarios in `diagnosis.md` end to end when feasible. Reproduce the original steps with the fix in place and compare the observed results. For a public contract, persisted data or shared workflow, exercise an adjacent case using an independent expectation. Tie steps, outcomes and review evidence to the current revision or working state and rerun any affected checks if a relevant input changes. Confirm required CI ran on the revision being accepted when delivery depends on CI.

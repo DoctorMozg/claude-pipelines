@@ -79,6 +79,8 @@ After validated RED only, dispatch one `pipeline-coder` using its existing opus 
 
 Run GREEN checks through the helper while implementing, reserving the exact unit verify command for the wrapper as below; tell the coder this command assignment explicitly. Have the coder remove any dead code/debug artifacts introduced by its own changes once GREEN is restored, then recheck. Do not dispatch the standalone optimizer/research/planner or production reviewers here. Check changed paths and test hashes against approved ownership and reviewed tests. Record the production file list and acceptance map in `implementation.md`, then save `implementation` receipt. Verify: approved behavior implemented without altering the reviewed tests.
 
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
+
 ## verification and return
 
 Repeat the RED invocation on the candidate and run relevant regression, lint/format and configured type checks through check requests using supplied tooling. Where pre-commit is configured, use `pre-commit run --files <explicit task paths>` for lint/format and record which checks it covers. Keep fixers off unrelated edits. Check changes to fixtures, assertions, test selection, skips, lint suppressions and CI conditions against approved scope and require independent behavioral evidence. Record absent tooling, command/log paths, working state and outcomes in `checks.md`. After a required failure, fix within scope and rerun affected checks only while reviewed inputs stay intact and a safe rerun is available. Otherwise return blocked.
