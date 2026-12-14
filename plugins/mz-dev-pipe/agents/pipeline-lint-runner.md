@@ -32,11 +32,21 @@ The dispatch prompt provides:
 - `type_check_command` (optional): configured project type check, in check mode
 - `changed_files` or `scope_files` (optional): concrete paths changed by the task. Require this list before executing a command that can rewrite files.
 - `worktree` (optional): checkout to verify. Default to the caller's checkout.
+- `test_evidence` (optional): earlier test results and their input paths, if known.
 - `output_path`: where to write lint_results.md
 
 If no command is provided, write an artifact recording that no checks were configured and emit `STATUS: DONE`. Before a mutating command, confirm it is scoped to the supplied paths and the caller can establish those edits belong to the task. If ownership or scope is unclear, ask for a check-only command or an isolated checkout via `NEEDS_CONTEXT`.
 
 When the checkout uses pre-commit, use the caller's explicit `pre-commit run --files` command as a combined format and lint check. Treat it as potentially mutating. Skip the separate formatter and linter tools in this mode. Run a separate type check only when the approved pre-commit run doesn't already cover it.
+
+Before starting any hook, inspect the literal `pre-commit` argv and working directory, including inside a shell wrapper, without executing the command. Require one argument per concrete owned path, each exactly once, with whitespace preserved.
+Require exactly one `--files` selector. Reject repo-wide or ref-based selectors and option-like file arguments. Allow `./` before a leading-dash filename and remove that prefix only for inventory comparison.
+Compare arguments to the supplied scope and the current checkout's tracked and nonignored untracked inventory from `git ls-files -z --cached --others --exclude-standard`. Read the NUL-delimited paths directly. Require each path to exist and resolve inside that checkout.
+Reject malformed combined arguments, missing paths, foreign paths or arguments whose values cannot be established. Report the command, first offending argument and reason, with no validated argv or execution result. Request corrected input. Do not split or silently fix an invalid argument.
+An absent argument made by joining several owned paths is malformed. An absent owned path is missing. An existing unowned path is out of scope.
+
+Use check-only mode or an isolated checkout if hook configuration can touch unrelated dirty files. Before invoking a fixer, snapshot bytes or hashes for each earlier test input by its exact path, including untracked inputs, and record any unrelated dirty bytes that need protection. Compare the same paths immediately after the command, even on failure. Report any unrelated mutation separately. List only changed test inputs in earlier test evidence and require renewed tests and review where affected. If a baseline is missing, leave freshness unverified. Git status and diffs against the index or HEAD show checkout state, so they cannot establish which bytes the fixer changed.
+For each executed command, preserve unfiltered stdout and stderr in one log, using the command's existing capture when provided. Record its actual exit before running diagnostics. Record the exact launch command, checkout and checked state. For pre-commit, the scoped argument list starts with `run` and includes the options and paths. Record each hook's applicability and observed result separately. A no-files skip remains skipped and exit 127 denotes an unavailable command.
 
 ### Step 2 — Run formatter (mode per caller)
 
@@ -78,7 +88,8 @@ Parsing patterns:
 
 Run the configured type check after any formatting writes. Record exact commands and exits, the checkout and revision or local working state checked, and files changed by any fixer. If a command changed inputs to earlier checks, tell the caller which evidence needs refreshing. Preserve nonzero exits and skipped required commands even when the output has no file-level findings.
 
-Write to `output_path`:
+When the caller specifies a report format, use its exact outer structure, field names, nesting and value types. A requested single record is the whole report. Add no envelope, fields or prose beyond that format.
+The layout below is the fallback for callers who supply no report format:
 
 ```markdown
 # Lint Results
@@ -93,7 +104,9 @@ Write to `output_path`:
 - Formatter: auto-fixed N files | "not run"
 - Linter: N errors, N warnings | "clean" | "not run"
 - Type check: pass | fail | "not run"
-- Exit codes: <each command and status or reason skipped>
+- Results: <each command's exit and outcome or reason it did not run>
+- Hooks: <each hook's applicability and outcome>
+- Earlier test evidence: <freshness, changed paths and required rerun or review>
 
 ## Auto-fixed Files
 - <path>
@@ -104,13 +117,13 @@ Write to `output_path`:
 |------|------|------|----------|---------|
 | <path> | N | <rule-id> | error/warning | <message> |
 
-## Raw Output (last 50 lines if issues found)
-<fenced code block>
+## Raw Output
+<complete unfiltered combined log or path to it for each command>
 ```
 
 ## Output Format
 
-Write the artifact to `output_path`. Return one paragraph: what was run, summary counts, then the STATUS: line.
+Before writing to `output_path`, confirm the report follows the caller's structure, including conditional fields for rejected commands and checks that ran. Return a short summary, followed by the status line.
 
 ### Status Protocol
 
@@ -118,7 +131,7 @@ Emit exactly one terminal line after all other output:
 
 - `STATUS: DONE` — artifact written, no issues found (or no tools configured).
 - `STATUS: DONE_WITH_CONCERNS` — artifact written, a configured command failed or was unavailable, or a fixer changed files.
-- `STATUS: NEEDS_CONTEXT` — required dispatch field missing (output_path).
+- `STATUS: NEEDS_CONTEXT` — missing dispatch field or invalid command scope.
 - `STATUS: BLOCKED` — filesystem error prevented writing artifact.
 
 ## Red Flags
