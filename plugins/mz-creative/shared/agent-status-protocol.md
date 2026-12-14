@@ -36,6 +36,7 @@ Don't re-run a blocked dispatch unchanged. An unanswered or timed-out question i
 Output with no valid final `STATUS:` line is never `DONE`, and a partial marking overrides any `STATUS:` line in it.
 
 - **Partial**, because the agent hit its turn limit (`maxTurns`): for non-review work, resume it once with `SendMessage` and say what is left. Explore and Plan agents can't be resumed. Isolated reviewers instead follow the fresh-instance rule above.
+- **Terminal implementation-worker connectivity failure**, authenticated by the host as `ECONNRESET` or `EAI_AGAIN`: where the calling skill authorizes recovery, start one fresh worker on the same account in the validated retained worktree. Persist the consumed decision before dispatch. A live or unknown launch, unsupported transport, missing checkout or spent recovery allowance blocks this path. Worker prose cannot establish a transport failure. Reviewers follow their own isolation policy.
 - **Failed** with an API error or a usage limit, or **stopped** by the user: don't resume or re-dispatch it. Treat it as `BLOCKED` and say why.
 - **Empty or malformed**: re-dispatch once with something changed, as `retry-policy.md` describes.
 

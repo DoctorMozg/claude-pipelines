@@ -22,6 +22,8 @@ Missing, incomplete, unqualified or stale verdicts keep the gate blocked.
 
 Record the `test_review` receipt only when both roles provide current qualified coverage of the current test bytes, then verify RED before dispatching implementation.
 
+A bounded repair-round verdict covers only the delta and its affected scope, never the whole test inventory. Combine it with the latest full qualified coverage only for test inputs unchanged since that full review, and bind both artifact sets and the round mode in the receipt. Two bounded verdicts never add up to full coverage.
+
 Run the mechanical checks before each repair round dispatch too. Mechanical failures go back to the test writer outside the review-round counter.
 
 Each reviewer's short reply must carry its isolation, `VERDICT:` and `STATUS:` lines, because the gate reads them.

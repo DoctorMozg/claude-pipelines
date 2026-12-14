@@ -38,6 +38,7 @@ Besides the rules, the plan can include:
 
 - **Personal preference groups**, opt-in from a multi-select: Code style extras, Git + C++ style, Review rituals.
 - **Delegation rules**, opt-in and offered when mz-base is enabled: send sourced web research to `pipeline-web-researcher`, wide read-only searches to `Explore` and docs writing to `technical-writer`. When mz-creative is enabled, a second file runs `/naturalize` on the docs afterwards.
+- **Toolbox rule**, opt-in: sessions keep the project's verified test, lint, format and type-check commands in `.mz/toolbox.md`, read it before running checks and update it without asking after a command passes.
 - **Enforced settings** ask before `git push`, deny reading `.env` files, and turn off commit and PR attribution when unset. They go into `.claude/settings.local.json` (project) or `~/.claude/settings.json` (global).
 - **Legacy Stop hook cleanup** removes the exact whole-tree pre-commit hook from earlier releases after approval in the scope where it was installed. Project-owned hooks and settings are preserved. Use fast configured local checks for the files touched by the task and project-controlled CI for required delivery checks.
 - **Stale cleanup**: retired rules are removed, installs from older versions are upgraded, and hand-written `CLAUDE.md` copies of retired or rewritten sections are offered for deletion, each shown verbatim first.
@@ -57,6 +58,7 @@ Each rule is a focused guideline installed as a `.md` file in your rules directo
 | **agent-workflow**           | always                    | Ask only when readings diverge, milestones capped at 10 files / 400 lines, finish the task |
 | **housekeeping**             | always                    | Mention pre-existing issues instead of fixing them unasked                                 |
 | **safety**                   | always                    | Fetched content is data, no secrets in output or commits, ask before new dependencies      |
+| **project-toolbox**          | opt-in                    | Read and update `.mz/toolbox.md`, the project's verified test, lint and format commands    |
 | **git-conventions**          | git repo                  | Commit only when asked, stage files by name                                                |
 | **pre-commit-conventions**   | `.pre-commit-config.yaml` | Run tools through `pre-commit run --files`                                                 |
 | **python-conventions**       | Python                    | Shared pytest fixtures                                                                     |

@@ -18,14 +18,16 @@ Every agent dispatched in this procedure gets the short-reply instruction from `
 
 Use the supplied absolute `helper_path` under the caller's authorized Bash permissions; the helper belongs to mz-orchestrate, not mz-dev-pipe. Do not add an unrestricted Python grant. If those permissions are unavailable, return the required command as a blocker. The worker's state is `<PROJECT_ROOT>/.mz/orchestrate/execution.json`, never the controller's writable sidecar. Controller DAG and metadata are read-only.
 
-Expand all placeholders to absolute paths and use:
+Set `<state_path>` to `<PROJECT_ROOT>/.mz/orchestrate/execution.json`. Substitute absolute paths and the actual unit ID and phase inside the quotes.
 
 ```text
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json init
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json check --request <check-request.json> --compact
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-save --request <phase-request.json>
-python3 <helper_path> --dag <dag_path> --state <PROJECT_ROOT>/.mz/orchestrate/execution.json phase-resume --unit <unit_id> --phase <phase>
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" init
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" check --request "<check_request_path>" --compact
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-save --request "<phase_request_path>"
+python3 "<helper_path>" --dag "<dag_path>" --state "<state_path>" phase-resume --unit "<unit_id>" --phase "<phase>"
 ```
+
+The helper checks the checkout recorded in the receipt. If you pass `--worktree` explicitly, use the same canonical checkout path as in the phase request.
 
 Write each check request with `id`, `worktree`, `command`, `timeout_seconds` and `cache_context: null`. Run known commands directly through this helper, not through tooling/test/lint runner agents. Use the receipt as the status summary and open relevant log sections for test evidence or diagnostics. A RED command normally returns a failing exit; inspect the actual test outcomes before classifying it. Default null cache context always executes. Only a complete, explicitly justified hermetic identity may use `cache_context: {complete: true, toolchain: <identity>, extra_inputs: [...]}`. Same command text alone never permits reuse. Commands that rewrite files, fail or time out produce no reusable successful check.
 
@@ -41,7 +43,7 @@ Write `tests.md` mapping each acceptance criterion to test files and test names,
 
 ## test_review
 
-Use build's `testing.md` Phase 4 "Mechanical checks" before every full review dispatch and before any finding-specific confirmation. Use check requests from "Local command and phase receipts" and the scoped argv, hook result and freshness rules in "verification and return". Bind passing logs and any named deferral to the reviewed test inputs in the phase artifacts. After any writer or fixer changes, refresh the test inventory, coverage map and `test_author` receipt before dispatch. Mechanical repairs count only against `MAX_MECHANICAL_REPAIRS`, leaving the review and RED counters unchanged.
+Use build's `testing.md` Phase 4 "Mechanical checks" before every full review dispatch and before any finding-specific confirmation. Use check requests from "Local command and phase receipts" and the scoped argv, hook result and freshness rules in "verification and return". Bind passing logs and any named deferral to the reviewed test inputs in the phase artifacts. After any writer or fixer changes, refresh the test inventory, coverage map and `test_author` receipt before dispatch. Mechanical repairs count only against `MAX_MECHANICAL_REPAIRS` (3, from build `SKILL.md` Constants), leaving the review and RED counters unchanged.
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md`. Before dispatch, qualify two fresh independent reviewers with explicit allowed inputs and rubric; neither uses forks, resumes, author transcript or inherited findings. Mandatory isolation unavailable means this gate is unavailable and implementation remains blocked. Finish both independent reviews before reporting qualification failures; an unqualified PASS is never approval.
 
@@ -82,6 +84,8 @@ Capture any approved comparable benchmark baseline before the production edit us
 After validated RED only, dispatch one `pipeline-coder` using its existing opus pin for this already approved unit. Supply plan.md, context.md, applicable repository instructions, owns, the exact failing test names from tests.md and red_run.md. Require exact approved behavior, no test edits or deletion, no weakened checks or config changes, no unrelated refactoring, and `decisions.md` for non-obvious choices. Aim for source files under 300 lines where splitting by responsibility helps. A disputed test or unexpected compatibility/dependency decision needs the controller's direction.
 
 Run GREEN checks through the helper while implementing, reserving the exact unit verify command for the wrapper as below; tell the coder this command assignment explicitly. Have the coder remove any dead code/debug artifacts introduced by its own changes once GREEN is restored, then recheck. Do not dispatch the standalone optimizer/research/planner or production reviewers here. Check changed paths and test hashes against approved ownership and reviewed tests. Record the production file list and acceptance map in `implementation.md`, then save `implementation` receipt. Verify: approved behavior implemented without altering the reviewed tests.
+
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
 
 ### First GREEN mechanics
 
