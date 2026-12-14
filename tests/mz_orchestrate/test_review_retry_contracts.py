@@ -1,6 +1,40 @@
+import re
 from pathlib import Path
 
+import pytest
+
 DEV_PIPE = Path(__file__).resolve().parents[2] / "plugins/mz-dev-pipe"
+REFERENCE = DEV_PIPE / "skills/build/references/test-review-repair.md"
+LENS = {
+    "pipeline-test-reviewer": "behavior coverage",
+    "pipeline-code-reviewer": "test craftsmanship",
+}
+# Each group lists case-insensitive regexes that one line (paragraph or bullet) must all match.
+REPAIR_RULES: dict[str, tuple[str, ...]] = {
+    "round-1": ("round 1", "full review"),
+    "fresh-roles": ("two fresh", "qualified", "Mode: test-review-repair"),
+    "dispatch": ("finding id", "acceptance criteri", "delta", "coverage map"),
+    "isolation": ("exclude", "reviewer report", "verdict", "author reasoning"),
+    "affected-scope": ("affected scope", "block", "unchanged line"),
+    "reopen": ("shared fixture", "config", "dependency", "plan", "full review"),
+    "reopen-unbounded": ("stale", "cannot be bounded", "full review"),
+    "round-cap": ("reopen", "counts against", "three"),
+    "gate": ("missing", "incomplete", "unqualified", "stale", "blocked"),
+    "receipt-red": ("`test_review` receipt", "current qualified coverage", "verify RED"),
+    "mechanical": ("mechanical check", "repair round", "test writer", "counter"),
+    "post-cap": ("finding-specific confirmation", "does not widen"),
+}
+AGENT_RULES = [
+    ("Mode: test-review-repair",),
+    ("review-isolation.md",),
+    ("earlier", "report", "verdict", "author notes"),
+    ("block", "affected", "unchanged line"),
+    ("cannot be bounded", "STATUS: BLOCKED", "full review", r"\b(no|never|not)\b.{0,40}PASS"),
+]
+
+
+def has_line(text: str, group: tuple[str, ...]) -> bool:
+    return any(all(re.search(p, line, re.IGNORECASE) for p in group) for line in text.splitlines())
 
 
 def test_approved_unit_does_not_promote_a_repair_to_review_pass() -> None:
@@ -37,3 +71,26 @@ def test_scoped_followup_is_explicit_and_keeps_both_reviewer_lenses() -> None:
         assert "original reviewer report" in followup
         assert "cannot be bounded" in followup
         assert "STATUS: BLOCKED" in followup
+
+
+def test_test_review_applies_the_bounded_repair_reference() -> None:
+    debug = (DEV_PIPE / "skills/debug/phases/approved_unit.md").read_text()
+    assert re.search(r'build/phases/approved_unit\.md` completely.*"test_review"', debug)
+    build = (DEV_PIPE / "skills/build/phases/approved_unit.md").read_text()
+    review = build.split("## test_review\n", 1)[1].split("## red\n", 1)[0]
+    path = r"<PLUGIN_ROOT>/skills/build/references/test-review-repair\.md"
+    assert has_line(review, (path, r"\bread\b", r"\bappl"))
+
+
+@pytest.mark.parametrize("rule", REPAIR_RULES)
+def test_repair_reference_states_the_round_rules(rule: str) -> None:
+    assert REFERENCE.is_file(), f"missing {REFERENCE}"
+    assert has_line(REFERENCE.read_text(), REPAIR_RULES[rule])
+
+
+@pytest.mark.parametrize("role", LENS)
+def test_bounded_repair_mode_keeps_lens_and_blocks_unbounded_impact(role: str) -> None:
+    agent = (DEV_PIPE / "agents" / f"{role}.md").read_text()
+    repair = agent.partition("\n## Bounded repair review\n")[2].split("\n## ", 1)[0]
+
+    assert [group for group in [*AGENT_RULES, (LENS[role],)] if not has_line(repair, group)] == []

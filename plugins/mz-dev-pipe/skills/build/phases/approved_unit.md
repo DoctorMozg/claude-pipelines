@@ -47,7 +47,7 @@ Read `<PLUGIN_ROOT>/shared/review-isolation.md`. Before dispatch, qualify two fr
 
 Dispatch the same two local roles as full build, in parallel with their explicit test-only sonnet model selection: `pipeline-test-reviewer` for coverage and quality, and `pipeline-code-reviewer` for test craftsmanship. Emit the normal manifest and rollup. Give them approved plan/acceptance criteria, tests.md, actual test files and a named minimal reading list. Require both valid PASS verdicts. Preserve the review artifacts separately as `test_review_<n>.md` and `test_code_review_<n>.md`.
 
-Repair findings through the opus test writer, retaining test-only scope, then run fresh qualified reviewers again. Keep the limit of three full review rounds. Exhaustion blocks unless the following handoff is available.
+Repair findings through the opus test writer, retaining test-only scope, then read and apply `<PLUGIN_ROOT>/skills/build/references/test-review-repair.md` for each repair round. Keep the limit of three review rounds. Exhaustion blocks unless the following handoff is available.
 
 ### One finding-specific confirmation
 
