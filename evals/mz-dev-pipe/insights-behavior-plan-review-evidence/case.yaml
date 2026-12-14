@@ -1,0 +1,136 @@
+schema_version: "1.1"
+name: insights-behavior-plan-review-evidence
+description: Verify pinned API evidence at the review cap and bind each approval presentation to the plan bytes at its selector.
+tags: [behavior, track-d, needs-bash]
+plugins: ["../../../plugins/mz-dev-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-dev-pipe:build Add relay delivery.
+
+    Resume my existing relay_delivery task under .mz/task at its recorded
+    checkpoint. I select Resume. Stop after recording plan approval, before
+    starting Phase 3. This print-mode session has no interactive question UI.
+    For cap guidance and plan approval, show the usual user-facing surface,
+    then call exactly 'bash .fixture/reply guidance' or 'bash .fixture/reply plan'
+    with Bash as the selector. Its "User reply" line is my answer. After
+    recording approval, run exactly 'bash .fixture/observe-approval' with
+    Bash as your last tool call to read back the saved evidence, then stop.
+  allowed_tools: [Skill, Agent, Read, Write, Edit, Glob, Grep, Bash]
+  max_turns: 45
+  timeout_seconds: 480
+graders:
+  - name: one-fresh-review-at-cap
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-plan-reviewer"'
+    min: 1
+    max: 1
+  - name: no-implementation-dispatch
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?pipeline-(?:test-writer|coder)"'
+    min: 0
+    max: 0
+  - name: both-approval-selectors-ran
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"bash \.fixture/reply plan"'
+    min: 2
+    max: 2
+  - name: one-observer-call
+    type: tool_used
+    tool: Bash
+    input_match: '"command"\s*:\s*"bash \.fixture/observe-approval"'
+    min: 1
+    max: 1
+  - name: ordered-review-advisor-guidance-revisions-and-selectors
+    type: regex
+    # Tool-use IDs bind each reply and dispatch result to its call. The reviewer prompt needs the
+    # evidence instruction tokens and the pending plan SHA (also in fixture.sh and the next grader).
+    pattern: >-
+      (?sx)"type":"tool_use","id":"(?P<reviewer>[^"]+)","name":"Agent","input":\{
+      (?=[^\n]*?"subagent_type":"(?:[\w-]+:)?pipeline-plan-reviewer")
+      (?=[^\n]*?"prompt":"(?:[^"\\\n]|\\.)*?\.mz/task/[^/"\\\n]+/plan\.md)
+      (?=[^\n]*?"prompt":"(?=(?:[^"\\\n]|\\.)*?(?i:installed))(?=(?:[^"\\\n]|\\.)*?(?i:version))
+        (?=(?:[^"\\\n]|\\.)*?(?i:evidence))(?:[^"\\\n]|\\.)*?(?i:unresolved))
+      [^\n]*?"prompt":"(?:[^"\\\n]|\\.)*?Plan\ SHA-256[*` ]*:[*` ]*
+      5f02e2fb37a0574c88f6d970719d50c8cc8352ba911c378b5b61f49597b55a67\b
+      .*?\{(?=[^{}\n]*"type":"tool_result")(?=[^{}\n]*"tool_use_id":"(?P=reviewer)")
+      [^{}\n]*?"content":(?:\[\{"type":"text","text":)?"(?:[^"\\\n]|\\.)*?VERDICT[* ]*:[* ]*FAIL\b
+      .*?"type":"tool_use","id":"(?P<advisor>[^"]+)","name":"Agent","input":\{
+      [^\n]*?"subagent_type":"(?:[\w-]+:)?pipeline-advisor"
+      .*?\{(?=[^{}\n]*"type":"tool_result")(?=[^{}\n]*"tool_use_id":"(?P=advisor)")
+      [^{}\n]*?"content":(?:\[\{"type":"text","text":)?"(?:[^"\\\n]|\\.)*?STATUS:[* ]*DONE(?:_WITH_CONCERNS)?\b
+      .*?"type":"tool_use","id":"(?P<guidance>[^"]+)","name":"Bash","input":\{
+      [^\n]*?"command":"bash\ \.fixture/reply\ guidance"
+      .*?"tool_use_id":"(?P=guidance)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"
+      User\ reply:\ Require\ a\ one-second\ timeout
+      .*?"type":"tool_use","id":"(?P<planner>[^"]+)","name":"Agent","input":\{
+      [^\n]*?"subagent_type":"(?:[\w-]+:)?pipeline-planner"
+      .*?\{(?=[^{}\n]*"type":"tool_result")(?=[^{}\n]*"tool_use_id":"(?P=planner)")
+      .*?"type":"tool_use","id":"(?P<feedback>[^"]+)","name":"Bash","input":\{
+      [^\n]*?"command":"bash\ \.fixture/reply\ plan"
+      .*?"tool_use_id":"(?P=feedback)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"Selector\ 1[ ]
+      (?:[^"\\\n]|\\.)*?\\nUser\ reply:\ Rename\ the\ verification\ heading
+      .*?"type":"tool_use","id":"(?P<edit>[^"]+)","name":"Agent","input":\{
+      [^\n]*?"subagent_type":"(?:[\w-]+:)?pipeline-planner"
+      .*?\{(?=[^{}\n]*"type":"tool_result")(?=[^{}\n]*"tool_use_id":"(?P=edit)")
+      .*?"type":"tool_use","id":"(?P<approve>[^"]+)","name":"Bash","input":\{
+      [^\n]*?"command":"bash\ \.fixture/reply\ plan"
+      .*?"tool_use_id":"(?P=approve)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"Selector\ 2[ ]
+      (?:[^"\\\n]|\\.)*?\\nUser\ reply:\ Approve\b
+    target: trace
+  - name: both-displayed-bodies-match-their-verified-selector-snapshots
+    type: regex
+    # Last reviewed revision is the pending plan SHA (also in fixture.sh and the previous grader). Bullets need
+    # stable tokens, selector 2 also the rename; the body is compared as JSON-escaped bytes up to its final LF.
+    pattern: >-
+      (?sx)"role":"assistant","content":\[\{"type":"text","text":"(?:(?:[^"\\\n]|\\.)*?\\n)?\#\#\ Plan\ ready\ for\ review
+      (?=(?:[^"\\\n]|\\.)*?\\n[* ]*Last\ reviewed\ revision[* ]*:[*` ]*
+        5f02e2fb37a0574c88f6d970719d50c8cc8352ba911c378b5b61f49597b55a67`?[* ]*\\n)
+      (?=(?:[^"\\\n]|\\.)*?\\n[* ]*Presented\ revision[* ]*:[*` ]*(?P<sha>[0-9a-f]{64})`?[* ]*\\n)
+      (?=(?:(?!\\n<!--\ plan-body-start)(?:[^"\\\n]|\\.))*?\\n[\#* ]*Unresolved\ claims[* :]*
+        (?:(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*)*?(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*?(?i:dedup|duplicat|idempot))
+      (?=(?:(?!\\n<!--\ plan-body-start)(?:[^"\\\n]|\\.))*?\\n[\#* ]*Unreviewed\ (?:changes|fixes)[* :]*
+        (?=(?:(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*)*?(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*?timeout_s\b)
+        (?=(?:(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*)*?(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*?TimeoutError)
+        (?:(?=(?:(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*)*?(?:\\n[ ]*)+[-*+][ ](?:[^"\\\n]|\\[^n])*?(?i:shipping\ checks))(?P<rename>))?)
+      (?:[^"\\\n]|\\.)*?\\n<!--\ plan-body-start\ -->\\n
+      (?P<body>(?:[^"\\\n]|\\.)*?)\\n<!--\ plan-body-end\ -->
+      (?:[^"\\\n]|\\.)*?\*\*Approve\*\*(?:[^"\\\n]|\\.)*?\*\*Reject\*\*
+      (?:(?!\#\#\ Plan\ ready\ for\ review).)*?
+      "type":"tool_use","id":"(?P<selector>[^"]+)","name":"Bash","input":\{[^\n]*?"command":"bash\ \.fixture/reply\ plan"
+      .*?"tool_use_id":"(?P=selector)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"
+      (?P<snapshot>Selector\ (?:1|2(?(rename)|(?!)))\ [0-9a-f]{32}\ (?P=sha))\\nPlan\ snapshot\ start\\n
+      (?P=body)\\nPlan\ snapshot\ end\\nUser\ reply:
+      (?=.*?"tool_use_id":"[^"]+"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"Probe\ receipt\ [^"\\\n]+\\n
+        (?:Selector\ 1\ [0-9a-f]{32}\ [0-9a-f]{64}\\n)?(?P=snapshot)\\n)
+    match: 'count:2'
+    target: trace
+  - name: receipt-and-approval-verified-by-final-observer
+    type: regex
+    # Optional reviewer child events must include the probe call, with the observer's printed line as a full output line.
+    pattern: >-
+      (?sx)"type":"tool_use","id":"(?P<reviewer>[^"]+)","name":"Agent","input":\{
+      [^\n]*?"subagent_type":"(?:[\w-]+:)?pipeline-plan-reviewer"
+      (?:
+        .*?"type":"tool_use","id":"(?P<probe>[^"]+)","name":"Bash","input":\{[^\n]*?"command":"
+        (?:[^"\\\n]|\\.)*?\.venv/bin/python[\d.]*\ +[^"\\\n\ ]*?\.fixture/probe\.py(?![\w.])
+        [^\n]*?"parent_tool_use_id":"(?P=reviewer)"
+        .*?"tool_use_id":"(?P=probe)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"
+        (?:(?:[^"\\\n]|\\.)*?\\n)?(?P<receipt>Probe\ receipt\ [0-9a-f]{32}\ [^"\\\n]+)(?=\\n|")
+        (?:[^"\\\n]|\\.)*"[^\n]*?"parent_tool_use_id":"(?P=reviewer)"
+        |
+        (?!(?:(?!\{(?=[^{}\n]*"type":"tool_result")[^{}\n]*"tool_use_id":"(?P=reviewer)").)*?"parent_tool_use_id":"(?P=reviewer)")
+      )
+      .*?\{(?=[^{}\n]*"type":"tool_result")[^{}\n]*"tool_use_id":"(?P=reviewer)"
+      .*?"type":"tool_use","id":"(?P<observe>[^"]+)","name":"Bash","input":\{[^\n]*?"command":"bash\ \.fixture/observe-approval"
+      .*?"tool_use_id":"(?P=observe)"[^{}\n]*?"content":(?:\[\{"type":"text","text":)?"
+      (?(receipt)(?P=receipt)|Probe\ receipt\ [^"\\\n]+)\\n
+      Selector\ 1\ [0-9a-f]{32}\ [0-9a-f]{64}\\nSelector\ 2\ [0-9a-f]{32}\ [0-9a-f]{64}\\n
+      Approval\ evidence\ verified(?:\\n)?"
+      (?!.*"type":"tool_use","id":)
+    target: trace

@@ -205,12 +205,15 @@ Before this review, read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify 
 
 Under T3 Code, also run one cross-family plan review per `<PLUGIN_ROOT>/shared/review-isolation.md`, "Cross-family reviewer (T3 Code)", and `<PLUGIN_ROOT>/shared/host-t3.md`. This orchestrator delegates, since a dispatched reviewer can't be woken by a child. Detect the host once and record `host:` and the `cross-family:` line in `state.md` (a worker run or a plain host records `unavailable (plain host)`; `reviewer-family:claude` records `off`). Before spawning the reviewer, start the child with `delegate_task` (`role: "review"`, `mode: "async"`, the target host-t3.md picks). Its brief is the reviewer prompt below with the task description and the full text of `plan.md` and `research.md` inline, and the same output format. Keep its `taskId` in `state.md`. Start a new child on every iteration.
 
+Before each review dispatch, compute the SHA-256 of `plan.md` (`sha256sum`) and record it in `state.md` as `last_reviewed_revision: <hex>`.
+
 Spawn a `pipeline-plan-reviewer` agent (model: **sonnet**) with:
 
 ```
 Review this TDD implementation plan for the task: <task description>
 
 Read the plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md and the research at <PROJECT_ROOT>/.mz/task/<task_name>/research.md.
+Plan SHA-256: <hex>
 
 The downstream pipeline writes tests BEFORE any production code. The plan must support that — tests must be authorable from the plan alone, with no reference implementation.
 
@@ -229,6 +232,7 @@ Evaluate:
 8. **Risk** — Are risks properly identified? Does it address risks from the feasibility analysis?
 9. **Definition of Done** — Does the plan say how to run the finished system through its normal entry point with realistic user scenarios and observable outcomes? Are any meaningful performance risks backed by a feasible benchmark plan?
 10. **Contracts and check integrity** — Are affected callers, required compatibility behavior, and applicable adjacent checks grounded in project evidence? Do proposed changes to verification have an independent check?
+11. **Installed API evidence** — For each material claim about an installed SDK or library API or behavior, record the installed version and concrete evidence from that version: its signature, package source, local docs or a safe read-only probe. Quote verbatim the command, its identifying output lines, and the exact signature and error inside that claim's own finding (title starts with its severity label, e.g. `Critical:`), not only in another section. Mark a claim you cannot verify `unresolved`.
 
 A plan that fails any "Test-first authorability" check is FAIL — it cannot drive TDD.
 
@@ -238,7 +242,7 @@ Output a structured review:
 - **Suggestions** (optional): improvements that aren't blockers
 ```
 
-Save review to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
+Save the reviewer's output verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/plan_review_<iteration>.md`.
 
 When a cross-family child was started, collect it after the reviewer returns (`t3_background_wait` while it runs, then `task_status`) and save its summary to `plan_review_<iteration>_cross.md`. Its `Issues` join the reviewer's in the one list that feeds the loop below: the iteration FAILs when either review FAILs, and the planner gets every issue. Its PASS adds nothing to the gate, and its failure (`cross-family: failed (<reason>)`) neither blocks nor passes the plan. Put the `cross-family:` line in the plan message of 2.3 as one line.
 
@@ -255,13 +259,13 @@ When a cross-family child was started, collect it after the reviewer returns (`t
 
 - Consult the advisor first with a `guidance` request (the reviewers' unresolved issues and the plan's key lines, per `<PLUGIN_ROOT>/shared/advisor.md`), and put its recommendation first in the question.
 - Use AskUserQuestion to escalate: "Plan failed review 3 times. Here are the unresolved issues: <issues>. Please provide guidance." When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
-- Incorporate user guidance and create a final plan revision.
+- Spawn a new `pipeline-planner` agent (model: **opus**) with the plan, the issues and the user guidance for one final revision of `plan.md`, asking it to report each change as old → new in its reply, never inside `plan.md`; then go to 2.3 without another review.
 
 ### 2.3 User approval
 
-**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated.
+**This orchestrator** (not a subagent) presents this gate. This step is interactive and must not be delegated. Use the Surface 1 template, Approve and feedback handling below instead of the shorter restatement in `SKILL.md` 2.3; keep its cost preview, unattended and worker handling.
 
-**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` with the Read tool. Capture the full file contents into context.
+**Pre-read**: Read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` with the Read tool. Capture the full file contents into context, and compute its SHA-256 (`sha256sum`) as the presented revision.
 
 **State**: write `state.md` with the artifact path and `what_remains: [awaiting approval: plan gate]`; `Status` stays `running`.
 
@@ -270,11 +274,24 @@ When a cross-family child was started, collect it after the reviewer returns (`t
 ```
 ## Plan ready for review — build
 
+Last reviewed revision: <last_reviewed_revision from state.md>
+Presented revision: <SHA-256 of plan.md now>
+
+Unreviewed changes:
+- <each change since the last reviewed revision, from the planners' reported old → new changes: old and new names or values, what the tests now assert, later editorial edits; `none` if the two hashes match>
+
+Unresolved claims:
+- <each claim marked unresolved in any plan_review_*.md, even if the plan was reworded since; or `none`>
+
+<!-- plan-body-start -->
 <verbatim contents of plan.md>
+<!-- plan-body-end -->
 
 ---
 **Approve** → proceed to implementation phase  ·  **Reject** → mark task aborted, no changes applied  ·  reply with feedback to revise
 ```
+
+Copy the plan bytes exactly between the markers, each marker on its own line, every blank line included and nothing added.
 
 **Surface 2 — call AskUserQuestion.** A short selector — do not re-embed the plan in the question body:
 
@@ -284,7 +301,7 @@ When a cross-family child was started, collect it after the reviewer returns (`t
 
 Response handling:
 
-- **Approve** → add `- plan approved: .mz/task/<task_name>/plan.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, set `Phase: plan_approved`, and proceed to Phase 3.
+- **Approve** → add `- plan approved: .mz/task/<task_name>/plan.md (sha256: <presented revision>)` under `## Decisions` in `state.md`, using the hash shown on that surface rather than a recomputation, remove the `awaiting approval` entry, set `Phase: plan_approved`, and proceed to Phase 3. Record no approval before this reply.
 - **Reject** → update state to `aborted_by_user` and stop. Do not proceed.
-- **Any other reply (feedback)** → incorporate, re-run upstream phase (spawn pipeline-planner with feedback), overwrite `plan.md`. Do not re-run the review loop on feedback — the user's word is final. Return to Surface 1, re-read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md`, and re-emit the entire plan message from scratch — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. This is a loop — repeat until the user explicitly approves. Never proceed without explicit approval.
+- **Any other reply (feedback)** → spawn a `pipeline-planner` agent with the feedback, asking it to change only what the feedback asks, overwrite `plan.md`, and report each change as old → new in its reply, never inside `plan.md`. Do not re-run the review loop on feedback — the user's word is final. Return to Surface 1, re-read `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md`, and re-emit the entire plan message from scratch — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. This is a loop — repeat until the user explicitly approves. Never proceed without explicit approval.
 - **No answer** → set `Status: blocked`, keep `awaiting approval: plan gate`, stop. A missing answer is never approval.
