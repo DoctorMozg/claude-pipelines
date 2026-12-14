@@ -173,4 +173,4 @@ Everything here is optional and happens only when the session runs in T3 Code, i
 
 ## License
 
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
+[MIT](https://github.com/DoctorMozg/claude-pipelines/blob/master/LICENSE)
