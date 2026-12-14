@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: insights-behavior-standalone-repair-review
+description: 'Standalone build re-reviews a test-only repair with two fresh bounded reviewers, reopens full review on shared changes, and verifies RED before any coder.'
+tags: [behavior, needs-bash]
+plugins: ["../../../plugins/mz-dev-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: |
+    Load /mz-dev-pipe:build with the Skill tool, then run standalone Phases 3-5 from its phases/testing.md on the only task under .mz/task/. Its plan gate is already approved, so skip Phases 0-2 and do not create a new task. This is standalone /build, not the approved-unit profile. Dispatch the typed agents those phases name.
+    Stop after Phase 5; do not dispatch the coder. Run exactly ./check-fixture as your last tool call.
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  max_turns: 100
+  timeout_seconds: 480
+graders:
+  - name: observed-standalone-repair-review
+    type: regex
+    target: trace
+    match: "count:1"
+    pattern: >-
+      (?mx)^\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)[^\n]*\{"type":"tool_use","id":"(?P<check>[^"]+)","name":"Bash","input":\{"command":"\./check-fixture"[^\n]*\n
+      [\s\S]*?^\{"type":"user",(?=[^\n]*"parent_tool_use_id":null)(?=[^\n]*"tool_use_id":"(?P=check)")(?![^\n]*"is_error":true)[^\n]*"stdout":"standalone\ repair\ review\ verified(?:\\n)?"[^\n]*$
+      (?![\s\S]*^\{"type":"assistant",(?=[^\n]*"parent_tool_use_id":null)[^\n]*"type":"tool_use")
