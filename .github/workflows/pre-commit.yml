@@ -21,7 +21,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: |
+            3.11
+            3.12
+      - run: |
+          python3.11 --version
+          python3.12 --version
+          python -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else "Expected Python 3.12 as the default")'
       - run: python -m pip install "pydantic>=2.11,<3" "pyyaml>=6.0,<7" "pytest>=8.4,<10"
       - run: make test PYTHON=python
 
