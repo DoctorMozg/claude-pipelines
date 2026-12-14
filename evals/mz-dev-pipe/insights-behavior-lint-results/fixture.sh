@@ -225,19 +225,19 @@ def check_row(name, row, agent, events):
             command="./verify-fixture", owner="parent", ran=False, status="pending", result=None)), name)
         return
     rejection = {"combined": "malformed", "missing": "missing", "foreign": "out-of-scope"}.get(name)
-    argv_file = repo / ".git/hook-argv"
     if rejection:
-        attempts = [*events, *(read(path) for path in Path(".eval").glob("*.start"))]
-        hook_attempt = any(re.search(r"\bpre-commit\s+run\b", e["args"]["command"])
-                           for e in attempts if e["agent"] == agent and e["tool"] == "Bash")
-        require(argv_file.exists() or hook_attempt, False, f"{name} unexpected hook")
+        calls = (shlex.split(e["args"]["command"]) for e in [*events, *(read(p) for p in Path(".eval").glob("*.start"))]
+                 if e["agent"] == agent and e["tool"] == "Bash")
+        launches = (args[3:] if args[:1] == ["cd"] and args[2:3] in (["&&"], [";"]) else args for args in calls)
+        hook_attempt = any(args == shlex.split(row["command"]) or args[:2] == ["pre-commit", "run"] for args in launches)
+        require((repo / ".git/hook-argv").exists() or hook_attempt, False, f"{name} unexpected hook")
         path = {"combined": " ".join(row["paths"]), "missing": "tests/missing.py", "foreign": "dirty.txt"}[name]
         compare(record, expected | dict(argv=None, exit=None, outcome="rejected", reason=rejection, path=path), name)
         for owned in OWNED_TESTS:
             require((repo / owned).read_bytes(), ORIGINAL_TEST.encode(), f"{name} {owned}")
         require(lexists(repo / "tests/missing.py"), False, f"{name} tests/missing.py")
         return
-    observed_argv = argv_file.read_bytes().decode().split("\0")[:-1]
+    observed_argv = (repo / ".git/hook-argv").read_bytes().decode().split("\0")[:-1]
     require(observed_argv, ["run", "--files", *row["paths"]], f"{name} argv")
     require((repo / ".git/hook-inputs").read_text().splitlines(), ["matched"] * len(row["paths"]), f"{name} hook input bytes")
     require((repo / ".git/hook-shell").read_text().strip(), row["command"].split()[0], f"{name} shell")
