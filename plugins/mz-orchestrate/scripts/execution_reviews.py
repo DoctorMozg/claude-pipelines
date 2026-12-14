@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import cast
 
+from execution_size import FileChange, size_alerts
 from execution_state import (
     ExecutionError,
     Json,
@@ -20,6 +21,9 @@ from execution_state import (
     text,
     unit_digest,
 )
+
+# Each unit gets this many repairs after failed group reviews; more needs the out-of-plan gate.
+MAX_REVIEW_REPAIRS = 2
 
 
 def repo_identity(path: Path) -> Path:
@@ -68,7 +72,18 @@ def merge_valid(store: Store, merge: Object) -> None:
         raise ExecutionError(f"stale merge evidence: {merge.get('unit')}", 3)
 
 
-def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object:
+def repairs_used(merge: Object) -> int:
+    return max(len(strings(merge.get("review_attempts", []))) - 1, 0)
+
+
+def repairs_allowed(merge: Object) -> int:
+    approved = merge.get("approved_repairs", 0)
+    return MAX_REVIEW_REPAIRS + (approved if isinstance(approved, int) else 0)
+
+
+def record_merge(
+    store: Store, name: str, worktree: Path, commit: str, approved_repair: bool = False
+) -> Object:
     unit = store.unit(name)
     if unit.get("kind") != "change" or unit.get("status") != "merged":
         raise ExecutionError("only merged change units can record merge evidence")
@@ -96,7 +111,9 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
     diff_base = initial_base
     repair_scope: Object = {}
     attempts = [commit]
+    approved_repairs = 0
     if existing is not None:
+        approved_repairs = repairs_allowed(existing) - MAX_REVIEW_REPAIRS
         diff_base = text(existing.get("parent_commit"))
         previous_commit = text(existing.get("merge_commit"))
         attempts = strings(existing.get("review_attempts", [previous_commit]))
@@ -106,6 +123,15 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
             ):
                 raise ExecutionError("repair does not descend from the recorded merge", 3)
             attempts = [*attempts, commit]
+            if approved_repair:
+                approved_repairs += 1
+            if len(attempts) - 1 > MAX_REVIEW_REPAIRS + approved_repairs:
+                raise ExecutionError(
+                    f"{name} already used its {len(attempts) - 2} review repairs; "
+                    "take it to the out-of-plan gate and pass --approved-repair only "
+                    "after the user chooses Retry",
+                    1,
+                )
             previous_scope = obj(existing.get("repair_scope", {}))
             # Keep paths from earlier attempts even when a repair restores their original bytes.
             scope = sorted(
@@ -144,6 +170,7 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         else ""
     )
     paths: list[str] = []
+    changes: list[FileChange] = []
     changed = 0
     risky = unit.get("risk") is True
     risk_parts = {
@@ -168,6 +195,14 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         added, deleted, path = line.split("\t", 2)
         paths.append(path)
         binary = added == "-" or deleted == "-"
+        changes.append(
+            {
+                "path": path,
+                "added": 0 if binary else int(added),
+                "deleted": 0 if binary else int(deleted),
+                "binary": binary,
+            }
+        )
         changed += 0 if binary else int(added) + int(deleted)
         parts = set(re.split(r"[^a-z0-9]+", path.lower()))
         risky = (
@@ -176,6 +211,21 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
             or bool(parts & risk_parts)
             or Path(path).suffix.lower() in {".sql", ".proto", ".graphql"}
         )
+    first_changed = 0
+    if existing is not None:
+        recorded_first = existing.get("first_changed_lines", existing.get("changed_lines"))
+        first_changed = recorded_first if isinstance(recorded_first, int) else 0
+    alerts = size_alerts(
+        {
+            "worktree": worktree,
+            "base": diff_base,
+            "changes": changes,
+            "changed_lines": changed,
+            "first_changed_lines": first_changed if repair_scope else 0,
+        }
+    )
+    if alerts:
+        logging.warning("unit %s needs a size review: %s", name, "; ".join(alerts))
     merge: Object = {
         "unit": name,
         "repo": str(repo),
@@ -189,9 +239,13 @@ def record_merge(store: Store, name: str, worktree: Path, commit: str) -> Object
         "merge_parent": parent,
         "paths": cast(list[Json], scope if repair_scope else paths),
         "changed_lines": changed,
+        "first_changed_lines": first_changed or changed,
+        "size_alerts": cast(list[Json], alerts),
         "risky": risky,
         "review_group": None,
     }
+    if approved_repairs:
+        merge["approved_repairs"] = approved_repairs
     if repair_scope:
         merge["repair_scope"] = repair_scope
     if existing is None or "review_attempts" in existing or repair_scope:
@@ -304,6 +358,13 @@ def group_create(store: Store, repo: Path | None, worktree: Path | None, snapsho
         }
         if "repair_scope" in selected[0]:
             group["repair_scope"] = selected[0]["repair_scope"]
+        oversized = {
+            text(item.get("unit")): item["size_alerts"]
+            for item in selected
+            if strings(item.get("size_alerts", []))
+        }
+        if oversized:
+            group["size_alerts"] = cast(Json, oversized)
         groups[name] = group
         for item in selected:
             item["review_group"] = name
@@ -394,6 +455,13 @@ def evidence_valid(group: Object, evidence: Object) -> None:
         if evidence.get("verdict") == "FAIL":
             raise ExecutionError("review failed", 1)
         raise ExecutionError("invalid review verdict")
+    oversized = obj(group.get("size_alerts", {}))
+    if oversized:
+        size_review = obj(evidence.get("size_review", {}), "size_review")
+        for unit in oversized:
+            report = size_review.get(unit)
+            if not isinstance(report, str) or Path(report).resolve() not in artifact_paths:
+                raise ExecutionError(f"oversized unit {unit} needs its size review artifact", 4)
 
 
 def review_result(store: Store, name: str, evidence: Object) -> Object:
@@ -409,6 +477,15 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
             group["evidence"] = None
             if failure.code == 1:
                 unclaim_group(state, group)
+                merges = obj(state["merges"])
+                left = ", ".join(
+                    f"{unit}={repairs_allowed(merge) - repairs_used(merge)}"
+                    for unit in strings(group.get("units"))
+                    for merge in [obj(merges.get(unit))]
+                )
+                error = ExecutionError(
+                    f"{failure}; repairs left: {left} (0 means the out-of-plan gate)", 1
+                )
         else:
             group["status"] = "passed"
             group["evidence"] = evidence

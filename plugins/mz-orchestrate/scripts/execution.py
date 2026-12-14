@@ -39,6 +39,7 @@ def parser() -> argparse.ArgumentParser:
     merge.add_argument("--unit", required=True)
     merge.add_argument("--worktree", type=Path, required=True)
     merge.add_argument("--commit", required=True)
+    merge.add_argument("--approved-repair", action="store_true")
     group = commands.add_parser("group")
     scope = group.add_mutually_exclusive_group(required=True)
     scope.add_argument("--repo", type=Path)
@@ -80,7 +81,9 @@ def main() -> int:
         elif args.command == "ready":
             output = ready(store)
         elif args.command == "record-merge":
-            output = record_merge(store, args.unit, args.worktree, args.commit)
+            output = record_merge(
+                store, args.unit, args.worktree, args.commit, args.approved_repair
+            )
         elif args.command == "group":
             output = group_create(store, args.repo, args.worktree, args.snapshot_path)
         elif args.command == "review-result":
