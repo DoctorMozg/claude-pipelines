@@ -14,7 +14,7 @@ The test reviewer reads only the affected scope: the changed tests and the tests
 
 Reopen full review for both roles, without repair mode, when the repair changes a shared fixture, config, dependency or the plan.
 
-Also reopen full review when a recorded hash is stale or when the impact cannot be bounded, including when a role returns `STATUS: BLOCKED` asking for it.
+Also reopen full review when a recorded hash is stale, meaning an input hash in the caller's latest `test_author` receipt or a hash binding a check log to the reviewed tests no longer matches the bytes under review, or when the impact cannot be bounded, including when a role returns `STATUS: BLOCKED` asking for it.
 
 A reopened round counts against the same cap of three rounds.
 
@@ -27,3 +27,5 @@ Run the mechanical checks before each repair round dispatch too. Mechanical fail
 Each reviewer's short reply must carry its isolation, `VERDICT:` and `STATUS:` lines, because the gate reads them.
 
 After round three, the caller's finding-specific confirmation applies unchanged. A scoped repair round within the cap does not widen it.
+
+That confirmation needs round three itself to be a full review by both roles, so after a bounded round three it is unavailable and the ordinary blocker applies; earlier full rounds do not count.

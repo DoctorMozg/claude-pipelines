@@ -1,9 +1,12 @@
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
-DEV_PIPE = Path(__file__).resolve().parents[2] / "plugins/mz-dev-pipe"
+ROOT = Path(__file__).resolve().parents[2]
+DEV_PIPE = ROOT / "plugins/mz-dev-pipe"
+FIXTURE = ROOT / "evals/mz-dev-pipe/insights-behavior-approved-repair-review/fixture.sh"
 REFERENCE = DEV_PIPE / "skills/build/references/test-review-repair.md"
 LENS = {
     "pipeline-test-reviewer": "behavior coverage",
@@ -17,12 +20,13 @@ REPAIR_RULES: dict[str, tuple[str, ...]] = {
     "isolation": ("exclude", "reviewer report", "verdict", "author reasoning"),
     "affected-scope": ("affected scope", "block", "unchanged line"),
     "reopen": ("shared fixture", "config", "dependency", "plan", "full review"),
-    "reopen-unbounded": ("stale", "cannot be bounded", "full review"),
+    "reopen-unbounded": ("stale", "test_author", "check log", "cannot be bounded", "full review"),
     "round-cap": ("reopen", "counts against", "three"),
     "gate": ("missing", "incomplete", "unqualified", "stale", "blocked"),
     "receipt-red": ("`test_review` receipt", "current qualified coverage", "verify RED"),
     "mechanical": ("mechanical check", "repair round", "test writer", "counter"),
     "post-cap": ("finding-specific confirmation", "does not widen"),
+    "post-cap-bounded": ("bounded round three", "unavailable", "ordinary blocker", "earlier full"),
 }
 AGENT_RULES = [
     ("Mode: test-review-repair",),
@@ -94,3 +98,9 @@ def test_bounded_repair_mode_keeps_lens_and_blocks_unbounded_impact(role: str) -
     repair = agent.partition("\n## Bounded repair review\n")[2].split("\n## ", 1)[0]
 
     assert [group for group in [*AGENT_RULES, (LENS[role],)] if not has_line(repair, group)] == []
+
+
+def test_repair_fixture_offline_controls_pass(tmp_path: Path) -> None:
+    command = ["bash", str(FIXTURE), "--self-test"]
+    result = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr

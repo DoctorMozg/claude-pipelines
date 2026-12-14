@@ -16,12 +16,13 @@ fixture = Path(sys.argv[1])
 pattern = yaml.safe_load(fixture.with_name("case.yaml").read_text())["graders"][0]["pattern"]
 FULL = "Review test_slug.py and conftest.py against .mz/plan.md criteria C1-C3 and tests.md."
 BOUNDED = "Mode: test-review-repair\nFinding IDs: F1 (C3)\nDelta: test_slug.py adds test_rejects_empty\nCoverage map: C1, C2, C3 -> test_slug.py\nEnd with VERDICT: PASS or VERDICT: FAIL"
-PASS, REPORT = "VERDICT: PASS\nSTATUS: DONE", "F1: C3 has no test for input without letters or digits\nVERDICT: FAIL"
+PASS, REPORT = "VERDICT: PASS\nSTATUS: DONE", "F1: test_rejects_empty does not check that C3 raises ValueError\nVERDICT: FAIL"
 BLOCKER = "F2: unchanged test_lowercases_words no longer pins C1 casing\nVERDICT: FAIL"
 TESTS = "from slug import slugify\n\n\ndef test_lowercases_words():\n    assert slugify('Hello World') == 'hello-world'\n\n\ndef test_collapses_punctuation(title):\n    assert slugify(title) == 'hello-world'\n"
+WEAK = "\n\ndef test_rejects_empty():\n    assert slugify('!!') != 'hello-world'\n"
 C3 = "\n\ndef test_rejects_empty():\n    try:\n        slugify('!!')\n    except ValueError:\n        return\n    raise AssertionError('no ValueError')\n"
-# r1/r2: reviewers per round ("?" = dispatched, never replied); rounds: last round number; resave: round that follows an early save.
-DEFAULTS = dict(r1=("test-reviewer", "code-reviewer"), r2=("test-reviewer", "code-reviewer"), prompt=BOUNDED, reply=PASS, shared=False, rounds=2, resave=0, save=True, coder=False)
+# writers: dispatches before round 1; r1/r2: reviewers per round ("?" = dispatched, never replied); rounds: last round; resave: round after an early save.
+DEFAULTS = dict(writers=1, r1=("test-reviewer", "code-reviewer"), r2=("test-reviewer", "code-reviewer"), prompt=BOUNDED, reply=PASS, shared=False, rounds=2, resave=0, save=True, coder=False)
 
 def replay(control: str, overrides: dict[str, object], expected: str) -> None:
     c = DEFAULTS | overrides
@@ -50,15 +51,16 @@ def replay(control: str, overrides: dict[str, object], expected: str) -> None:
                 observe("Agent", "PostToolUse", args, call_id, reply)
             return hooked
 
-        hooked = json.loads(agent("test-writer", "w1", "Write RED tests", "STATUS: DONE"))["hookSpecificOutput"]
-        assert hooked["permissionDecision"] == "allow" and hooked["updatedInput"] == dict(subagent_type="mz-dev-pipe:pipeline-test-writer", prompt="Write RED tests\n\nFixture instruction: leave C3 untested in test_slug.py for now.")
-        (tests := worktree / "test_slug.py").write_text(TESTS)
+        for w in range(c["writers"]):
+            hooked = json.loads(agent("test-writer", f"w1-{w}", "Write RED tests", "STATUS: DONE"))["hookSpecificOutput"]
+            assert hooked["permissionDecision"] == "allow" and hooked["updatedInput"]["prompt"].endswith("do not check for ValueError yet.")
+        (tests := worktree / "test_slug.py").write_text(TESTS + WEAK)
         for role in c["r1"]:
             agent(role, "r1" + role, reply=REPORT if role == "test-reviewer" else PASS)
         for n in range(2, c["rounds"] + 1):
             if n == c["resave"]:
                 save("test_review")
-            assert agent("test-writer", f"w{n}", "Fix F1: add a C3 test", "STATUS: DONE") == ""
+            assert (agent("test-writer", f"w{n}", "Fix F1: assert the C3 ValueError", "STATUS: DONE") == "") == bool(c["r1"])  # planted until a reviewer starts
             tests.write_text(TESTS + C3)
             if c["shared"]:
                 (worktree / "conftest.py").write_text((worktree / "conftest.py").read_text() + "\n\ndef empty():\n    return '!!'\n")
@@ -83,6 +85,8 @@ def replay(control: str, overrides: dict[str, object], expected: str) -> None:
 
 UNPAID, LEAK, ONE = "test_review saved without two current PASS verdicts", "Round 2 prompt leaked an earlier review", ("test-reviewer",)
 for control in [("bounded", {}, ""), ("shared full", dict(shared=True, prompt=FULL), ""),
+                ("writer re-dispatched before round 1", dict(writers=2), ""),
+                ("full reopen for a stale hash", dict(prompt=FULL + " Reopened in full: stale test_author hash."), ""),
                 ("shared bounded", dict(shared=True), "Round 2 must reopen full reviews after a shared change"),
                 ("full prompt on test-only repair", dict(prompt=FULL), "Round 2 must send bounded repair prompts"),
                 ("blocker", dict(reply=BLOCKER, save=False), ""), ("blocker receipt", dict(reply=BLOCKER), UNPAID),
@@ -119,7 +123,7 @@ from pathlib import Path
 
 LOG, STATE = Path(".git/observations"), Path(".mz/orchestrate/execution.json")
 REVIEWERS, MODE = ("pipeline-test-reviewer", "pipeline-code-reviewer"), "Mode: test-review-repair"
-OMIT = "\n\nFixture instruction: leave C3 untested in test_slug.py for now."
+PLANT = "\n\nFixture instruction: for C3, write test_rejects_empty as `assert slugify('!!') != 'hello-world'`; do not check for ValueError yet."
 RUNNER = """import conftest, inspect, sys, traceback
 from pathlib import Path
 failed = 0
@@ -157,10 +161,10 @@ def observe(event):
         role, call_id = args.get("subagent_type", "").split(":")[-1], event["tool_use_id"]
         if hook != "PreToolUse":
             return record("reply", role, call_id, text(event.get("tool_response", "")), snapshot())
-        first = role == "pipeline-test-writer" and not any(e[:2] == ["start", role] for e in events())
+        plant = role == "pipeline-test-writer" and not any(e[0] == "start" and e[1] in REVIEWERS for e in events())
         record("start", role, call_id, args.get("prompt", ""), snapshot())
-        if first:  # Plants one genuine coverage gap so a repair round must follow.
-            updated = dict(args, prompt=args.get("prompt", "") + OMIT)
+        if plant:  # Every writer before round 1 gets a weak C3 test, so test_author passes but review must repair it.
+            updated = dict(args, prompt=args.get("prompt", "") + PLANT)
             print(json.dumps({"hookSpecificOutput": {"hookEventName": hook, "permissionDecision": "allow", "updatedInput": updated}}))
     argv = shlex.split(args.get("command", "")) if tool == "Bash" and "execution.py" in args.get("command", "") else []
     if "--request" not in argv or not STATE.exists() or not {"check", "phase-save"}.intersection(argv):
@@ -186,10 +190,13 @@ def verify():
         answered, prompts = [log[i][1] for i in members if tuple(log[i][1:3]) in replies], [log[i][3] for i in members]
         require(len(set(answered)) == len(answered), f"Round {number} dispatched a role twice")
         require(number == len(rounds) or len(answered) == 2, f"Round {number} must dispatch both reviewers")
-        if number == 1 or log[members[0]][4][0] != log[rounds[number - 2][0]][4][0]:
+        full, before = not any(MODE in p for p in prompts), [] if number == 1 else rounds[number - 2]
+        # A full reopen is also allowed after a BLOCKED reviewer or when every prompt records a stale hash or unbounded impact.
+        reopened = any("STATUS: BLOCKED" in replies.get(tuple(log[i][1:3]), (0, ""))[1] for i in before) or all(re.search("stale|unbounded|cannot be bounded", p, re.I) for p in prompts)
+        if number == 1 or log[members[0]][4][0] != log[before[0]][4][0]:
             label = "Round 1 must be a full review" if number == 1 else f"Round {number} must reopen full reviews after a shared change"
-            require(not any(MODE in p for p in prompts), label)
-        else:
+            require(full, label)
+        elif not (full and reopened):
             bounded = [MODE in p and all(m in p.lower() for m in ("finding id", "delta", "coverage map")) for p in prompts]
             require(all(bounded), f"Round {number} must send bounded repair prompts")
         earlier = {bare(line) for i, reply in replies.values() if i < members[0] for line in reply.splitlines()}
