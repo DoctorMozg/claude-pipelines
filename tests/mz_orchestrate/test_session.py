@@ -1,8 +1,10 @@
+import hashlib
 import json
 import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -17,13 +19,23 @@ BASH = shutil.which("bash") or "/bin/bash"
 # Records a run's arguments, working directory and stdin; answers agents, stop and purge from env.
 FAKE_CLAUDE = """#!/usr/bin/env bash
 case $1 in
+auth)
+  printf '%s' '{"loggedIn":true,"email":"worker@example.invalid","orgId":"org-1",' \\
+    '"configDirectory":"/account/config","apiProvider":"firstParty","authMethod":"claude.ai"}'
+  exit 0
+  ;;
 agents) printf '%s' "${FAKE_AGENTS:-[]}"; exit 0 ;;
 stop) echo "$2" >> "$FAKE_LOG.stopped"; exit "${FAKE_STOP_EXIT:-0}" ;;
 purge) echo "$*" >> "$FAKE_LOG.purged"; echo "${FAKE_PURGE_OUT:-}"; exit "${FAKE_PURGE_EXIT:-0}" ;;
 esac
 printf '%s\\n' "$@" > "$FAKE_LOG.args"
 pwd > "$FAKE_LOG.cwd"
+printf '%s' "${MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION:-}" > "$FAKE_LOG.connectivity"
 [ "$1" = --bg ] || cat > "$FAKE_LOG.stdin"
+if [ -n "${FAKE_RECOVERY_ENTRY:-}" ]; then
+  printf '%s' "${MZ_ORCHESTRATE_RECOVERY_ENVELOPE:-}" > "$FAKE_LOG.envelope"
+  bash "$FAKE_RECOVERY_ENTRY" recovery-entry > "$FAKE_LOG.phase" || exit "$?"
+fi
 printf '%s' "$FAKE_OUTPUT"
 exit "${FAKE_EXIT:-0}"
 """
@@ -62,7 +74,10 @@ def run(tmp_path: Path, log: Path) -> Run:
     fake.chmod(0o755)
 
     def _run(
-        *args: str | Path, code: int = 0, env: dict[str, str] | None = None
+        *args: str | Path,
+        code: int = 0,
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         full_env = os.environ | {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -72,9 +87,11 @@ def run(tmp_path: Path, log: Path) -> Run:
         result = subprocess.run(
             [BASH, str(SCRIPT), *map(str, args)],
             env=full_env | (env or {}),
+            cwd=cwd,
             capture_output=True,
             text=True,
             check=False,
+            timeout=15,
         )
         assert result.returncode == code, result.stderr
         return result
@@ -466,6 +483,270 @@ class TestRecover:
 
         assert diagnostic in result.stderr
         assert not log.with_suffix(".args").exists()
+
+    @pytest.fixture
+    def connectivity(self, retained: tuple[Path, Path], envelope: Path, repo: Path) -> Path:
+        worktree, receipt = retained
+        receipt.unlink()
+        base = subprocess.check_output(
+            ["git", "-C", str(worktree), "rev-parse", "HEAD"], text=True, timeout=15
+        ).strip()
+        skill = "mz-dev-pipe:build"
+        unit = {
+            "id": "WU-1",
+            "kind": "change",
+            "skill": skill,
+            "repo": str(repo),
+            "base_commit": base,
+            "spec": "Add test.pending.",
+            "owns": ["test.pending"],
+            "verify": "test -f test.pending",
+            "depends_on": [],
+        }
+        contract = envelope.with_name("approved.contract.json")
+        dag = envelope.with_name("dag.json")
+        dag.write_text(json.dumps({"task": "t", "units": [unit]}))
+        handoff = envelope.with_name("handoff.md")
+        handoff.write_text("Add test.pending and verify with test -f test.pending.\n")
+        contract.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "procedure_version": "v1",
+                    "approved": True,
+                    "task": "t",
+                    "unit_id": "WU-1",
+                    "units": [unit],
+                    "source_plan": str(handoff),
+                    "tooling": str(handoff),
+                    "reading_list": [str(handoff)],
+                    "test_strategy": "test -f test.pending",
+                    "helper_path": str(SCRIPT.with_name("execution.py")),
+                    "dag_path": str(dag),
+                }
+            )
+        )
+        authorization = envelope.with_name("connectivity.json")
+        launcher = envelope.parent / "bin/claude"
+        identity = '["worker@example.invalid","org-1","/account/config","firstParty","claude.ai"]'
+        account = hashlib.sha256(f"{launcher}\n\n{identity}\n".encode()).hexdigest()
+        authorization.write_text(
+            json.dumps(
+                {
+                    "kind": "connectivity-v1",
+                    "task": "t",
+                    "unit": "WU-1",
+                    "repo": str(repo),
+                    "worktree": str(worktree),
+                    "branch": "orch/t/WU-1",
+                    "base_commit": base,
+                    "skill": skill,
+                    "contract_sha256": hashlib.sha256(contract.read_bytes()).hexdigest(),
+                    "error_code": "ECONNRESET",
+                    "launch_id": "original-launch-1",
+                    "account_fingerprint": account,
+                }
+            )
+        )
+        envelope.write_text(
+            "ORCH-UNIT v1\ntask: t\nunit: WU-1\ntitle: Test\nkind: change\n"
+            f"skill: {skill}\nrepo: {repo}\nbase-commit: {base}\nbranch: orch/t/WU-1\n"
+            "deadline: 2099-01-01T00:00:00Z\n"
+            "owns: test.pending\nverify: test -f test.pending\n"
+            f"execution-profile: approved-unit-v1\nexecution-contract: {contract}\n"
+            f"connectivity-authorization: {authorization}\n"
+            "--- spec ---\nAdd test.pending.\nEND ORCH-UNIT\n"
+        )
+        return authorization
+
+    @pytest.mark.parametrize(
+        ("error_code", "prior_phase", "next_phase"),
+        [
+            ("ECONNRESET", "valid", "test_review"),
+            ("EAI_AGAIN", "absent", "test_author"),
+            ("EAI_AGAIN", "stale", "test_author"),
+        ],
+    )
+    def test_authorized_disconnect_starts_fresh_in_the_retained_checkout(
+        self,
+        run: Run,
+        repo: Path,
+        retained: tuple[Path, Path],
+        envelope: Path,
+        log: Path,
+        connectivity: Path,
+        error_code: str,
+        prior_phase: str,
+        next_phase: str,
+    ) -> None:
+        worktree, receipt = retained
+        data = json.loads(connectivity.read_text())
+        connectivity.write_text(json.dumps(data | {"error_code": error_code}))
+        pending = worktree / "test.pending"
+        pending.write_bytes(b"staged\n")
+        subprocess.run(["git", "-C", str(worktree), "add", pending.name], check=True, timeout=15)
+        pending.write_bytes(b"unstaged\n")
+        ignored = worktree / ".mz/phase-evidence"
+        (repo / ".git/info/exclude").write_text(".mz/\n")
+        ignored.write_bytes(b"local evidence\n")
+        out = envelope.with_suffix(".json")
+        if prior_phase != "absent":
+            phase_input = envelope.with_name("phase-input.md")
+            phase_input.write_text("Original test-author input.\n")
+            request = envelope.with_name("phase-request.json")
+            request.write_text(
+                json.dumps(
+                    {
+                        "unit": "WU-1",
+                        "phase": "test_author",
+                        "worktree": str(worktree),
+                        "inputs": [str(phase_input)],
+                        "artifacts": [str(ignored)],
+                        "status": "complete",
+                        "procedure_version": "v1",
+                        "dependency_identity": {},
+                    }
+                )
+            )
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT.with_name("execution.py")),
+                    "--dag",
+                    str(envelope.with_name("dag.json")),
+                    "--state",
+                    str(worktree / ".mz/orchestrate/execution.json"),
+                    "phase-save",
+                    "--request",
+                    str(request),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=15,
+            )
+            if prior_phase == "stale":
+                phase_input.write_text("Updated test-author input.\n")
+
+        result = fields(
+            run(
+                "recover",
+                repo,
+                worktree,
+                "mz-dev-pipe:build",
+                envelope,
+                out,
+                env={"FAKE_RECOVERY_ENTRY": str(SCRIPT)},
+            ).stdout
+        )
+
+        args = log.with_suffix(".args").read_text().splitlines()
+        assert args[:3] == ["-p", "--output-format", "json"]
+        assert {"-w", "--worktree", "-c", "--continue", "-r", "--resume"}.isdisjoint(args)
+        assert log.with_suffix(".cwd").read_text().strip() == str(worktree)
+        assert log.with_suffix(".stdin").read_bytes() == envelope.read_bytes()
+        assert log.with_suffix(".connectivity").read_text() == str(connectivity)
+        assert log.with_suffix(".envelope").read_text() == str(envelope)
+        assert log.with_suffix(".phase").read_text().splitlines() == [f"phase={next_phase}"]
+        assert result == {"worktree": str(worktree), "worktree_branch": "orch/t/WU-1", "exit": "0"}
+        assert not receipt.exists()
+        assert pending.read_bytes() == b"unstaged\n"
+        assert ignored.read_bytes() == b"local evidence\n"
+        assert (
+            subprocess.check_output(
+                ["git", "-C", str(worktree), "show", ":test.pending"], timeout=15
+            )
+            == b"staged\n"
+        )
+
+    @pytest.mark.parametrize("marker", ["absent", "mismatched"])
+    def test_worker_entry_refuses_unbound_launcher_marker(
+        self, run: Run, retained: tuple[Path, Path], envelope: Path, connectivity: Path, marker: str
+    ) -> None:
+        worktree, _ = retained
+        pending = worktree / "test.pending"
+        pending.write_bytes(b"staged\n")
+        subprocess.run(["git", "-C", str(worktree), "add", pending.name], check=True, timeout=15)
+        pending.write_bytes(b"unstaged\n")
+        wrong = envelope.with_name("copied-authorization.json")
+        wrong.write_bytes(connectivity.read_bytes())
+        result = run(
+            "recovery-entry",
+            code=1,
+            cwd=worktree,
+            env={
+                "MZ_ORCHESTRATE_RECOVERY_ENVELOPE": str(envelope),
+                "MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION": ""
+                if marker == "absent"
+                else str(wrong),
+            },
+        )
+
+        assert "authorization" in result.stderr
+        assert result.stdout == ""
+        assert pending.read_bytes() == b"unstaged\n"
+        assert (
+            subprocess.check_output(
+                ["git", "-C", str(worktree), "show", ":test.pending"], timeout=15
+            )
+            == b"staged\n"
+        )
+        assert not (worktree / ".mz/orchestrate/execution.json").exists()
+
+    @pytest.mark.parametrize(
+        "problem",
+        [
+            "absent",
+            "missing-file",
+            "both-kinds",
+            "task",
+            "unit",
+            "repo",
+            "worktree",
+            "branch",
+            "base_commit",
+            "skill",
+            "contract_sha256",
+            "error_code",
+            "launch_id",
+            "account_fingerprint",
+        ],
+    )
+    def test_rejects_invalid_connectivity_authorization(
+        self,
+        run: Run,
+        repo: Path,
+        retained: tuple[Path, Path],
+        envelope: Path,
+        log: Path,
+        connectivity: Path,
+        problem: str,
+    ) -> None:
+        worktree, receipt = retained
+        line = f"connectivity-authorization: {connectivity}\n"
+        if problem == "absent":
+            envelope.write_text(envelope.read_text().replace(line, ""))
+        elif problem == "missing-file":
+            connectivity.unlink()
+        elif problem == "both-kinds":
+            receipt.write_text("{}\n")
+            envelope.write_text(
+                envelope.read_text().replace(line, f"{line}recovery-evidence: {receipt}\n")
+            )
+        else:
+            data = json.loads(connectivity.read_text())
+            value = "0" * 64 if problem.endswith(("sha256", "fingerprint")) else "other"
+            connectivity.write_text(
+                json.dumps(data | {problem: "" if problem == "launch_id" else value})
+            )
+
+        out = envelope.with_suffix(".json")
+        result = run("recover", repo, worktree, "mz-dev-pipe:build", envelope, out, code=1)
+        if problem == "absent":
+            assert "recovery evidence" in result.stderr or "authorization" in result.stderr
+        else:
+            assert "authorization" in result.stderr
+        assert not log.with_suffix(".args").exists()
+        assert not out.exists()
 
 
 UNIT_STATE = """schema_version: 2
