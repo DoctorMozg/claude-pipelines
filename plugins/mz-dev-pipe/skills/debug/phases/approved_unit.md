@@ -27,6 +27,8 @@ Run both fresh qualified test reviews and the RED check exactly as build defines
 
 After validated RED only, dispatch one `pipeline-coder` for the minimal fix. Supply `plan.md`, `context.md`, owns, the failing test names and `red_run.md`. It traces the root cause from the failing test and the spec's symptom, fixes it minimally, edits no tests and records the root cause with file:line plus any non-obvious choice in `decisions.md`. Run GREEN checks through the helper, up to 3 fix-verify cycles, reserving the unit's exact `verify` command for the wrapper. Do not dispatch the optimizer, question review or production code reviewers. Record the production files and the symptom-to-fix map in `implementation.md` and save the `implementation` receipt.
 
+Once GREEN, and before the receipt, run the simplify pass in `<PLUGIN_ROOT>/skills/build/references/simplify-pass.md`, taking green checks through the helper. This also covers every repair that changes production code.
+
 ## verification and return
 
 Follow build's verification and return section: repeat RED on the candidate, run regression, lint/format and type checks through check requests from the supplied tooling, record `checks.md`, mark the unit `verify` as `pending-wrapper`. Return files, root cause, regression test name, RED evidence, checks and decisions with `implementation: implemented`, `review: pending` and `verify: pending-wrapper`. The orchestrator owns grouped production reviews and question review.

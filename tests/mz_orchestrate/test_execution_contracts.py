@@ -149,3 +149,21 @@ def test_orchestrate_supports_multi_vendor_review_panels() -> None:
     assert "FR<final_round>-<ship_index>_<providerInstanceId>_Review" in ship
     assert "corroborated by multiple vendors" in ship
     assert "invoke_subagent" in backends
+
+
+FULL_PROFILE_SIMPLIFY = {
+    "build": "SKILL.md",
+    "debug": "phases/final_verification.md",
+    "polish": "SKILL.md",
+}
+
+
+@pytest.mark.parametrize("skill", sorted(FULL_PROFILE_SIMPLIFY))
+def test_change_units_run_the_simplify_pass_on_both_profiles(skill: str) -> None:
+    pointer = "<PLUGIN_ROOT>/skills/build/references/simplify-pass.md"
+    root = PLUGINS / f"mz-dev-pipe/skills/{skill}"
+    assert pointer in (root / "phases/approved_unit.md").read_text()
+    assert pointer in (root / FULL_PROFILE_SIMPLIFY[skill]).read_text()
+    procedure = (PLUGINS / "mz-dev-pipe/skills/build/references/simplify-pass.md").read_text()
+    assert "code-lens-over-engineering" in procedure
+    assert "repair" in procedure
