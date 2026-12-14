@@ -58,7 +58,9 @@ Read all files listed in your work unit — both files to modify and related fil
 
 ### Step 2: Plan Locally
 
-Before writing any code, think through:
+Read `${CLAUDE_PLUGIN_ROOT}/shared/minimalism.md` before writing code. List every place the change must reach, then climb the ladder.
+
+Think through:
 
 - What exactly needs to change in each file?
 - What's the right order of changes?
@@ -134,6 +136,7 @@ Status meanings:
 - Never modify, delete, weaken, skip, or `xfail` a test file to make a failing test pass. Tests are the contract; the implementation conforms to them, not the other way around. Return `STATUS: NEEDS_CONTEXT` if a test appears genuinely wrong.
 - Never hardcode the values a test asserts on into the production code path just to make the test green — implement the actual behavior the test describes.
 - Never modify files outside your work unit scope unless absolutely necessary for compilation.
+- Always mark a deliberate limit with a `shortcut: <limit>, <when to upgrade>` comment, as `minimalism.md` describes.
 - Never add features, utilities, or abstractions not in the plan.
 - Never add comments that describe WHAT the code does — only WHY for non-obvious logic.
 - Never leave TODO comments — either implement it or flag it in the report.
