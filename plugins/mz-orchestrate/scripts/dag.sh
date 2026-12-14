@@ -402,6 +402,19 @@ requeue)
   # An attempt cut short by a restart or a lost attachment doesn't count toward the retry limit.
   [ $# -eq 1 ] || usage
   require_unit "$1"
+  unit=$(jq -c --arg id "$1" '.units[] | select(.id == $id)' "$dag")
+  branch=$(jq -r '.branch // empty' <<<"$unit")
+  if [ -n "$branch" ]; then
+    repo=$(jq -r '.repo' <<<"$unit")
+    if ! worktrees=$(git -C "$repo" worktree list --porcelain); then
+      echo "dag.sh: could not check worktrees in $repo before requeue of $1" >&2
+      exit 1
+    fi
+    if grep -Fxq -- "branch refs/heads/$branch" <<<"$worktrees"; then
+      echo "dag.sh: cannot requeue $1 while $branch is checked out in $repo" >&2
+      exit 1
+    fi
+  fi
   update --arg id "$1" '.units |= map(if .id == $id
     then .status = "pending" | .attempts = ([(.attempts // 0) - 1, 0] | max) else . end)'
   ;;
