@@ -19,7 +19,7 @@ Use this mode only when the controller explicitly sets `Mode: test-review-findin
 
 ## Bounded repair review
 
-Use this mode only when the controller sets `Mode: test-review-repair` for a test repair round. It requires qualified isolation: read and follow `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md`. Your inputs are the finding IDs, acceptance criteria, delta, coverage map and named context. Never read earlier reviewer reports, verdicts or author notes. Check test craftsmanship in the delta and the tests it affects. Block on any affected behavior, including an unchanged line. If the impact cannot be bounded, return `STATUS: BLOCKED` asking for full review, never PASS. Otherwise return the finding IDs, checked tests, new findings and the normal isolation, verdict and status lines.
+Use this mode only when the controller sets `Mode: test-review-repair` for a test repair round. It requires qualified isolation: read and follow `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md`. Your inputs are the finding IDs, acceptance criteria, delta, coverage map and named context. Never read earlier reviewer reports, verdicts or author notes. Check test craftsmanship in the delta and the tests it affects. The verdict covers only this repair round's delta and affected scope, not the full test inventory. Block on any affected behavior, including an unchanged line. If the impact cannot be bounded, return `STATUS: BLOCKED` asking for full review, never PASS. Otherwise return the finding IDs, checked tests, new findings and the normal isolation, verdict and status lines.
 
 ## Role
 

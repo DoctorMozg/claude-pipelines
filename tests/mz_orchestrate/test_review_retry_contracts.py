@@ -24,6 +24,14 @@ REPAIR_RULES: dict[str, tuple[str, ...]] = {
     "round-cap": ("reopen", "counts against", "three"),
     "gate": ("missing", "incomplete", "unqualified", "stale", "blocked"),
     "receipt-red": ("`test_review` receipt", "current qualified coverage", "verify RED"),
+    "bounded-coverage": (
+        "bounded",
+        "covers only",
+        "affected scope",
+        "latest full qualified coverage",
+        "unchanged since",
+        "round mode",
+    ),
     "mechanical": ("mechanical check", "repair round", "test writer", "counter"),
     "post-cap": ("finding-specific confirmation", "does not widen"),
     "post-cap-bounded": ("bounded round three", "unavailable", "ordinary blocker", "earlier full"),
@@ -33,6 +41,7 @@ AGENT_RULES = [
     ("review-isolation.md",),
     ("earlier", "report", "verdict", "author notes"),
     ("block", "affected", "unchanged line"),
+    ("verdict covers only", "repair round"),
     ("cannot be bounded", "STATUS: BLOCKED", "full review", r"\b(no|never|not)\b.{0,40}PASS"),
 ]
 
