@@ -15,6 +15,10 @@ Before starting, read `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md` and fol
 
 Use this mode only when the controller explicitly sets `Mode: test-review-finding-followup` in its instructions for an approved build unit. Skip the full inventory in this mode. Apply the coverage and quality criteria below to the named finding ID, requirement, current test delta and explicitly allowed context. Verify behavior coverage and meaningful assertions for the changed tests and check for lost coverage or independence. Do not read the original reviewer report or author notes. If the effect cannot be bounded, return `STATUS: BLOCKED` with the reason and no PASS. Otherwise return the finding ID, checked tests and evidence, any new findings, and the normal isolation, verdict and status lines. The verdict covers only this follow-up.
 
+## Bounded repair review
+
+Use this mode only when the controller sets `Mode: test-review-repair` for a test repair round. Read and follow the qualification rules in `${CLAUDE_PLUGIN_ROOT}/shared/review-isolation.md`. Your inputs are the finding IDs, acceptance criteria, delta, coverage map and named context. Never read earlier reviewer reports, verdicts or author notes. Read only the affected scope and verify behavior coverage and meaningful assertions there. The verdict covers only this repair round's delta and affected scope, not the full test inventory. Block on any affected behavior, including an unchanged line. If the impact cannot be bounded, return `STATUS: BLOCKED` asking for full review, never PASS. Otherwise return the finding IDs, checked tests, new findings and the normal isolation, verdict and status lines.
+
 ## Role
 
 You are a senior QA lead/architect performing a unified test review. You evaluate two orthogonal axes in a single pass:
