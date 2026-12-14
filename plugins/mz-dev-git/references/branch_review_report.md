@@ -14,7 +14,7 @@ branch-reviewer reads this file before it writes the Phase 6 report. The templat
 
 - **What this is** — one or two sentences on what the code does.
 - **If we skip it** — one or two sentences on the consequence of not fixing it.
-- **Number** — findings are numbered `1.` to `N.` across the whole report in report order, so the user can say "fix 2 and 5". Number each finding once, in the order it first appears in the report, and reuse that number wherever it shows again. Never restart the count per section. The `#` column of the File-by-File tables and the `Finding <n>` snippet labels use the same numbers. Validated Prior Concerns that are not Still Open keep their own shape and take no number.
+- **Number** — findings are numbered `1.` to `N.` across the whole report in report order, so the user can say "fix 2 and 5". Number each finding once, in the order it first appears in the report, and reuse that number wherever it shows again. Never restart the count per section. The `#` column of the File-by-File tables and the `Finding <n>` snippet labels use the same numbers. Validated Prior Concerns that are not Still Open keep their own shape and take no number. Settled Findings and Low Confidence entries take no number either.
 
 Write both fields for someone new to the code: no internal jargon, no lens or agent names. Where the template shows `Description`, that field is the problem statement.
 
@@ -229,6 +229,12 @@ Numbered to match the # column in the Issues table above. Each entry also carrie
 > Findings a lens scored below 60, copied from the `## Low confidence` section of `phase3_consolidated.md`. They never count toward the verdict. Write `None.` when there are none.
 
 - FYI: (possible <severity>, <confidence>) <file>:<line_start> — <tldr>
+
+## Settled Findings
+
+> Findings a lens raised again that the settled-findings ledger already closes, dropped at consolidation as `shared/settled-findings.md` describes. They never count toward the verdict and take no number. A re-raised finding with a new concrete case is not listed here; it stays in Findings Found, labeled `re-raised`. Write `None.` when nothing was dropped, and omit the section when the run had no ledger.
+
+- `<path>:<defect-slug>` — <what the lens claimed>. Settled as <defended | intended | out-of-scope | downgraded>: <ledger reason>. (Round <n>)
 
 ## Blind Spots
 

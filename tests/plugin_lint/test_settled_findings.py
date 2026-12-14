@@ -32,6 +32,10 @@ class TestSettledFindings:
         )
         assert "re-raised" in text, f"{consumer} must keep re-raised findings visible"
 
+    def test_branch_report_lists_dropped_findings(self) -> None:
+        template = PLUGINS_DIR / "mz-dev-git/references/branch_review_report.md"
+        assert "## Settled Findings" in template.read_text(encoding="utf-8")
+
     def test_reviewers_never_read_the_ledger(self) -> None:
         reviewers = sorted({path for glob in REVIEWER_GLOBS for path in PLUGINS_DIR.glob(glob)})
         assert reviewers, "reviewer globs matched nothing"

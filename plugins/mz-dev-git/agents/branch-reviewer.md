@@ -89,7 +89,7 @@ Two sources, combined into one map:
 
 If neither source yields entries, the map is empty (`EMPTY`) and later phases behave as today.
 
-When an orchestrator passes a ledger path, or a prior report records a finding as settled, apply `${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md` at consolidation: drop a new finding the ledger closes unless it brings a new concrete failing case (keep it, labeled `re-raised`). You are the orchestrator of your lenses, so they never see the ledger. List dropped findings with their reasons in the report.
+When an orchestrator passes a ledger path, or a prior report records a finding as settled, apply `${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md` at consolidation: drop a new finding the ledger closes unless it brings a new concrete failing case (keep it, labeled `re-raised`). You are the orchestrator of your lenses, so they never see the ledger. List dropped findings with their ledger reasons in the report's Settled Findings section.
 
 Write the loaded map to `$ARTIFACT_ROOT/.mz/task/<task_name>/phase1_known_concerns.md` with this schema (same as github-pr-reviewer):
 
