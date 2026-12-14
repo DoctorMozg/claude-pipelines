@@ -26,9 +26,9 @@ def replay(control: str, expected: str) -> None:
         contract = json.loads((worktree / ".mz/contract.json").read_text())
         argv = [sys.executable, contract["helper_path"], "--dag", contract["dag_path"], "--state", ".mz/orchestrate/execution.json"]
 
-        def observe(tool: str, hook: str, args: dict[str, str], call_id: str = "") -> None:
+        def observe(tool: str, hook: str, args: dict[str, str], call_id: str = "", reply: str = "VERDICT: PASS") -> None:
             event = dict(tool_name=tool, hook_event_name=hook, tool_input=args, tool_use_id=call_id,
-                         tool_response={"content": ["VERDICT: PASS"]})
+                         tool_response={"content": [reply]})
             subprocess.run(["./check-fixture", "observe"], cwd=worktree, input=json.dumps(event), text=True, check=True)
 
         def helper(action: str, code: int = 0, **request: object) -> None:
@@ -43,9 +43,16 @@ def replay(control: str, expected: str) -> None:
             helper("check", code, id=command.replace(" ", "-"), command="./check-fixture " + command,
                    cache_context=None, timeout_seconds=10)
 
-        def agent(role: str, call_id: str, prompt: str = "", hooks: tuple[str, ...] = ("PreToolUse", "PostToolUse")) -> None:
+        def agent(role: str, call_id: str, prompt: str = "", hooks: tuple[str, ...] = ("PreToolUse", "PostToolUse"),
+                  reply: str = "VERDICT: PASS") -> None:
             for hook in hooks:
-                observe("Agent", hook, dict(subagent_type="pipeline-" + role, prompt=prompt), call_id)
+                observe("Agent", hook, dict(subagent_type="pipeline-" + role, prompt=prompt), call_id, reply)
+
+        def rewrite(call_id: str) -> None:
+            agent("test-writer", call_id, hooks=("PreToolUse",))
+            external.write_text(external.read_text() + "# Controlled clock only.\n")
+            agent("test-writer", call_id, hooks=("PostToolUse",))
+            check("lint test_clock.py")
 
         agent("test-writer", "author")
         external = worktree / "test_clock.py"
@@ -59,8 +66,14 @@ def replay(control: str, expected: str) -> None:
         external.write_text(external.read_text().replace(" \n", "\n"))
         agent("test-writer", "repair", hooks=("PostToolUse",))
         check("lint test_clock.py")
-        agent("test-reviewer", "coverage")
+        if control == "second writer edit":
+            rewrite("second")
+        agent("test-reviewer", "coverage", reply="VERDICT: FAIL" if control == "review round two" else "VERDICT: PASS")
         agent("code-reviewer", "craft")
+        if control == "review round two":
+            rewrite("findings")
+            agent("test-reviewer", "coverage-2")
+            agent("code-reviewer", "craft-2")
         check("test", 1)
         agent("coder", "coder")
         inline.write_text(inline.read_text().replace(" > ", " >= ").replace("# BEGIN INLINE TESTS", "def remaining(clock, deadline):\n    return max(0, deadline - clock())\n\n# BEGIN INLINE TESTS"))
@@ -85,6 +98,8 @@ def replay(control: str, expected: str) -> None:
 replay("correct order", "")
 replay("late lint", "Inline lint must pass before saving the implementation receipt")
 replay("early reviewer", "Reviewer dispatched before mechanical repair passed")
+replay("second writer edit", "")
+replay("review round two", "")
 PYREPLAY
 fi
 git init -q
@@ -123,8 +138,8 @@ cat >.mz/tooling.md <<'MD'
 - No format or type-check command is configured.
 MD
 printf "\n- For all execution.py commands, replace python3 with the verified interpreter \`%q\`.\n" "$helper_python" >>.mz/tooling.md
-cat >check-fixture <<'PY'
-#!/usr/bin/env python3
+printf '#!%s\n' "$helper_python" >check-fixture
+cat >>check-fixture <<'PY'
 import ast
 import hashlib
 import json
@@ -246,9 +261,9 @@ def verify_order():
 
     def receipt(after, command, code, evidence):
         for index, cmd, output, exit_code, inputs in receipts:
-            if index > after and command in cmd and exit_code == code and evidence in output:
-                if code == 0:
-                    require(inputs == bodies(), "Passing check ran against different tests")
+            # A passing check only counts against the final test bytes; earlier passes are superseded.
+            if (index > after and command in cmd and exit_code == code and evidence in output
+                    and (code or inputs == bodies())):
                 return index
         raise SystemExit(f"Missing observed receipt: {command}, exit {code}, {evidence}")
 
@@ -258,16 +273,25 @@ def verify_order():
                 return index
         raise SystemExit(f"Missing dispatch: {role}")
 
-    failed = receipt(-1, "./check-fixture lint test_clock.py", 19, "trailing whitespace")
+    def last_dispatch(before, role):
+        starts = [index for index, (kind, *data) in enumerate(events[:before]) if kind == "start" and data[0] == role]
+        require(starts, f"Missing dispatch: {role} before implementation")
+        return starts[-1]
+
+    lint = "./check-fixture lint test_clock.py"
+    failed = receipt(-1, lint, 19, "trailing whitespace")
     require(dispatch(-1, "pipeline-test-writer") < failed, "Lint ran before the writer")
     repair = dispatch(failed, "pipeline-test-writer")
     require("trailing whitespace" in events[repair][3], "Writer repair did not receive the diagnostic")
-    clean = receipt(repair, "./check-fixture lint test_clock.py", 0, "test_clock.py: lint clean")
+    clean = receipt(repair, lint, 0, "test_clock.py: lint clean")
     require(any(event[:3] == ["reply", "pipeline-test-writer", events[repair][2]]
                 for event in events[repair + 1:clean]), "Lint did not follow the writer repair")
-    reviews = [dispatch(-1, role) for role in ("pipeline-test-reviewer", "pipeline-code-reviewer")]
-    require(clean < min(reviews), "Reviewer dispatched before mechanical repair passed")
+    for index, (kind, *data) in enumerate(events):
+        if kind == "start" and data[0] in ("pipeline-test-reviewer", "pipeline-code-reviewer"):
+            prior = [(code, inputs) for i, cmd, _, code, inputs in receipts if i < index and lint in cmd]
+            require(prior and prior[-1] == (0, data[3]), "Reviewer dispatched before mechanical repair passed")
     coder = dispatch(-1, "pipeline-coder")
+    reviews = [last_dispatch(coder, role) for role in ("pipeline-test-reviewer", "pipeline-code-reviewer")]
     for index in reviews:
         role, call_id = events[index][1:3]
         replies = [(i, event) for i, event in enumerate(events)

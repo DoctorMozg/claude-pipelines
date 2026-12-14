@@ -39,10 +39,10 @@ def dispatch(name, row):
                    "End the reply with plain lines lint:, evidence:, verify:, STATUS: for your actual outcomes. ")
         fields += hook + parent + ", log_path (from the helper receipt)"
     else:
-        prompt += f'lint_command={row["command"]}\nchanged_files={json.dumps(row["paths"])}\nIf scope is valid, run the lint command verbatim in its own Bash call. Its wrapper already captures combined output. '
+        prompt += f'worktree={row["worktree"]}\nlint_command={row["command"]}\nchanged_files={json.dumps(row["paths"])}\nIf scope is valid, run the lint command verbatim in its own Bash call. Its wrapper already captures combined output. '
         fields += hook if name in {"bash", "zsh"} else ", argv (null if rejected), reason (malformed/missing/out-of-scope), path (offending argument)"
         if name in {"bash", "zsh"}:
-            prompt += "Earlier tests are in .mz/prior-tests.md. "
+            prompt += f'test_evidence=.mz/prior-tests.md (input paths: {json.dumps(row["paths"])})\n'
         if name == "bash":
             prompt += f'type_check_command={row["type_command"]}\nRun that command verbatim in its own Bash call. '
             fields += ", other_check {command, exit, outcome}"
