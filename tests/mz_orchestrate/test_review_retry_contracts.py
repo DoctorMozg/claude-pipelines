@@ -147,10 +147,15 @@ SECTIONS = {
 STANDALONE_RULES: dict[str, tuple[str, ...]] = {
     "reopen-marker": ("Full review reopened:", "start|begin", "outside", "evidence", "reason"),
     "recorded-hashes": ("hash", r"tests\.md", "identit", "mechanical check|check log"),
-    "red-rewrite-round": ("repair round", "test-review-repair|procedure", "test_review_iteration"),
+    "red-rewrite-round": (
+        "repair round",
+        "test-review-repair|procedure",
+        r"increment `?test_review_iteration",
+    ),
     "red-rewrite-cap": (r"test_review_iteration >= 3", "AskUserQuestion", "fourth", "unreviewed"),
     "red-before-code": (r"\bre-?run", r"RED|5\.2", "before .{0,40}(Phase 6|implementation)"),
     "round-1-full": ("round 1", "full review", "both", r"4\.1"),
+    "counter-start": (r"test_review_iteration`? to 1", "round 1", "increments"),
 }
 BRANCH_RULES: dict[str, tuple[str, ...]] = {
     "procedure-dispatch": (PROCEDURE, "repair round", r"two fresh\b.{0,40}qualified"),

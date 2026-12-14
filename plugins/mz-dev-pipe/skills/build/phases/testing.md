@@ -69,7 +69,7 @@ ______________________________________________________________________
 
 **Goal**: Ensure tests are comprehensive, high-quality, and actually validate the behavior the plan promises — before the coder ever sees them.
 
-Initialize `test_review_iteration` once and preserve it across Phase 5 rewrites.
+Initialize `test_review_iteration` to 1 for round 1, once, and preserve it across Phase 5 rewrites. Every later review round, including one after a Phase 5 rewrite, increments it first.
 
 Round 1 is a full review by both roles through 4.1 and 4.2. Every later round is a repair round from 4.2.
 
@@ -239,7 +239,7 @@ The following tests passed against zero implementation, which means they assert 
 Rewrite each of these tests so they assert the actual behavior the plan promises. Do not stub the production code. Do not weaken assertions. Re-run will verify they now FAIL.
 ```
 
-- After any rewrite, review it as a Phase 4 repair round under the `test-review-repair.md` procedure, counted in `test_review_iteration` within the same budget, then rerun 5.2 before any Phase 6 implementation. Carry forward the RED and review retry counters.
+- After any rewrite, increment `test_review_iteration` and review it as a Phase 4 repair round under the `test-review-repair.md` procedure, within the same budget, then rerun 5.2 before any Phase 6 implementation. Carry forward the RED and review retry counters.
 - If `test_review_iteration >= 3` when a rewrite is ready, run no fourth review round and don't rerun RED on the unreviewed rewrite: escalate via AskUserQuestion with the rewrite and the unexpected-pass list, as 4.2 does at its cap.
 
 **If `red_iteration >= MAX_RED_ITERATIONS` and tests still unexpectedly pass**: escalate via AskUserQuestion with the unexpected-pass list and plan excerpts. Do not proceed to Phase 6 — silently broken tests defeat the entire pipeline.
