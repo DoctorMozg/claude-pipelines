@@ -67,7 +67,7 @@ For each function/block that was added or modified:
 1. **Race conditions** — shared mutable state, TOCTOU issues, thread safety
 1. **API misuse** — wrong method signatures, deprecated APIs, incorrect parameter order
 1. **Copy-paste errors** — duplicated code with incomplete modifications
-1. **Boundary conditions** — empty inputs, max values, zero, negative numbers
+1. **Boundary conditions** — empty inputs, max values, zero, negative numbers. At every limit the change touches, try the values just below and just above it, and check each result against the rule the code itself follows, not only against the ticket's examples.
 
 ### Step 4: Security Check
 
@@ -98,6 +98,8 @@ In a test-only craftsmanship review, require bounded waits and a controlled cloc
 1. No AI residue in lines this change added: signatures (`Generated with Claude Code`), pipeline or plan markers (`Phase 3:`, "per the plan") and comments that restate the code. A signature or marker is `Critical:`, since the run left it; a restating comment is `Nit:`
 1. DRY — no duplicated logic
 1. Appropriate logging at decision points
+1. Assumed load — find the expected load in the repo (README, deploy config, entry points): one person running a script, or many users and processes at once. Judge scale findings against that load, and state which load you assumed in the output. A scale problem that only appears far above the expected load is at most `FYI:`.
+1. Marked shortcuts — code marked with a `shortcut: <limit>, <upgrade trigger>` comment is a deliberate decision, not a finding, unless the expected load already crosses the named limit. A marker that names no limit or no trigger may be reported as `Nit:`.
 
 ## Confidence Scoring
 
