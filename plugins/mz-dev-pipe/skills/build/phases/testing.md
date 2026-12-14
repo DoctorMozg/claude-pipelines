@@ -81,14 +81,6 @@ Move a check to first GREEN only when every diagnostic it reports names a planne
 
 Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. Count writer re-dispatches per test phase against `MAX_MECHANICAL_REPAIRS`, independently of review and RED rounds, and write `mechanical_repair_count` to `state.md` after each re-dispatch. Block if a required check remains unavailable or still fails after the last allowed repair, and report the last diagnostic. Keep logs and repair notes outside the reviewers' allowed inputs.
 
-### Mechanical checks
-
-Before the first pair and after each test-writer edit, resolve applicable lint, format, type and other mechanical checks from tooling.md. Scope them to the authored tests and their changed test inputs. Reuse Phase 8.2's scoped runner dispatch and validated separate path arguments, with a test-phase output path. Approved units execute through their check requests instead. Record hook applicability, exact commands, full log paths, exits and checked input identities. Run check-only tools where a fixer cannot be confined to the test writer's ownership.
-
-Move a check to first GREEN only when every diagnostic it reports names a planned missing production symbol in an in-module test; send its other diagnostics to the test writer now. Validate syntax and other independent checks now. Document the exact test, symbol, check and diagnostic that justify deferral in tests.md. A syntax, tooling or fixture failure cannot justify deferral. Verify the missing-symbol failure on RED with the normal test command.
-
-Send actual mechanical failures and unexpected fixer changes back to the test writer with the diagnostic and allowed test paths. Recheck the rewritten bytes before either reviewer is dispatched. Count writer re-dispatches per test phase against `MAX_MECHANICAL_REPAIRS`, independently of review and RED rounds, and write `mechanical_repair_count` to `state.md` after each re-dispatch. Block if a required check remains unavailable or still fails after the last allowed repair, and report the last diagnostic. Keep logs and repair notes outside the reviewers' allowed inputs.
-
 ### 4.1 Parallel reviews
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` and qualify both reviewers for their explicit plan and test inputs before dispatch. Use fresh instances, never forks or resumes. Finish both independent reviews before reporting isolation failures; neither an unavailable reviewer nor an unqualified PASS satisfies this test gate.
