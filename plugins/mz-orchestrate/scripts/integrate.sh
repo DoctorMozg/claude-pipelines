@@ -238,9 +238,15 @@ cleanup)
       fail "$root is not on the expected branch $branch; keeping it"
     fi
 
+    # Cleanup callers must wait for the worker to stop writing.
     status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all --ignored --ignore-submodules=none 2>&1) ||
       fail "could not inspect files in $root: $status"
     [ -z "$status" ] || fail "$root did not report a clean status; keeping it"
+    # Both status and worktree removal can miss edits hidden by index flags.
+    index_entries=$(git -C "$root" ls-files -v 2>&1) || fail "could not inspect index flags in $root: $index_entries"
+    if grep -qE '^[[:lower:]S] ' <<<"$index_entries"; then
+      fail "$root has tracked files hidden by index flags; keeping it"
+    fi
     # Superproject status can miss ignored files inside populated submodules.
     submodules=$(git -C "$root" submodule foreach --quiet 'echo populated' 2>&1) ||
       fail "could not inspect submodules in $root: $submodules"
