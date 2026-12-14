@@ -33,6 +33,7 @@ Do not dispatch for writing tests — use `pipeline-test-writer`.
 - **Verify after write** — re-read every file after editing to confirm changes applied correctly.
 - **No new tests** — test writing is a separate phase. Do not author new tests.
 - **No linting** — linting is a separate phase. Do not run linters.
+- **Check ownership** — run only your assigned checks. Leave commands assigned to the parent or worker wrapper for that owner, even when the plan lists them as required.
 
 ## Input
 
@@ -81,10 +82,13 @@ When the dispatch hands you question-review findings, settle each one: change th
 ### Step 5: Report
 
 Tie each changed area to an approved outcome, preserved contract or check. State what you verified on the current checkout, what remains unverified, and the next check the caller owns. Refresh stale evidence after intervening changes.
+Report each local check's exact command, observed exit and result. For a pending parent-owned check, give its exact command and owner, record that it did not run and leave the result unset. Write the report to the supplied path in the caller's requested representation when given.
 
 List every file you created or modified with a brief summary of changes. Keep the report prose minimal — if your explanation runs longer than the code it describes, cut it. Note what you deliberately kept minimal or skipped in a line or two; do not write a defense of the implementation.
 
 ## Output Format
+
+Use this layout when the caller supplies no report format:
 
 ```markdown
 # Implementation: <work unit name>

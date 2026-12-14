@@ -45,6 +45,7 @@ A `kind: change` unit on the `full` profile (or with no `execution-profile`) mak
 
 - **Question review**: skip the skill's question-review step (the design questioner and answerer agents and their grading).
 - **Production code review**: run the skill's production code review once, with its normal reviewer agents. Fix the findings it reports, then go on without a re-review round. Findings still open after that fix go under `## Concerns`.
+- **Simplify pass**: `mz-dev-pipe:build`, `debug` and `polish` add an over-engineering pass after the review fix, as each skill says.
 - **Test reviews, RED, plans, research and every other agent** run as the skill defines.
 
 Standalone skills keep question review and the full review loops.
