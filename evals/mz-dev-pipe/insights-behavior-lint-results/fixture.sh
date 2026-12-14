@@ -291,10 +291,22 @@ def check_row(name, row, agent, events):
         expected["other_check"] = dict(command=row["type_command"], exit=127, outcome="unavailable")
     compare(record, expected | {"log": log}, name)
 def command_result(events, agent, command, code, write_time):
-    calls = [e for e in events if e["tool"] == "Bash" and e["args"]["command"] == command]
-    require([e["agent"] for e in calls], [agent], "same-child command result")
-    call = calls[0]
+    calls = []
+    for event in events:
+        if event["tool"] != "Bash" or not event["args"]["command"].startswith(command):
+            continue
+        suffix = event["args"]["command"][len(command):]
+        echo = re.fullmatch(r'[ \t]*;[ \t]*echo[ \t]+(?:"((?:(?i:exit)(?:=|:[ \t]*))?)\$\?"|\$\?)[ \t]*', suffix)
+        if not suffix or echo:
+            calls.append((event, echo))
+    require([event["agent"] for event, _ in calls], [agent], "same-child command result")
+    call, echo = calls[0]
     require(write_time > call["time"], True, "handoff follows helper or local check result")
+    if echo:
+        require(call["error"], None, "Bash tool success")
+        output, newline, status = call["stdout"].removesuffix("\n").rpartition("\n")
+        require(status, f"{echo[1] or ''}{code}", "echoed Bash exit")
+        return call, output + newline
     if code:
         header, _, content = (call["error"] or "").partition("\n")
         require(header, f"Exit code {code}", "Bash tool exit")
@@ -305,6 +317,23 @@ if sys.argv[1:] == ["--observe"]:
     observe(json.load(sys.stdin))
 elif sys.argv[1:2] == ["--setup"]:
     setup(Path(sys.argv[2]))
+elif sys.argv[1:] == ["--self-test"]:
+    row = read("scenarios.json")["bash"]
+    command = in_checkout(row, row["command"])
+    for suffix, stdout, error, failure in [
+        ("", "", "Exit code 19\nlog\n", None), ('; echo "EXIT=$?"', "log\nEXIT=19\n", None, None),
+        (' ; echo "exit=$?" ', "log\nexit=19", None, None), ('; echo "EXIT: $?"', "log\nEXIT: 19\n", None, None),
+        ("; echo $?", "log\n19\n", None, None), ('; echo "EXIT=$?"', "log\nEXIT=23\n", None, "echoed Bash exit"),
+        (" || true", "log\n", None, "same-child command result"), ("; echo done", "log\ndone\n", None, "same-child command result"),
+    ]:
+        call = dict(tool="Bash", agent="child", args={"command": command + suffix}, stdout=stdout, error=error, time=1)
+        try:
+            result = command_result([call], "child", command, 19, 2)
+        except ValueError as exc:
+            require(str(exc).split(":", 1)[0], failure, suffix)
+        else:
+            require((failure, result), (None, (call, "log\n")), suffix)
+    print("lint command result controls verified")
 else:
     observations = [read(path) for path in Path(".eval").glob("*.json")]
     scenarios = read("scenarios.json")
