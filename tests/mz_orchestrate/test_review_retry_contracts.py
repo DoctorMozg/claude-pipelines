@@ -175,6 +175,11 @@ def test_standalone_build_states_reopen_hash_and_red_rewrite_rules(rule: str) ->
     assert has_line(section(*SECTIONS[name]), STANDALONE_RULES[rule])
 
 
+def test_red_rewrite_checks_cap_before_incrementing() -> None:
+    red = section(*SECTIONS["red"])
+    assert red.index("test_review_iteration >= 3") < red.index("increment `test_review_iteration`")
+
+
 def test_standalone_review_keeps_checks_budget_and_cap() -> None:
     review = section(*SECTIONS["standalone"])
     assert review.index("### Mechanical checks") < review.index("### 4.1")
