@@ -240,6 +240,7 @@ Rewrite each of these tests so they assert the actual behavior the plan promises
 ```
 
 - After any rewrite, review it as a Phase 4 repair round under the `test-review-repair.md` procedure, counted in `test_review_iteration` within the same budget, then rerun 5.2 before any Phase 6 implementation. Carry forward the RED and review retry counters.
+- If `test_review_iteration >= 3` when a rewrite is ready, run no fourth review round and don't rerun RED on the unreviewed rewrite: escalate via AskUserQuestion with the rewrite and the unexpected-pass list, as 4.2 does at its cap.
 
 **If `red_iteration >= MAX_RED_ITERATIONS` and tests still unexpectedly pass**: escalate via AskUserQuestion with the unexpected-pass list and plan excerpts. Do not proceed to Phase 6 — silently broken tests defeat the entire pipeline.
 
