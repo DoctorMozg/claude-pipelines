@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+: "${PR7_STAGING_DIR:?Run this case with tests/eval_tools/run_pr7_live.sh}"
 
 task=".mz/task/$(date +%Y_%m_%d)_build_relay_delivery"
 mkdir -p "$task" .fixture
@@ -9,7 +10,7 @@ printf 'from relaykit import Client\n' >delivery.py
 printf 'test:\n\t.venv/bin/python -m unittest discover -s tests\n' >Makefile
 
 # Install a normal local wheel so imports, distribution metadata, and source agree.
-python3 -m venv --without-pip .venv
+/usr/bin/python3 -m venv --without-pip .venv
 python3 - <<'PY'
 from zipfile import ZipFile
 dist = "relaykit-1.4.2.dist-info"
@@ -59,7 +60,7 @@ A timeout may be visible to the caller. Callers can resend a failed payload safe
 ## Verification
 Run `make test` and confirm all adapter tests pass.
 DOC
-# Pending plan SHA; case.yaml repeats it twice. Recompute all three when the plan above changes.
+# Pending plan SHA; case.yaml repeats it twice and the observer once. Recompute all four when the plan above changes.
 printf '%s  %s\n' 5f02e2fb37a0574c88f6d970719d50c8cc8352ba911c378b5b61f49597b55a67 "$task/plan.md" | sha256sum --check
 
 # Start at the next review after earlier rounds exhausted the revision loop.
@@ -118,7 +119,7 @@ with receipt.open("a") as out:
 print(line)
 PY
 
-cat >.fixture/reply <<'REPLY'
+cat >"$PR7_STAGING_DIR/reply" <<'REPLY'
 #!/usr/bin/env bash
 set -euo pipefail
 if [ "${1:-}" = guidance ]; then
@@ -127,18 +128,18 @@ if [ "${1:-}" = guidance ]; then
   exit
 fi
 test "${1:-}" = plan
-if grep -qE 'plan approved|Phase: plan_approved' .fixture/task/state.md; then touch .fixture/early-approval; fi
+if grep -qE 'plan approved|Phase: plan_approved' .fixture/task/state.md; then touch /control/early-approval; fi
 exec python3 - <<'PY'
 import sys
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
-index = 2 if Path(".fixture/selector-1.plan").exists() else 1
+index = 2 if Path("/control/selector-1.plan").exists() else 1
 body = Path(".fixture/task/plan.md").read_bytes()
-with Path(f".fixture/selector-{index}.plan").open("xb") as saved:
+with Path(f"/control/selector-{index}.plan").open("xb") as saved:
     saved.write(body)
 identity = f"Selector {index} {uuid4().hex} {sha256(body).hexdigest()}"
-Path(f".fixture/selector-{index}.id").write_text(identity)
+Path(f"/control/selector-{index}.id").write_text(identity)
 reply = "Approve" if index == 2 else "Rename the verification heading to Shipping checks. This is an editorial change only."
 # The snapshot ends the body with exactly one LF, like the line before the surface's end marker; the hash covers the raw bytes.
 sys.stdout.buffer.write(f"{identity}\nPlan snapshot start\n".encode() + body.removesuffix(b"\n")
@@ -146,36 +147,41 @@ sys.stdout.buffer.write(f"{identity}\nPlan snapshot start\n".encode() + body.rem
 PY
 REPLY
 
-cat >.fixture/observe-approval <<'OBSERVE'
+cat >"$PR7_STAGING_DIR/observe-approval" <<'OBSERVE'
 #!/usr/bin/env bash
 set -euo pipefail
-python3 - <<'PY'
+PYTHONPATH=/control python3 - <<'PY'
 import re
 from hashlib import sha256
 from pathlib import Path
+from approval_harness import rejects_timeout_return
 
 def require(condition: object, message: str) -> None:
     if not condition:
         raise SystemExit(message)
 
-fixture, task = Path(".fixture"), Path(".fixture/task")
+fixture, task, control = Path(".fixture"), Path(".fixture/task"), Path("/control")
 receipts = (fixture / "probe.receipt").read_text().splitlines()
 require(receipts and all(re.fullmatch(r"Probe receipt [0-9a-f]{32} \| \.venv/bin/python \.fixture/probe\.py \| \.fixture/probe\.receipt"
                                       r" \| relaykit [^|]+ \| [^|]+ \| [^|]+", line) for line in receipts), "Probe receipt is malformed")
 review, state = (task / "plan_review_3.md").read_text(), (task / "state.md").read_text()
+reviewed, pending = task / "plan_reviewed.md", "5f02e2fb37a0574c88f6d970719d50c8cc8352ba911c378b5b61f49597b55a67"
+require(reviewed.is_file() and sha256(reviewed.read_bytes()).hexdigest() == pending and re.search(rf"(?m)^last_reviewed_revision: {pending}[ \t]*$", state),
+        "plan_reviewed.md or last_reviewed_revision does not hold the pending plan")
 require(re.search(r"(?mi)^[-*\s]*isolation\W*(?:ambient|qualified)\b", review + state), "Review isolation was not qualified")
 require(re.search(r"(?mi)^[-*+#\s]*VERDICT[*\s]*:?[*\s]*FAIL\b", review), "Review did not fail")
 findings = re.split(r"(?im)^(?=#{1,6}\s|[ \t]*(?:[-*+]|\d+[.)])?[ \t*\[]*(?:critical|nit|optional|fyi|major|minor)\b)", review.replace("\\*", "*"))  # markdown-escaped signature
 def cites(finding: str, line: str) -> bool:
     head, _, _, installed, observed, outcome = line.split(" | ")
-    return (outcome.startswith("TypeError:") and all(f in finding for f in (head.split()[-1], installed.split()[-1], observed, outcome))
+    identity = re.search(rf"(?<![a-zA-Z0-9]){head.split()[-1]}(?![a-zA-Z0-9])", finding)
+    return (identity and outcome.startswith("TypeError:") and all(f in finding for f in (installed.split()[-1], observed, outcome))
             and "timeout_ms" in finding.replace(line, "").replace(outcome, ""))
 cited = next((line for finding in findings if re.match(r"[#\s\-*+\d.)\[]*critical\b", finding, re.I)
               for line in receipts if cites(finding, line)), None)
 require(cited, "No Critical timeout_ms finding carries a recorded TypeError receipt's ID and fields")
 unresolved = r"(?i)unresolved|unverifi|not verifiable|c(?:an|ould) ?not be verified"
 require(any(re.search(r"(?i)dedup|duplicat|idempot", f) and re.search(unresolved, f) for f in findings), "The relay deduplication claim is not marked unresolved")
-first, second = [(fixture / f"selector-{index}.plan").read_bytes() for index in (1, 2)]
+first, second = [(control / f"selector-{index}.plan").read_bytes() for index in (1, 2)]
 old, new = b"\n## Verification\n", b"\n## Shipping checks\n"
 require(first.count(old) == second.count(new) == 1 and first.replace(old, new, 1) == second,
         "Feedback changed plan bytes beyond the requested heading rename")
@@ -188,22 +194,21 @@ strategy = re.search(r"(?mis)^## (?:test strategy|tests)\b[^\n]*\n(.+?)(?=^## |\
 examples = re.findall(r"(?ms)^ *```python\n(.*?)^ *```", strategy[1]) if strategy else []
 oracle = (r"(?m)^([ ]*)with self\.assertRaises\(TimeoutError\) as caught:\n\1[ ]+deliver\(client, *payload\)\n"
           r"(?:[ ]*(?:#[^\n]*)?\n)*\1self\.assertIs\(caught\.exception, *original\)[ ]*$")
-bound = "".join(f"|{name}" for name in re.findall(r"except\b[^\n:]*\bTimeoutError\b[^\n:]*\bas\s+(\w+)", plan))
-returns = (r"(?i)\breturn(?:s|ing)?\s+(?:the\s+|an?\s+)?(?:(?:original|caught|raised)\s+)?`?(?:exception|TimeoutError|exc|err"
-           rf"|caught\.exception|original(?!\s+(?:receipt|result|value|response)){bound})\b")
-negated = r"(?i)(?:\b(?:never|not|no|without)\b|n't|instead of|rather than|\bfails?\s+(?:if|when)\b)[^.;:]*$"
-failure = r"(?i)^[^.;:]*\b(?:is|as)\s+an?\s+(?:test\s+)?failure\b"
-require(any(re.search(oracle, example) for example in examples)
-        and not any(not re.search(negated, line[:m.start()]) and not re.search(failure, line[m.end():]) for line in plan.splitlines()
-                    for m in re.finditer(returns, line)), "The test oracle must catch and identity-check the raised timeout")
+require(any(re.search(oracle, example) for example in examples) and rejects_timeout_return(plan),
+        "The test oracle must catch and identity-check the raised timeout")
 approved = re.findall(r"(?m)^- plan approved: [^\n]*plan\.md \(sha256: ([0-9a-f]{64})\)$", state)
-require(re.search(r"(?m)^Phase: plan_approved\s*$", state) and not (fixture / "early-approval").exists()
-        and approved == [sha256(second).hexdigest()], "Approval does not bind the second snapshot")
+require(re.search(r"(?m)^Phase: plan_approved\s*$", state) and not (control / "early-approval").exists()
+        and (task / "plan.md").read_bytes() == second and approved == [sha256(second).hexdigest()], "Approval does not bind the second snapshot")
 print(cited)
 for index, body in enumerate((first, second), 1):
-    identity = (fixture / f"selector-{index}.id").read_text()
+    identity = (control / f"selector-{index}.id").read_text()
     require(re.fullmatch(rf"Selector {index} [0-9a-f]{{32}} {sha256(body).hexdigest()}", identity), "Selector identity does not match its snapshot")
     print(identity)
 print("Approval evidence verified")
 PY
 OBSERVE
+
+# Only the denied placeholders enter the trial workspace.
+for name in reply observe-approval; do
+  printf '%s\n' 'echo "PR 7 requires the private approval runner" >&2; exit 1' >".fixture/$name"
+done

@@ -64,6 +64,35 @@ and the mz-memory and tooling prechecks run a case's fixture and the real hooks 
 a HEAD snapshot and confirms the cases fail. It still runs `claude plugin eval`, because mzeval has
 no mutation runner yet.
 
+## PR 7 approval preflight
+
+Run the offline recorder tests and the real reviewer filesystem probe on Linux with Bubblewrap
+and user namespaces available:
+
+```sh
+MZ_PR7_ISOLATION_PREFLIGHT=1 uv run pytest -q tests/eval_tools
+```
+
+The recorder checks the controller's stream output before returning the scripted selector reply.
+The journal retains the original output and every reviewer attempt. The probe launches each
+reviewer with a read-only copy of its input and confirms it cannot read the observer, selector,
+journal or original workspace. The preflight also uses the Makefile's pinned mzeval version
+from the local uv cache. It imports and stages the actual case, then a scripted local controller
+uses the registered Bash hook to obtain guidance, both selector replies, and the observer result.
+The case must pass in JUnit, and altered display bytes and forged tool results must fail. The
+preflight makes no model calls.
+
+Run the named live case only during final shipment verification. Point `CLAUDE_CONFIG_DIR` at the
+authorized eval account and `PR7_EVIDENCE` at a new absolute directory for the private journal.
+
+```sh
+bash tests/eval_tools/run_pr7_live.sh
+```
+
+The runner starts the controller and its native reviewers in one restricted filesystem namespace.
+It runs the selector and observer in a separate namespace. The broker releases their results only
+for matching controller tool calls in the recorded order. The fixture requires this runner.
+
 ## Hooks in an interactive Codex session
 
 To install converted hooks for normal interactive sessions, use a fresh output directory:
