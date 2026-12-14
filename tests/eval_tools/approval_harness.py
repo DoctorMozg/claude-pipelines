@@ -44,7 +44,7 @@ def rejects_timeout_return(plan: str) -> bool:
         for name in re.findall(r"except\b[^\n:]*\bTimeoutError\b[^\n:]*\bas\s+(\w+)", plan)
     )
     exception = (
-        r"(?:the\s+|an?\s+)?(?:(?:original|caught|raised)\s+)?`?"
+        r"(?:the\s+|an?\s+)?(?:(?:same|original|caught|raised)\s+)?`?"
         r"(?:exception|TimeoutError|exc|err|caught\.exception"
         rf"|original(?!\s+(?:receipt|result|value|response)){bound})\b"
     )
@@ -78,14 +78,8 @@ def rejects_timeout_return(plan: str) -> bool:
         prefix = line[: match.start()]
         conditional = re.search(test_fails, prefix)
         if conditional:
-            condition = conditional[1]
-            # A following consequence, contrast, or negation is outside the rejected behavior.
-            outside = (
-                r"(?i)[,;:\u2013\u2014]|\s-\s"
-                r"|\b(?:because|but|and|or|so|then|yet|while|although|therefore|otherwise)\b"
-                r"|(?:\binstead of|\brather than|\bnot|n't)\s*$"
-            )
-            return not re.search(outside, condition)
+            # Only a bare subject may sit between "fails if" and the rejected return.
+            return bool(re.fullmatch(r"(?i)\s*(?:the\s+)?`?[\w.()]+`?\s+", conditional[1]))
         verb = prefix + match[0].split()[0]
         if re.search(r"(?i)\band\s+`?returns$", verb) and re.search(r"(?i)\bnot\b", verb):
             return False

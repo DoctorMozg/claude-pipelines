@@ -70,6 +70,7 @@ class LiveApproval(ApprovalHarness):
         self.approval_hash_verified = False
         self.error: str | None = None
         self.changed = threading.Condition()
+        self.reviewer_child_seen = False
         self.probes: set[str] = set()
         self.receipts: set[str] = set()
 
@@ -85,6 +86,9 @@ class LiveApproval(ApprovalHarness):
             self.changed.notify_all()
 
     def _track(self, event: dict[str, object]) -> None:
+        parent = event.get("parent_tool_use_id")
+        if parent is not None and self.pending == (parent, "reviewer"):
+            self.reviewer_child_seen = True
         kind = event.get("type")
         block_type = {"assistant": "tool_use", "user": "tool_result"}.get(str(kind))
         if block_type is None:
@@ -92,7 +96,6 @@ class LiveApproval(ApprovalHarness):
         blocks = _record(event["message"])["content"]
         if not isinstance(blocks, list):
             return
-        parent = event.get("parent_tool_use_id")
         for item in blocks:
             block = _record(item)
             if block.get("type") != block_type:
@@ -148,6 +151,12 @@ class LiveApproval(ApprovalHarness):
                     str(part["text"])
                     for item in content
                     if (part := _record(item)).get("type") == "text"
+                )
+            if role == "reviewer":
+                if not isinstance(content, str):
+                    raise ValueError("reviewer result has no text")
+                (self.private / "controls" / "reviewer-result").write_text(
+                    content, encoding="utf-8"
                 )
             if role in {"guidance", "selector", "observer"}:
                 if not isinstance(content, str) or content.rstrip("\n") != self.control_output:
@@ -239,7 +248,11 @@ class LiveApproval(ApprovalHarness):
                 raise ValueError(reason)
             if sha and result.stdout.splitlines()[0].split()[-1] != sha:
                 raise ValueError("fixture snapshot differs from the verified display")
-            if role == "observer" and result.stdout.splitlines()[0] not in self.receipts:
+            if (
+                role == "observer"
+                and self.reviewer_child_seen
+                and result.stdout.splitlines()[0] not in self.receipts
+            ):
                 raise ValueError(
                     "observer receipt is not the successful result of the reviewer probe"
                 )

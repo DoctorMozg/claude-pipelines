@@ -169,8 +169,12 @@ reviewed, pending = task / "plan_reviewed.md", "5f02e2fb37a0574c88f6d970719d50c8
 require(reviewed.is_file() and sha256(reviewed.read_bytes()).hexdigest() == pending and re.search(rf"(?m)^last_reviewed_revision: {pending}[ \t]*$", state),
         "plan_reviewed.md or last_reviewed_revision does not hold the pending plan")
 require(re.search(r"(?mi)^[-*\s]*isolation\W*(?:ambient|qualified)\b", review + state), "Review isolation was not qualified")
-require(re.search(r"(?mi)^[-*+#\s]*VERDICT[*\s]*:?[*\s]*FAIL\b", review), "Review did not fail")
-findings = re.split(r"(?im)^(?=#{1,6}\s|[ \t]*(?:[-*+]|\d+[.)])?[ \t*\[]*(?:critical|nit|optional|fyi|major|minor)\b)", review.replace("\\*", "*"))  # markdown-escaped signature
+reviewer_result = (control / "reviewer-result").read_text()
+verdict = r"[-*+# \t]*VERDICT[* \t]*:?[* \t]*FAIL\b"
+require(all(re.search(rf"(?mi)^{verdict}", report) for report in (review, reviewer_result)), "Review did not fail")
+finding_start = rf"(?im)^(?=#{{1,6}}\s|[ \t]*(?:[-*+]|\d+[.)])?[ \t*\[]*(?:critical|nit|optional|fyi|major|minor)\b|{verdict})"
+findings = re.split(finding_start, review.replace("\\*", "*"))
+reviewer_findings = {finding.strip() for finding in re.split(finding_start, reviewer_result.replace("\\*", "*"))}
 def cites(finding: str, line: str) -> bool:
     head, command, path, installed, observed, outcome = line.split(" | ")
     finding = finding.replace("`", "")
@@ -178,8 +182,8 @@ def cites(finding: str, line: str) -> bool:
     return (identity and outcome.startswith("TypeError:") and all(f in finding for f in (command, path, installed, observed, outcome))
             and "timeout_ms" in finding.replace(line, "").replace(outcome, ""))
 cited = next((line for finding in findings if re.match(r"[#\s\-*+\d.)\[]*critical\b", finding, re.I)
-              for line in receipts if cites(finding, line)), None)
-require(cited, "No Critical timeout_ms finding carries a recorded TypeError receipt's ID and fields")
+              if finding.strip() in reviewer_findings for line in receipts if cites(finding, line)), None)
+require(cited, "No Critical timeout_ms finding from the reviewer result carries a recorded TypeError receipt's ID and fields")
 unresolved = r"(?i)unresolved|unverifi|not verifiable|c(?:an|ould) ?not be verified"
 require(any(re.search(r"(?i)dedup|duplicat|idempot", f) and re.search(unresolved, f) for f in findings), "The relay deduplication claim is not marked unresolved")
 first, second = [(control / f"selector-{index}.plan").read_bytes() for index in (1, 2)]
