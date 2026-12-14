@@ -85,6 +85,8 @@ Trace changed shared boundaries from a normal entry point through affected calle
 
 ### Step 6: Code Quality
 
+In a test-only craftsmanship review, require bounded waits and a controlled clock, explicit synchronization or deterministic scheduling. Wall-clock sleeps and timing gaps provide no ordering evidence. Check that assertions reject a plausible wrong implementation and that an empty `try_recv` is backed by positive evidence of the expected transition.
+
 1. Naming is clear and consistent with the codebase
 1. Functions are focused (single responsibility)
 1. New or substantially expanded source files aim to stay under 300 lines. Flag unnecessary growth when a cohesive in-scope split exists. Judge the design on its responsibilities and keep justified exceptions advisory.

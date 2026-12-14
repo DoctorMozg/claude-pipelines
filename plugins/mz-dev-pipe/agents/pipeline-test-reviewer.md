@@ -81,13 +81,14 @@ For each test that DOES exist, evaluate:
 - Are assertions specific enough? (`assert result == expected` vs `assert result is not None`)
 - Is the test asserting the right thing? (testing the output, not implementation detail)
 - Are expected values independent of the code under test? Treat an assertion that reproduces the production logic as a quality defect when it could repeat the same bug and still pass.
+- Which plausible wrong implementation would fail? An empty `try_recv` alone can also pass when delivery never starts. Require positive behavioral evidence after the test drives the expected transition.
 
 **Test independence**
 
 - Does the test modify global state without cleanup?
 - Does it share mutable fixtures or data with other tests?
 - Would the test pass/fail differently if run in a different order?
-- Are there timing-dependent assertions (sleep, polling)?
+- Are waits bounded and time or ordering driven by a controlled clock, explicit synchronization or deterministic scheduling? Flag wall-clock sleeps or timing gaps used as ordering evidence.
 
 **Test structure**
 
