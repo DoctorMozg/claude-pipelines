@@ -11,8 +11,6 @@ allowed-tools: Agent, Skill, SendMessage, ListAgents, ToolSearch, mcp__t3-code__
 
 Turns a settled plan into a DAG of units with specs, owned paths, dependencies, skills and verification commands. A script lints it, an agent reviews it, and the saved mode controls the gates.
 
-Units run in isolated worktrees through subagents, fresh sessions, peers, T3 children or a named Codex backend. Verified units merge into `orchestrate/<task>/<shipment>`, and each shipment is checked and reviewed before its PR opens or the start branch fast-forwards.
-
 Resume pointer: after compaction, read `<PROJECT_ROOT>/.mz/task/<task_name>/state.md`, then re-read the phase file named by its `Phase`.
 
 ### Agent dispatch
@@ -60,7 +58,6 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
 - **MAX_REVIEW_REPAIRS**: 2 per unit after failed group reviews; the helper refuses a third until the user picks **Retry** at the out-of-plan gate.
-- **Size limits**: the helper flags oversized merges in `size_alerts`; their groups need an over-engineering review (review_groups.md).
 - **UNIT_DEADLINE**: 45 minutes, written into each envelope and into DAG.
 - **WATCHDOG_SECONDS**: 600, how often a silent run is checked while units run on sessions or peers.
 
@@ -92,18 +89,10 @@ Under `host: t3`, every gate sends its Surface 1 message with `mcp__t3-code__sen
 
 After the DAG gate approves, set `Phase: run` and read `<SKILL_DIR>/phases/run.md`. Each shipment that finishes its units goes through `<SKILL_DIR>/phases/ship.md` at once, while the others keep running: it checks the shipment, holds its gate, then opens the PR or lands it. When every shipment is open, landed, skipped or blocked, ship.md writes the report.
 
-## Common Rationalizations
-
-| Rationalization                                                    | Rebuttal                                                                                                                                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The compiler said lint passed, so I'll skip running it."          | "An agent's claim is not evidence. Run `dag.sh lint` yourself and quote its last line."                                                           |
-| "I can see which units are ready."                                 | "Ready sets, skips and statuses come from `dag.sh`. A hand-computed set drifts from `dag.json`, which is the one source of truth."                |
-| "The change is tiny; I'll run the tests and read the diff myself." | "A shipment's suite runs through `EXEC check` and its review is a unit. Your own reading is not the independent check the shipment gate reports." |
-| "The plan is clear, the gate can show a summary."                  | "The gate shows `gate.md` verbatim. The user approves what every worker will do; a summary hides the specs and owned paths."                      |
-
 ## Red Flags
 
 - Editing `dag.json` by hand after compile instead of through the compiler or `dag.sh`.
+- Taking the compiler's word that lint passed instead of running `dag.sh lint` and quoting its last line.
 - A gate message without the rendered table and graph.
 - Starting compile with the conversation's plan held only in memory, not written to `source_plan.md`.
 - Fixing a unit's code yourself after a worker failed, instead of the out-of-plan gate.
