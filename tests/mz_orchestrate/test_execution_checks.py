@@ -496,6 +496,101 @@ def test_phase_recovers_only_validated_artifact(execution: Execution) -> None:
     assert result["status"] == "complete"
 
 
+REGION_START = "// reviewed tests begin"
+REGION_END = "// reviewed tests end"
+TEST_REGION = (
+    f"{REGION_START}\r\n"
+    "#[cfg(test)]\r\n"
+    "mod tests {\r\n"
+    "    #[test]\r\n"
+    "    fn expected_value() { assert_eq!(super::value(), 42); }\r\n"
+    "}\r\n"
+    f"{REGION_END}\r\n"
+).encode()
+
+
+@pytest.fixture
+def shared_source(execution: Execution) -> Path:
+    source = execution.repo / "lib.rs"
+    source.write_bytes(b"fn value() -> u32 { 0 }\r\n" + TEST_REGION)
+    return source
+
+
+def region_phase_request(execution: Execution, phase: str, source: Path) -> Object:
+    return phase_request(execution, phase) | {
+        "inputs": [str(source), str(execution.repo / "base.txt")],
+        "test_regions": {str(source): {"start": REGION_START, "end": REGION_END}},
+    }
+
+
+def test_production_edits_keep_reviewed_in_module_evidence(
+    execution: Execution, shared_source: Path
+) -> None:
+    test_phases = ("test_author", "test_review", "red")
+    for phase in test_phases:
+        save_phase(execution, region_phase_request(execution, phase, shared_source))
+
+    shared_source.write_bytes(
+        b"// Production implementation\r\nfn value() -> u32 { 42 }\r\n" + TEST_REGION
+    )
+    save_phase(execution, phase_request(execution) | {"inputs": [str(shared_source)]})
+    for phase in test_phases:
+        assert resume_phase(execution, phase=phase)["status"] == "complete"
+    assert resume_phase(execution)["status"] == "complete"
+
+    shared_source.write_bytes(b"fn value() -> u32 { 43 }\r\n" + TEST_REGION)
+    for phase in test_phases:
+        assert resume_phase(execution, phase=phase)["status"] == "complete"
+    resume_phase(execution, code=3)
+
+    (execution.repo / "base.txt").write_text("another phase input changed\n")
+    resume_phase(execution, phase="test_author", code=3)
+
+
+@pytest.mark.parametrize("edit", ["body", "newlines", "missing marker", "duplicate marker"])
+def test_in_module_test_changes_invalidate_review_and_successors(
+    execution: Execution, shared_source: Path, edit: str
+) -> None:
+    original = shared_source.read_bytes()
+    for phase in ("test_author", "test_review", "red"):
+        save_phase(execution, region_phase_request(execution, phase, shared_source))
+    save_phase(execution, phase_request(execution))
+
+    changed_region = {
+        "body": TEST_REGION.replace(b"42", b"43"),
+        "newlines": TEST_REGION.replace(b"\r\n", b"\n"),
+        "missing marker": TEST_REGION.replace(REGION_END.encode(), b"// different line"),
+        "duplicate marker": TEST_REGION + REGION_START.encode(),
+    }[edit]
+    shared_source.write_bytes(original.replace(TEST_REGION, changed_region))
+    resume_phase(execution, phase="test_review", code=3)
+    shared_source.write_bytes(original)
+    resume_phase(execution, phase="red", code=3)
+    resume_phase(execution, code=3)
+
+
+@pytest.mark.parametrize(
+    "invalid", ["markers", "unlisted path", "symlink", "outside", "late phase"]
+)
+def test_phase_rejects_unsafe_test_region_bindings(
+    execution: Execution, shared_source: Path, invalid: str
+) -> None:
+    source = shared_source
+    if invalid == "symlink":
+        source = execution.repo / "linked.rs"
+        source.symlink_to(shared_source)
+    elif invalid == "outside":
+        source = execution.root / "outside.rs"
+        source.write_bytes(shared_source.read_bytes())
+    phase = "implementation" if invalid == "late phase" else "test_review"
+    request = region_phase_request(execution, phase, source)
+    if invalid == "markers":
+        request["test_regions"] = {str(source): {"start": REGION_END, "end": REGION_START}}
+    elif invalid == "unlisted path":
+        request["inputs"] = [str(execution.repo / "base.txt")]
+    execution.run("phase-save", "--request", execution.request("phase", request), code=2)
+
+
 @pytest.mark.parametrize("mutation", ["input", "artifact", "missing", "spec", "base"])
 def test_changed_phase_identity_is_stale(execution: Execution, mutation: str) -> None:
     request = phase_request(execution)

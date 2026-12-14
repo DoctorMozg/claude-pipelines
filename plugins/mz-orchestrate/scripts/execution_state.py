@@ -15,7 +15,8 @@ from typing import cast
 
 Json = str | int | float | bool | list["Json"] | dict[str, "Json"] | None
 Object = dict[str, Json]
-PHASES = ("test_author", "test_review", "red", "implementation", "verification")
+TEST_PHASES = ("test_author", "test_review", "red")
+PHASES = (*TEST_PHASES, "implementation", "local_verification", "verification")
 PROCEDURE = "v1"
 
 
@@ -219,6 +220,34 @@ def dependency_identity(store: Store, unit: Object) -> Object:
     return result
 
 
+def _test_region_identity(worktree: Path, path: Path, value: Json) -> Object:
+    if not path.is_relative_to(worktree) or path.resolve(strict=True) != path:
+        raise ExecutionError(f"test region path must be canonical and inside the worktree: {path}")
+    region = obj(value, f"test region for {path}")
+    start = text(region.get("start"), f"test region start for {path}")
+    end = text(region.get("end"), f"test region end for {path}")
+    if start == end or any("\r" in marker or "\n" in marker for marker in (start, end)):
+        raise ExecutionError(f"test region markers must be distinct single lines: {path}")
+    try:
+        start_marker, end_marker = start.encode(), end.encode()
+    except UnicodeEncodeError as error:
+        raise ExecutionError(f"test region markers must be UTF-8: {path}") from error
+
+    with path.open("rb") as source:
+        mode = os.fstat(source.fileno()).st_mode
+        lines = source.read().splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == start_marker]
+    ends = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == end_marker]
+    if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
+        raise ExecutionError(f"test region needs one ordered pair of marker lines: {path}")
+    content = b"".join(lines[starts[0] : ends[0] + 1])
+    return {
+        "path": str(path),
+        "mode": mode,
+        "test_region_sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
 def phase_binding(store: Store, request: Object) -> Object:
     name = text(request.get("unit"))
     unit = store.unit(name)
@@ -229,6 +258,13 @@ def phase_binding(store: Store, request: Object) -> Object:
     artifacts = strings(request.get("artifacts"))
     if not inputs or not artifacts:
         raise ExecutionError("phase needs input and artifact evidence")
+    test_regions = obj(request.get("test_regions", {}), "test_regions")
+    if "test_regions" in request and request.get("phase") not in TEST_PHASES:
+        raise ExecutionError("test_regions is only supported for test_author, test_review and red")
+    if unknown := test_regions.keys() - inputs:
+        raise ExecutionError(
+            f"test region paths must be phase inputs: {', '.join(sorted(unknown))}"
+        )
     for path in inputs:
         if not Path(path).is_file():
             raise ExecutionError(f"phase input is missing or not a regular file: {path}")
@@ -239,7 +275,12 @@ def phase_binding(store: Store, request: Object) -> Object:
         "git_dir": git(worktree, "rev-parse", "--absolute-git-dir"),
         "procedure_version": PROCEDURE,
         "dependency_identity": dependency_identity(store, unit),
-        "inputs": [file_identity(Path(path)) for path in inputs],
+        "inputs": [
+            _test_region_identity(worktree, Path(path), test_regions[path])
+            if path in test_regions
+            else file_identity(Path(path))
+            for path in inputs
+        ],
         "artifacts": [{"path": path, "sha256": file_hash(Path(path))} for path in artifacts],
     }
 
