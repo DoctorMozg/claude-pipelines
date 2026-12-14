@@ -59,6 +59,8 @@ A missing path is a blocker in automatic mode. Manual mode asks for the path in 
 - **MAX_FINAL_ROUNDS**: 2, per shipment. A shipment's final review runs at most twice, so one round of fixes is checked before its gate.
 - **CHECKPOINT_EVERY**: 3 merges into one shipment worktree between full-suite checkpoints, so a unit that breaks another unit's tests is found a few merges later, not at the end.
 - **MAX_AUTO_RETRIES**: 1. A unit that fails is retried once with its failure in the spec; a second failure goes to the user.
+- **MAX_REVIEW_REPAIRS**: 2 per unit after failed group reviews; the helper refuses a third until the user picks **Retry** at the out-of-plan gate.
+- **Size limits**: the helper flags oversized merges in `size_alerts`; their groups need an over-engineering review (review_groups.md).
 - **UNIT_DEADLINE**: 45 minutes, written into each envelope and into DAG.
 - **WATCHDOG_SECONDS**: 600, how often a silent run is checked while units run on sessions or peers.
 
