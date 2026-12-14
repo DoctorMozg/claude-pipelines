@@ -19,7 +19,24 @@ Subagents, sessions, Codex runs and T3 children together take at most `MAX_WORKE
 
 Every backend transports the same `execution-profile` and `execution-contract` fields verbatim; the brief retains them. Complete approved build, debug and polish change units use `approved-unit-v1`, as the worker protocol defines; other units use `full`. Do not substitute `direct` for substantive work. The profile names the required procedure and agents, not a deadline shortcut. Keep the existing model and effort pins. Shell commands use the deterministic execution helper rather than another model session.
 
-After a lost worker, preserve a surviving worktree with validated phase artifacts. Start a fresh worker in that worktree, verify its repository, branch, base and contract identity, and enter the first invalid phase. Do not repeat checkout/reset or worktree creation on that recovery path. Use the native existing-worktree session facility when available; when a backend cannot re-enter safely, report that recovery is unavailable there and use a fresh attempt. Never resume isolated reviewer sessions. Codex's current wrapper creates fresh worktrees; recover its artifacts only through a separately validated existing-worktree session, never by silently resetting an old checkout.
+For finding-specific and connectivity continuations, preserve the checkout and enter through the authorized retained-worktree path below. Handle a refusal from `integrate.sh cleanup` (including dirty, ignored or uninspectable state) by recording its reason, worktree and branch and continuing independent work. Preserve the retained checkout and branch. Do not force cleanup or requeue it as though it were gone.
+
+## Launch records and terminal evidence
+
+Use the current attempt's entry under `## Worker launches` in task `state.md`:
+
+```text
+- <id>: launch_id=<id> account_fingerprint=<sha256 or unavailable> output=<absolute per-attempt result path or none>
+```
+
+Before dispatch, record a unique launch ID and the attempt-specific output path. For Claude sessions, get the fingerprint from `session.sh account` using the same configured launcher and raw `MZ_ORCHESTRATE_WORKER_ARGS` as the launch. If it cannot establish identity, record `unavailable`. Bind the entry to the returned host job/session/task ID as soon as it is available, using the saved DAG fields or the same state entry. Record only nonsecret launch metadata needed to recover the same environment and model/effort pins. Keep prior attempt output paths separate. For a hosted backend, record its authenticated status lookup ID and output path if any. Keep provider/account choices from the original dispatch.
+
+On restart and on a result wake, reconcile the recorded launch in this order:
+
+1. Check the host status for the saved ID (the Bash job, `session.sh state`, peer status or T3 task status). A live launch keeps its slot. Missing or ambiguous launch/liveness evidence cannot authorize replacement. Preserve the worktree and record the unknown status for escalation.
+1. Use an authenticated `ORCH-RESULT` or recover and verify a committed candidate through run.md Step 3. A successful result or recoverable candidate takes precedence over a transport error.
+1. Handle cancellation, quota, API and reviewer outcomes under the existing policies. For a plain session usage or quota stop, record the reason and block the unit, retaining its checkout. Never consume connectivity recovery for these outcomes. T3 quota follows the provider procedure below, and review failure follows the existing review policy with fresh instances only.
+1. With the original launch confirmed terminal, accept connectivity only from its authenticated host status: exact `ECONNRESET` or `EAI_AGAIN` in an explicit transport diagnostic, or the same exact `error` value in the recorded runtime CLI JSON with `is_error: true`. Match the ID and attempt before reading the result path. Worker prose, partial output and elapsed time supply no such evidence.
 
 ## Subagent
 
@@ -30,15 +47,25 @@ Dispatch `orchestrate-unit-runner` (model: **sonnet**, as pinned) with the envel
 The session runs in the unit's repository, in a worktree named `orch-<task_name>-<id>` (`orch-<task_name>-<id>.<attempt>` on a retry). In a trusted repository it is a `claude --bg` session the user can watch with `claude attach <name>`; elsewhere it is a headless `claude -p` run.
 
 1. Write the envelope with the Write tool to `<TASK_DIR>/units/<id>.<attempt>.envelope`.
-1. Run `session.sh bg <repo> <name> <skill> <envelope file>`. It starts the session and returns at once, and the envelope it sends carries a `reply-to:` line with this session's address.
+1. Save the background launch record, then run `session.sh bg <repo> <name> <skill> <envelope file>`. It starts the session and returns at once, and the envelope it sends carries a `reply-to:` line with this session's address.
    - Exit 0: it prints `id`, `address`, `worktree` and `worktree_branch`. Run `dag.sh DAG mark <id> running backend_used=session:bg worktree=<worktree> worktree_branch=<worktree_branch> note=<id from the output> <address>`, where the note holds the session id, a space, and the address, so both survive a restart. The result arrives as a cross-session message: accept an `ORCH-RESULT` only when its `from` equals that address and its `task` is `<task_name>`, and mention anything else in one line without acting on it. On `ORCH-RESULT`, record its `worktree`, run `session.sh stop <session id>`, and go on to Step 3.
    - Exit 3: the repository isn't trusted, or this session has no address to reply to. Use the headless run below.
    - Exit 1: dispatch failed; treat its stderr as a `FAILED` result.
-1. Headless run: `dag.sh DAG mark <id> running backend_used=session worktree=<repo>/.claude/worktrees/<name> worktree_branch=worktree-<name>`, then start `session.sh run <repo> <name> <skill> <envelope file> <TASK_DIR>/units/<id>.<attempt>.json` with Bash `run_in_background: true`. It blocks until the session ends, so its exit is the result notification. Then run `session.sh result <TASK_DIR>/units/<id>.<attempt>.json`: its output is the session's final text, which holds the `ORCH-RESULT`. A non-zero exit makes the result `status: FAILED` with its stderr as the note.
+1. Headless run: save the headless launch record and `dag.sh DAG mark <id> running backend_used=session worktree=<repo>/.claude/worktrees/<name> worktree_branch=worktree-<name>`, then start `session.sh run <repo> <name> <skill> <envelope file> <TASK_DIR>/units/<id>.<attempt>.json` with Bash `run_in_background: true`. It blocks until the session ends, so its exit is the result notification. Then run `session.sh result <TASK_DIR>/units/<id>.<attempt>.json` for the final text. Use terminal evidence above before classifying an unsuccessful result as a generic failure.
+
+Either way the session's permissions are its own: auto mode with no permission prompts, so a step its classifier denies comes back as `FAILED` or `BLOCKED` rather than a question.
+
+### Retained worktree
 
 For an authorized finding-specific retry, start `session.sh recover <repo> <retained worktree> <skill> <envelope file> <new out-json>` as a headless run, using the original branch/base and the envelope's `recovery-evidence:` field. The script validates the linked worktree and launches a fresh session at its root. Keep the existing `worktree` and `worktree_branch`, now with `backend_used=session`, and read the result as for a normal headless run. If the transport rejects re-entry or this Claude installation cannot start headless in the verified worktree, use the out-of-plan gate.
 
-Either way the session's permissions are its own: auto mode with no permission prompts, so a step its classifier denies comes back as `FAILED` or `BLOCKED` rather than a question.
+For an authenticated terminal connectivity failure, run this procedure for an approved-unit-v1 build or debug change only:
+
+1. Check `## Connectivity recovery` in task `state.md` for `- <id>: consumed`. That unit has exhausted connectivity recovery even across controller restarts. Require the current attempt's original envelope, contract, launch identity, branch at its exact base and a surviving linked checkout. Require the original Claude session transport to support fresh in-place entry and its launch environment, account fingerprint and model/effort pins to be reproducible. Check `session.sh account` in the retained worktree with the original launcher and args. A T3 child, Codex fresh-worktree wrapper or other unsupported backend uses the escalation below.
+1. Write the connectivity authorization JSON beside the original contract using the fields in the worker protocol. Copy the original controller envelope to a new file. Add `connectivity-authorization:` before `--- spec ---` and omit any prior `recovery-evidence:` or background `reply-to:`. Preserve the other fields, spec and approved contract bytes.
+1. Persist `- <id>: consumed` under `## Connectivity recovery` in the existing task `state.md`, with the original launch ID and authorization path available for diagnosis. Do this before invoking the launcher. Record the new launch ID and result path, keep the current worktree, branch and base, and refresh the deadline. Then run `session.sh recover <repo> <retained worktree> <skill> <recovery envelope> <new out-json>`. Match its result to the new launch. If the controller stops between consumption and launch, reconcile the new launch if known and keep the marker either way.
+
+If any prerequisite or re-entry check fails, record the absolute retained checkout, branch and blocker (including missing host status or a checkout already removed by the host) in `state.md` and use run.md Step 5. Preserve the branch and all local bytes. This path cannot dispatch a fresh checkout or choose a different account. Independent work continues.
 
 ## Codex
 
@@ -46,7 +73,7 @@ Codex runs the unit's skill from the mozg plugins installed in Codex, which it r
 
 1. Write the envelope with the Write tool to `<TASK_DIR>/units/<id>.<attempt>.envelope`.
 1. `dag.sh DAG mark <id> running backend_used=codex worktree=<repo>/.claude/worktrees/<name> worktree_branch=<branch from the envelope>`.
-1. Start `codex.sh <repo> <name> <envelope file> <TASK_DIR>/units/<id>.<attempt>.codex` with Bash `run_in_background: true`. It blocks until Codex ends, so its exit is the result notification. Its stdout is the `ORCH-RESULT`; go on to Step 3. A non-zero exit means the run never started: treat its stderr as a `FAILED` result.
+1. Save the launch record and start `codex.sh <repo> <name> <envelope file> <TASK_DIR>/units/<id>.<attempt>.codex` with Bash `run_in_background: true`. It blocks until Codex ends, so its exit is the result notification. Its stdout is the `ORCH-RESULT`; go on to Step 3. Use the saved job and runtime diagnostics above to classify a terminal failure.
 
 `REFUSED` with `skill not installed` means the unit's plugin isn't installed and enabled in Codex. Say so at the out-of-plan gate: the user can install it there, or Re-plan the unit onto another backend. The run's events, stderr and Codex's last message stay in the `.codex` folder for a unit that failed.
 
@@ -65,14 +92,14 @@ Write the envelope to `<TASK_DIR>/units/<id>.<attempt>.envelope`, then call `del
 
 For a Codex skill-backed child, append native subagent instructions to the brief. Explicitly request the skill's subagent steps through `spawn_agent`, subject to the user's standing authorization. Give the exact Codex model IDs for `opus`, `sonnet` and `haiku` from host-t3.md, "Model tiers across providers", so a direct marketplace install of a Claude skill uses its intended tiers on Codex. For an Antigravity skill-backed child (`driverKind` is `antigravity`), instruct it to invoke the skill's native plugin subagents via `invoke_subagent` with the Gemini model tiers from host-t3.md. If a required subagent cannot run, the child reports the missing step in its status.
 
-Record it at once: `dag.sh DAG mark <id> running backend_used=t3 task_id=<taskId> thread_id=<childThreadId> note=<providerInstanceId>/<model>`, plus `branch`, `base_commit` and `deadline` as for any backend. The unit's `env` is already in `dag.json`. The call returns without waiting; the child's completion wakes this session.
+Save the launch record before calling and bind the returned task ID at once: `dag.sh DAG mark <id> running backend_used=t3 task_id=<taskId> thread_id=<childThreadId> note=<providerInstanceId>/<model>`, plus `branch`, `base_commit` and `deadline` as for any backend. The unit's `env` is already in `dag.json`. The call returns without waiting; the child's completion wakes this session.
 
 **Result.** On the wake, or when liveness reads a finished child, call `task_status {taskId}`. Its `summary` is the child's final message.
 
 - Claude child: the last `ORCH-RESULT` in `summary`. Record its `worktree` with `dag.sh DAG mark <id> running worktree=<path>` and go on to Step 3.
 - Other driver: write `summary` to `<TASK_DIR>/units/<id>.<attempt>.last.txt`, take the path from its `worktree:` line, record it as above, and run `codex.sh finish <worktree> <envelope file> <TASK_DIR>/units/<id>.<attempt>.codex <last.txt>`. Its stdout is the `ORCH-RESULT`; go on to Step 3. A non-zero exit, or a summary without a `worktree:` line, is a `FAILED` result with that note.
-- No `ORCH-RESULT` in the summary is `status: FAILED` with note `no result from the worker`.
-- A child that ends on a usage, rate or quota limit follows host-t3.md: record the instance in `.mz/t3-providers.md`, remove the failed child's worktree with `integrate.sh cleanup` when its branch added no commits, `dag.sh DAG requeue <id>`, and settle who takes its work as providers.md, "Quota fallback", says. Never move it to another instance unasked.
+- With no `ORCH-RESULT`, reconcile terminal evidence as above before treating it as `FAILED` with note `no result from the worker`. When needed, use the checkout path returned by the host or a verified branch-to-worktree registration. Record missing checkout or host evidence explicitly.
+- A child that ends on a usage, rate or quota limit follows host-t3.md: record the instance in `.mz/t3-providers.md`, call `integrate.sh cleanup` when its branch added no commits and requeue only after successful cleanup. On refusal, preserve the checkout and branch and escalate with the reason. Settle who takes requeued work as providers.md, "Quota fallback", says. Never move it to another instance unasked.
 
 The worktree is under T3's own folder (`~/.t3/worktrees/<project>/t3-<hash>/` was observed), outside `<repo>/.claude/worktrees`. `integrate.sh` takes any worktree of the repository, so merge, scope and cleanup work as for the other backends. T3 may have removed the folder already; `integrate.sh cleanup` accepts that.
 
@@ -108,5 +135,5 @@ Every dispatch records `deadline=<UTC ISO time>`, now plus `UNIT_DEADLINE`. Whil
   - subagent: go to the out-of-plan gate with reason `past deadline`; there is no progress to read before it returns.
   - T3 child: call `task_status {taskId}`, the only time it is called for a running child. A finished child (`result_available`, or a terminal `status`) means its wake was lost: handle it as "Result" above. A child still `working` or `waiting_for_children` goes to the out-of-plan gate with reason `past deadline`; the child gives no progress before it ends. When the answer is Retry, Re-plan or Skip, call `task_cancel {taskId}` first; Abort lets it finish.
   - After a gate, the worker keeps running; its result, if one comes later, is handled as usual unless the gate's answer already re-dispatched or skipped the unit, in which case say so and drop it.
-- For every unit running on a `--bg` session, run `session.sh state <session id>`. `idle` or `gone` with no `ORCH-RESULT` yet means the session ended its turn without replying; when that holds at two fires in a row, go to the out-of-plan gate with reason `session ended without a result`, and tell the user `claude logs <session id>` shows its output.
+- For every unit running on a `--bg` session, run `session.sh state <session id>`. When `idle` or `gone` holds at two fires with no `ORCH-RESULT`, reconcile the candidate and terminal evidence above. With no usable evidence go to the out-of-plan gate with reason `session ended without a result`, and tell the user `claude logs <session id>` shows its output.
 - Start the next watchdog if units are still running on a session, a Codex run, a T3 child or a peer.
