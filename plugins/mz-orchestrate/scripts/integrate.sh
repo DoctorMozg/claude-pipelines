@@ -203,13 +203,15 @@ cleanup)
   require_repo "$repo"
   branch_ref="refs/heads/$branch"
   git check-ref-format "$branch_ref" || fail "invalid branch $branch"
-  ref=$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' -- "$branch_ref" 2>&1) ||
-    fail "could not inspect $branch in $repo: $ref"
-  [[ $ref != *$'\n'* ]] || fail "could not inspect $branch in $repo: $ref"
+  ref_info=$(git -C "$repo" for-each-ref --count=1 --format='%(refname) %(objectname)' -- "$branch_ref" 2>&1) ||
+    fail "could not inspect $branch in $repo: $ref_info"
+  [[ $ref_info != *$'\n'* ]] || fail "could not inspect $branch in $repo: $ref_info"
+  read -r ref branch_tip <<<"$ref_info"
   # Only merged work is thrown away; a failed or skipped unit keeps its branch for the user.
   case $ref in
     "$branch_ref")
-      git -C "$repo" merge-base --is-ancestor "$branch_ref" "$into" || {
+      [[ $branch_tip =~ ^[0-9a-f]+$ ]] || fail "could not inspect tip of $branch in $repo"
+      git -C "$repo" merge-base --is-ancestor "$branch_tip" "$into" || {
         [ "$?" -ne 1 ] || fail "$branch is not merged into $into; keeping it"
         fail "could not verify that $branch is merged into $into"
       }
@@ -244,6 +246,8 @@ cleanup)
       fail "could not inspect submodules in $root: $submodules"
     [[ -z $submodules && ! -d $git_dir/modules ]] || fail "$root contains initialized submodule state; keeping it"
 
+    checkout_tip=$(git -C "$root" rev-parse --verify HEAD) || fail "could not inspect HEAD in $root"
+    [ "$checkout_tip" = "$branch_tip" ] || fail "$branch changed during cleanup; keeping $root"
     if [ -e "$git_dir/locked" ]; then
       git -C "$repo" worktree unlock "$root"
     fi
@@ -251,7 +255,11 @@ cleanup)
   fi
   git -C "$repo" worktree prune
   if [ "$ref" = "$branch_ref" ]; then
-    git -C "$repo" branch -q -D -- "$branch"
+    checked_out_in=$(git -C "$repo" for-each-ref --count=1 --format='%(worktreepath)' -- "$branch_ref" 2>&1) ||
+      fail "could not check where $branch is checked out: $checked_out_in"
+    [ -z "$checked_out_in" ] || fail "$branch is checked out in $checked_out_in; keeping it"
+    git -C "$repo" update-ref --no-deref -d "$branch_ref" "$branch_tip" ||
+      fail "$branch changed or could not be deleted; keeping it"
   fi
   echo "removed $branch"
   ;;
