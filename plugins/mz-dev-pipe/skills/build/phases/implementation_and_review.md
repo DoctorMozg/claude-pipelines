@@ -133,6 +133,25 @@ Set `code_review_iteration = 0`.
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated review dispatch, including question ask/answer/grade steps. Qualify each role separately and pass only its listed inputs; the code reviewer may read the explicit plan, implementation file list and tests, while the questioner keeps its stricter evidence boundary. Use new instances, never forks or resumes. Finish independent reviews before reporting unavailable isolation. A missing required review blocks advancement without `VERDICT: PASS`, even when no code finding was raised.
 
+**First pass only.** Before dispatch, take a Snapshot of HEAD, the exact diff from 7.1.5 including new files, reviewed source and test paths and contents, `plan.md`, task description, `tests.md`, `implementation.md` and any `decisions.md`. Exclude `state.md` and review outputs. Set aside prior outputs so only fresh files count.
+
+Launch code review (C) and questioning (Q) in one foreground message. Use Independent only if the host provides individual completion signals and permits dispatch while the other agent runs. On blocking or unknown hosts, defer A until Pair (both returned). Run each action once as soon as its requirements hold.
+
+| Action  | Requires                            |
+| ------- | ----------------------------------- |
+| C and Q | Snapshot                            |
+| A       | Questions and (Independent or Pair) |
+| G       | A                                   |
+| Zero    | No questions                        |
+| Join    | C and (G or Zero)                   |
+| Block   | Failure or Drift                    |
+
+At each step require successful terminal status (`DONE` or `DONE_WITH_CONCERNS`), verified isolation and complete outputs for this attempt. C requires a structured report and verdict. Missing or invalid C evidence is Failure. A valid C FAIL waits for Join. Hold C separately until then.
+
+Check the shared file contracts as results arrive. Match question, rubric, answer and grade IDs one-to-one at each step. Accept Q as Questions with a matching rubric or exactly `No questions.` without a rubric. Zero skips A and G. Recheck the Snapshot and all accepted evidence bytes before every dependent launch and Join. Any change is Drift.
+
+Missing, malformed or stale evidence from any role is Failure. On Failure record C unavailable, Q unavailable, A unanswered or G ungraded as applicable. **Block overrides Join.** On Block, stop new launches, drain pending work, retain independent results and report the incomplete review with its rollup and telemetry. No consolidation, fixes or advancement.
+
 The reviewer goes out together with one question-review agent (7.1.5): the questioner on the first pass (`code_review_iteration = 0`), the answerer on a later pass that has open questions. Emit the pre-dispatch manifest before the pair, and pass each role label as the agent's `description`. With no open questions on a later pass, the reviewer goes alone and needs neither manifest nor rollup.
 
 ```
@@ -188,9 +207,11 @@ An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOC
 
 Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its Step Q, A and G blocks; its dispatch invariants bind here. `<qr_dir>` is `<PROJECT_ROOT>/.mz/task/<task_name>/question_review/` (create it with `mkdir -p`), and the task dir is `<PROJECT_ROOT>/.mz/task/<task_name>`.
 
-- **First pass.** Step Q runs in the 7.1 pair. Its diff is `git diff HEAD` plus `git diff --no-index /dev/null <file>` for each new file listed in `implementation.md`, and its task or plan text is the task description and the contents of `plan.md`. Give it nothing else from the task directory: no `decisions.md`, `implementation.md`, coder reports or `code_review_*.md`. After the pair returns, dispatch `pipeline-design-answerer` (Step A; both question-review agents are registered by mz-base, so a prefix is `mz-base:`), with `decisions.md` and `implementation.md` as its sources, then dispatch `pipeline-design-questioner` in grade mode (Step G).
+- **First pass.** Step Q runs in the 7.1 pair. Its diff is `git diff HEAD` plus `git diff --no-index /dev/null <file>` for each new file listed in `implementation.md`, and its task or plan text is the task description and the contents of `plan.md`. Give it nothing else from the task directory: no `decisions.md`, `implementation.md`, coder reports or `code_review_*.md`. When A is ready under 7.1, dispatch `pipeline-design-answerer` (Step A; both question-review agents are registered by mz-base, so a prefix is `mz-base:`). Give A the available `decisions.md` and `implementation.md` as sources. Withhold the rubric. When G is ready, dispatch a fresh `pipeline-design-questioner` in grade mode (Step G).
 - **Later passes.** Re-grade as the shared file's "Re-grading in review loops" describes: the answerer, given only the IDs in `qr_open`, runs in the 7.1 pair and writes `answers_r<n>.md`, then the grader writes `grades_r<n>.md`, where `<n>` is `code_review_iteration + 1`.
 - **Outcome.** A failed step follows the shared file's "Partial completion". Record in `state.md`, beside the review iteration count, `question_review: <outcome>`, its telemetry line (`questions: N, sound: N, unclear: N, not_optimal: N`) and `qr_open: [<IDs whose latest grade is not sound>]`.
+
+On the first pass, consolidate only after Join.
 
 **Merge** the latest grade of each question into the review, applying the shared file's "Severity rule". A `not optimal` finding that names a better alternative, the cost of the current choice and a `file:line` is a Critical issue, and turns the verdict to FAIL like any reviewer Critical. Every other `not optimal` finding, and every `unclear` one, is a Minor issue. A finding that matches a reviewer issue (same `file:line`, an overlapping range, or the same behavior in the same file) is listed once, as the reviewer's issue, with `corroborated_by: question_review`. Append the merged findings, each tagged with its `Q<n>`, to `code_review_<iteration>.md` under `## Question Review`.
 
@@ -198,7 +219,7 @@ Read `<PLUGIN_ROOT>/shared/question_review.md` and build every prompt from its S
 
 ### 7.2 Handle verdict
 
-The verdict is the merged one from 7.1.5.
+On the first pass, enter 7.2 only after Join. The verdict is the merged one from 7.1.5.
 
 **If PASS and every mandatory isolated review completed with verified isolation**: proceed to Phase 8. Otherwise retain findings, record unavailable or missing checks and block advancement without a passing verdict.
 
