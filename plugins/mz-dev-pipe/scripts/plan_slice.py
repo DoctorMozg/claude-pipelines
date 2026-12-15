@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print one work unit's slice of a /build plan, or named `## ` sections of any markdown file."""
+"""Print the plan slice for one or more work units, or named `## ` sections of a file."""
 
 import argparse
 import re
@@ -16,7 +16,13 @@ TAG = re.compile(r"^(?:[-*+] |\d+\. )?(?:\[[ xX]\] )?(WU-\d+(?:, WU-\d+)*):")
 SEPARATOR = re.compile(r"^\|[\s:|-]+\|\s*$")
 INTERFACE = re.compile(r"^(\s*)([-*+] )?\*\*Interface\*\*")
 CODE_SPAN = re.compile(r"`[^`]*`")
-REQUIRED = ("Work Units", "Shared Contracts", "Test Strategy", "Verification Criteria")
+REQUIRED = (
+    "Work Units",
+    "Shared Contracts",
+    "Test Strategy",
+    "Verification Criteria",
+    "Integration Points",
+)
 NONE = "None in plan."
 
 Span = tuple[int, int]
@@ -118,8 +124,8 @@ def cells(line: str) -> list[str]:
     return [*result, current]
 
 
-def _owned(owners: list[str], unit_id: str) -> bool:
-    return not owners or unit_id in owners
+def _owned(owners: list[str], unit_ids: list[str]) -> bool:
+    return not owners or any(unit_id in owners for unit_id in unit_ids)
 
 
 def _row_owners(row: str, width: int, column: int | None) -> list[str]:
@@ -129,9 +135,7 @@ def _row_owners(row: str, width: int, column: int | None) -> list[str]:
     return UNIT_TOKEN.findall(row_cells[column])
 
 
-def _kept_entries(doc: PlanDocument, span: Span | None, unit_id: str) -> str:
-    if span is None:
-        return NONE
+def _kept_entries(doc: PlanDocument, span: Span, unit_ids: list[str]) -> str:
     chunks: list[str] = []
     group = ""
 
@@ -173,7 +177,7 @@ def _kept_entries(doc: PlanDocument, span: Span | None, unit_id: str) -> str:
             rows = [
                 row
                 for row in doc.lines[first_row:j]
-                if _owned(_row_owners(row, len(header), column), unit_id)
+                if _owned(_row_owners(row, len(header), column), unit_ids)
             ]
             if rows:
                 keep("\n".join([*doc.lines[i:first_row], *rows]))
@@ -182,7 +186,7 @@ def _kept_entries(doc: PlanDocument, span: Span | None, unit_id: str) -> str:
             while j < end and plain(j):
                 j += 1
             tag = None if preamble else TAG.match(line.strip())
-            if _owned(UNIT_TOKEN.findall(tag.group(1)) if tag else [], unit_id):
+            if _owned(UNIT_TOKEN.findall(tag.group(1)) if tag else [], unit_ids):
                 keep(doc.text(i, j))
         i, under_heading = j, False
     return "\n\n".join(chunks) or NONE
@@ -204,7 +208,7 @@ def _interface(doc: PlanDocument, span: Span) -> str:
     return doc.text(start, end)
 
 
-def _dependency_interfaces(doc: PlanDocument, span: Span, unit_id: str) -> str:
+def _dependencies(doc: PlanDocument, span: Span) -> list[str]:
     start, end = span
     type_line = next(
         (
@@ -214,8 +218,13 @@ def _dependency_interfaces(doc: PlanDocument, span: Span, unit_id: str) -> str:
         ),
         "",
     )
-    deps = dict.fromkeys(UNIT_TOKEN.findall(doc.lines[start] + "\n" + type_line))
-    deps.pop(unit_id, None)
+    return UNIT_TOKEN.findall(doc.lines[start] + "\n" + type_line)
+
+
+def _dependency_interfaces(doc: PlanDocument, spans: list[Span], unit_ids: list[str]) -> str:
+    deps = dict.fromkeys(dep for span in spans for dep in _dependencies(doc, span))
+    for unit_id in unit_ids:
+        deps.pop(unit_id, None)
     blocks = [
         _interface(doc, doc.unit(dep))
         if doc.unit_headings(dep)
@@ -225,9 +234,10 @@ def _dependency_interfaces(doc: PlanDocument, span: Span, unit_id: str) -> str:
     return "\n\n".join(blocks) or NONE
 
 
-def unit_slice(doc: PlanDocument, unit_id: str) -> str:
+def unit_slice(doc: PlanDocument, unit_ids: list[str]) -> str:
     doc.check_envelopes()
-    span = doc.unit(unit_id)
+    unit_ids = list(dict.fromkeys(unit_ids))
+    spans = [doc.unit(unit_id) for unit_id in unit_ids]
     found: dict[str, Span] = {}
     for name in REQUIRED:
         section = doc.section(name)
@@ -236,12 +246,12 @@ def unit_slice(doc: PlanDocument, unit_id: str) -> str:
         found[name] = section
     contracts = found["Shared Contracts"]
     parts = {
-        "Work Unit": doc.text(*span),
-        "Test Strategy Rows": _kept_entries(doc, found["Test Strategy"], unit_id),
-        "Integration Points": _kept_entries(doc, doc.section("Integration Points"), unit_id),
-        "Dependency Interfaces": _dependency_interfaces(doc, span, unit_id),
+        "Work Unit": "\n\n".join(doc.text(*span) for span in spans),
+        "Test Strategy Rows": _kept_entries(doc, found["Test Strategy"], unit_ids),
+        "Integration Points": _kept_entries(doc, found["Integration Points"], unit_ids),
+        "Dependency Interfaces": _dependency_interfaces(doc, spans, unit_ids),
         "Shared Contracts": doc.text(contracts[0] + 1, contracts[1]) or NONE,
-        "Verification Criteria": _kept_entries(doc, found["Verification Criteria"], unit_id),
+        "Verification Criteria": _kept_entries(doc, found["Verification Criteria"], unit_ids),
     }
     return "\n\n".join(f"### {name}\n\n{body}" for name, body in parts.items()) + "\n"
 
@@ -270,10 +280,10 @@ def unit_id_arg(value: str) -> str:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
-        prog="plan_slice.py", description="Print a work unit's plan slice or named ## sections"
+        prog="plan_slice.py", description="Print work units' plan slice or named ## sections"
     )
     result.add_argument("file", type=Path)
-    result.add_argument("unit", nargs="?", type=unit_id_arg, help="work unit id, such as WU-2")
+    result.add_argument("units", nargs="*", type=unit_id_arg, help="work unit ids, such as WU-2")
     result.add_argument("--sections", help='comma-separated "## " titles, printed in file order')
     return result
 
@@ -281,16 +291,19 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     cli = parser()
     args = cli.parse_args(argv)
-    if (args.unit is None) == (args.sections is None):
-        cli.error("give exactly one of a work unit id or --sections")
+    if bool(args.units) == (args.sections is not None):
+        cli.error("give either work unit ids or --sections")
     try:
         doc = PlanDocument(str(args.file), args.file.read_text(encoding="utf-8"))
-        if args.unit:
-            output = unit_slice(doc, args.unit)
+        if args.units:
+            output = unit_slice(doc, args.units)
         else:
             output = sections(doc, [name.strip() for name in args.sections.split(",")])
     except OSError as error:
         print(f"plan_slice.py: cannot read {args.file}: {error.strerror}", file=sys.stderr)
+        return 1
+    except UnicodeDecodeError:
+        print(f"plan_slice.py: cannot read {args.file}: not valid UTF-8", file=sys.stderr)
         return 1
     except PlanSliceError as error:
         print(f"plan_slice.py: {error}", file=sys.stderr)
