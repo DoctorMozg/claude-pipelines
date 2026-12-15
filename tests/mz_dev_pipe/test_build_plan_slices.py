@@ -172,6 +172,7 @@ def test_planner_template_is_sliceable() -> None:
             (
                 "`**Files**`",
                 "made as in 6.2",
+                "once with all their unit IDs",
                 f"Read the full plan at {TASK}/plan.md for context.",
             ),
             ("the plan for context",),

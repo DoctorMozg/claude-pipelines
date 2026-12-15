@@ -236,6 +236,7 @@ class TestUnitSlice:
 
         empty = (
             "## Work Units\n\n### WU-1: Only\n- **Type**: PARALLEL\n\n"
+            "## Integration Points\n\n"
             "## Shared Contracts\n\n## Test Strategy\n\n## Verification Criteria\n"
         )
         stdout = _ok(run(empty, "WU-1"))
@@ -265,6 +266,7 @@ class TestUnitSlice:
         detailed = (
             "## Work Units\n\n### WU-1: A\n- **Type**: PARALLEL\n\n#### Detail\nDetail body.\n\n"
             "### WU-2: B\n- **Type**: PARALLEL\n\n"
+            "## Integration Points\n\n"
             "## Shared Contracts\nNone.\n\n## Test Strategy\n\n## Verification Criteria\n"
         )
         assert part(_ok(run(detailed, "WU-1")), "Work Unit") == (
@@ -292,6 +294,37 @@ class TestUnitSlice:
         )
         assert part(wu2, "Verification Criteria") == "Check every box."
         assert part(wu1, "Shared Contracts") == "None."
+
+
+class TestSeveralUnits:
+    def test_shared_parts_appear_once_and_owned_entries_are_merged(self, run: Run) -> None:
+        stdout = _ok(run(FIXTURE, "WU-1", "WU-2"))
+        lines = stdout.splitlines()
+
+        for name in PARTS:
+            assert lines.count(f"### {name}") == 1
+        unit = part(stdout, "Work Unit")
+        assert unit.startswith("### WU-1: Parser")
+        assert "### WU-2: Renderer" in unit
+        assert "### WU-10" not in unit
+        assert part(stdout, "Integration Points") == (
+            "- WU-1: exports `parse`.\n\n- WU-2: calls `parse` from WU-1.\n\n"
+            "- The CLI wires everything."
+        )
+        rows = part(stdout, "Test Strategy Rows")
+        assert "test_parse_rejects_empty" in rows
+        assert "test_render_uses_parse" in rows
+        assert "test_store_roundtrip" not in rows
+
+    def test_selected_units_are_not_listed_as_dependencies(self, run: Run) -> None:
+        deps = part(_ok(run(FIXTURE, "WU-2", "WU-1")), "Dependency Interfaces")
+
+        assert "### WU-1: Parser" not in deps
+        assert "### WU-10 (Wave 2): Store" in deps
+        assert 'WU-9: no "### WU-9" heading in the plan.' in deps
+
+    def test_repeated_id_matches_single_unit(self, run: Run) -> None:
+        assert _ok(run(FIXTURE, "WU-1", "WU-1")) == _ok(run(FIXTURE, "WU-1"))
 
 
 class TestSections:
@@ -396,6 +429,14 @@ def test_untrusted_envelopes(
             '2 "### WU-1" headings',
             id="duplicate-unit",
         ),
+        pytest.param(
+            FIXTURE.replace("## Integration Points", "## Integration"),
+            ("WU-1",),
+            1,
+            'no "## Integration Points" section',
+            id="renamed-integration-points",
+        ),
+        pytest.param(FIXTURE, ("WU-1", "WU-4"), 1, 'no "### WU-4" heading', id="one-unit-unknown"),
         pytest.param(FIXTURE, ("M1",), 2, "usage: plan_slice.py", id="label-not-unit-id"),
         pytest.param(None, ("WU-1",), 1, "cannot read", id="unreadable-file"),
         pytest.param(FIXTURE, (), 2, "usage: plan_slice.py", id="no-mode"),
@@ -421,11 +462,30 @@ def test_errors(
         assert len(result.stderr.splitlines()) == 1
 
 
+def test_non_utf8_file_exits_1_with_one_line(tmp_path: Path) -> None:
+    path = tmp_path / "plan.md"
+    path.write_bytes(FIXTURE.encode("utf-8") + b"\xff\xfe broken\n")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(path), "WU-1"],
+        capture_output=True,
+        text=True,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr == f"plan_slice.py: cannot read {path}: not valid UTF-8\n"
+
+
 REQUIRED_RENAMES = {
     "Work Units": "## Units",
     "Shared Contracts": "## Contracts",
     "Test Strategy": "## Testing Strategy",
     "Verification Criteria": "## Acceptance Criteria",
+    "Integration Points": "## Integration",
 }
 
 
