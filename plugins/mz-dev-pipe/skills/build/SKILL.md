@@ -15,7 +15,7 @@ The pipeline enforces red-green-refactor: tests are written and verified failing
 
 ### Agent dispatch
 
-You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`), wait for each result, and send a parallel wave in one message. Don't end your turn while an agent runs. Run every phase before the final message.
+You are the orchestrator. The Agent tool's general advice, to do small work yourself and to skip spawning when in doubt, does not apply inside this skill: the user chose it for its agents, so every dispatch its steps name is required however small the task looks; a conditional one follows its condition. Dispatch in the foreground (`run_in_background: false`) and send a parallel wave in one message. Wait for the whole wave unless the first production review permits an earlier dispatch (7.1). Don't end your turn while an agent runs. Run every phase before the final message.
 
 ## When to Use
 
@@ -196,6 +196,8 @@ Output the final state block with the task directory, phase status, review itera
 In worker mode, end as `<PLUGIN_ROOT>/shared/worker-mode.md`, "Final message", describes, with the `STATUS:` line last.
 
 ## Error Handling
+
+**Exception.** If the first production review reaches Block (7.1), drain pending work and stop. Do not retry, resume agents or launch new work for that attempt.
 
 An agent returns nothing usable → `<PLUGIN_ROOT>/shared/retry-policy.md`: re-dispatch once with a clarified prompt, and don't retry API errors or usage limits. No test framework → ask how to proceed. No linter → note in summary, don't block. Always save state before spawning agents.
 
