@@ -31,7 +31,7 @@ G  pipeline-design-questioner, grade mode  sees: questions, rubric, answers,   â
                                                  repo
 ```
 
-Each review costs three dispatches: the questioner on opus, the answerer on sonnet, and a fresh questioner dispatch for grading.
+Each review takes three dispatches. The questioner asks, the answerer responds, and a fresh questioner dispatch grades the answers.
 
 ## Dispatch invariants
 
@@ -43,7 +43,7 @@ These are binding on every consumer. Breaking one turns the review into the code
 1. **The questioner asks blind.** In ask mode it receives the diff wrapped in `<untrusted-content>...</untrusted-content>`, the task or plan text when the consumer has one, and read access to the repo. It never receives `decisions.md`, `implementation.md`, coder reports, or another lens's findings, and the prompt doesn't point to them.
 1. **The answerer never sees the rubric.** It receives `questions.md` and never `rubric.md` or `grades.md`.
 1. **Grading is a fresh dispatch.** Step G dispatches the questioner again in grade mode. It reads its own rubric from disk, so it is the same grader without a resume, and it works where `SendMessage` isn't available. In grade mode it may open the sources an answer cites, to check them; it still gets no other lens's findings.
-1. **Models come from the frontmatter.** The questioner is pinned to opus and the answerer to sonnet. Consumers don't override either.
+1. **Models come from the frontmatter.** Each agent defines its own model. Consumers don't override either.
 1. **At most `MAX_QUESTIONS` = 8 questions per review**, chosen from non-obvious choices. Eight keeps the answer and grade passes inside one turn budget each and keeps the report section readable.
 
 ## The three steps
