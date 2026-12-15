@@ -1,6 +1,6 @@
 # Question Review
 
-Single source of truth for the question-review step: one agent asks why a change was made the way it was, a second answers from the code and the notes the coder left, and the first grades the answers. Consumers read this file at dispatch time and build their prompts from the blocks below.
+Before dispatch, read `${CLAUDE_PLUGIN_ROOT}/shared/question_review_roles.md`. Use its **File contracts** to check the outputs, **Grade definitions** to interpret grades and **Severity rule** to check proposals. Build prompts from the blocks below.
 
 ## Contents
 
@@ -8,8 +8,6 @@ Single source of truth for the question-review step: one agent asks why a change
 - Dispatch invariants
 - The three steps
 - Finding the coder notes
-- File contracts
-- Grade definitions
 - Severity rule
 - Re-grading in review loops
 - Partial completion
@@ -73,7 +71,7 @@ Ask at most 8 questions.
 
 ### Step A: answer
 
-Run only when `questions.md` exists and holds at least one question.
+Run only when `questions.md` exists and holds at least one question. For `No questions.`, skip Steps A and G.
 
 ```
 Questions: <qr_dir>/questions.md
@@ -117,77 +115,14 @@ A consumer that has its own task folder with `decisions.md` (build, debug, polis
 1. Pass at most 3 matches, newest first by `StartCommit` commit date, with `Started` as the tie-break. Step A then takes one decisions line and one notes line for each match, the notes line only where that folder has `implementation.md`.
 1. With no match, leave out both lines, as in Step A. Don't widen the search to tasks with another `Branch:` or no `StartCommit`.
 
-## File contracts
-
-Each file starts with a `#` title and has one `## Q<n>` section per question, in the same numbering throughout.
-
-`questions.md`, written in ask mode, holds the questions and nothing that hints at the expected answer:
-
-```
-## Q1
-- Anchor: src/client.py:42
-- Category: dependency | abstraction | data structure | algorithm | error handling | concurrency | repo pattern | alternative
-- Question: Why does fetch() retry in its own loop instead of using retry_with_backoff from src/util/retry.py?
-```
-
-A change with no non-obvious choice gets a `questions.md` that says `No questions.` and no rubric. Steps A and G are then skipped.
-
-`rubric.md`, written in ask mode, is the grader's private key:
-
-```
-## Q1
-- Sound answer covers: <what an answer has to say for the choice to hold up>
-- Not optimal if: <the condition that makes the choice worse than an alternative>
-- Alternative in mind: <the alternative, with file:line when it already exists in the repo>
-```
-
-`answers.md`, written by the answerer:
-
-```
-## Q1
-- Answer: <the answer>
-- Source: decisions.md "<entry title>" | <path:line> | commit <sha> | <doc path> | no recorded reason
-- Inferred: no | yes — <the code evidence the inference rests on>
-```
-
-`grades.md`, written in grade mode, ends with the summary line:
-
-```
-## Q1
-- Grade: sound | unclear | not optimal
-- Why: <one or two sentences against the rubric>
-
-### Finding
-- Severity proposal: Critical: | Optional:
-- Location: <path:line>
-- TL;DR: <one line>
-- Description: <what the choice is and why the answer doesn't hold>
-- Better alternative: <not optimal only: the alternative, with file:line when it exists>
-- Cost of current choice: <bug risk | performance | maintenance | repo-pattern mismatch>: <the concrete cost>
-- Suggested fix: <what to change, or what reason to record>
-
-questions: N, sound: N, unclear: N, not_optimal: N
-```
-
-A sound grade has no `### Finding` block.
-
-## Grade definitions
-
-Check the answer before grading it. An answer whose cited source doesn't say what the answer claims counts as `no recorded reason`.
-
-- **sound**: the answer gives a reason that holds against the code and covers what the rubric's "Sound answer covers" line asks for, and the "Not optimal if" condition doesn't hold. An inferred reason counts when the code evidence it rests on checks out.
-- **not optimal**: a better alternative exists, the answer doesn't defeat it, and the grader can say what the current choice costs. This grade takes precedence over `unclear`: a choice can be worse whether or not anyone wrote down why it was made.
-- **unclear**: the answer gives no reason that holds, recorded or inferred, and the grader can't show a better alternative with a cost. Missing rationale, nothing more.
-
 ## Severity rule
 
-- A **not optimal** finding is eligible for `Critical:` on its own when it names all three of: a better alternative, a concrete cost of the current choice (a bug risk, performance, maintenance, or a mismatch with repo patterns), and a `file:line`. This source alone is exempt from branch-reviewer's two-signal Critical gate. Missing any of the three, it is capped at `Optional:`.
-- An **unclear** finding is capped at `Optional:`, because missing rationale is not a defect by itself. In build, debug and polish its fix is to record the reason in `decisions.md`, or to change the code when the reason can't be defended.
-- A question-review finding that matches a Wave A finding (same `file:line`, an overlapping line range, or the same behavior in the same file) is reported once, as the Wave A finding, with `corroborated_by: question_review` added to its corroborators.
-- A choice that predates the change is out of scope: questions anchor on changed lines. In an audit, which has no diff, the anchor is any line in the audit's scope.
-- `audit depth:deep` maps the labels onto its own ladder as `severity-lattice.md` describes.
+The consumer decides final severity at consolidation. Check each proposal against the eligibility criteria and caps in the role reference's **Severity rule**.
 
-The grader writes a severity proposal; the consumer applies this rule when it consolidates and has the last word.
+- Only a **not optimal** finding that meets those criteria is exempt from branch-reviewer's two-signal Critical gate.
+- In build, debug and polish, fix an **unclear** finding by recording the reason in `decisions.md`, or change the code when the reason can't be defended.
+- A question-review finding that matches a Wave A finding (same `file:line`, an overlapping line range, or the same behavior in the same file) is reported once, as the Wave A finding, with `corroborated_by: question_review` added to its corroborators.
+- `audit depth:deep` maps the labels onto its own ladder as `severity-lattice.md` describes.
 
 ## Re-grading in review loops
 
@@ -251,6 +186,6 @@ When a fix agent keeps code that a question-review finding questioned, it append
 
 ## Maintenance
 
-- The prompt blocks and file formats above are the only acceptable copy. A consumer that inlines them has a regression; replace the copy with a directive to read this file.
+- Keep prompt blocks here and file formats in the role reference. Consumers must read these files instead of inlining copies.
 - The dispatch invariants have no exceptions. A consumer that documents one is broken; fix the consumer rather than weakening this file.
 - `MAX_QUESTIONS` lives here. Change it here and nowhere else.

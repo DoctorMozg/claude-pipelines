@@ -32,9 +32,22 @@ from mozg_pipelines.rendering import (
     render_codex_package,
 )
 from mozg_pipelines.validation import validate_package
+from tests.mz_base.test_question_review import assert_review_inputs
 
 if TYPE_CHECKING:
     from tests.codex_migration.conftest import SourceTree
+
+
+def test_question_review_inputs(tmp_path: Path) -> None:
+    repository = Path(__file__).parents[2]
+    plan = load_migration_plan(repository / "data/codex_migration.toml")
+    package = next(
+        item for item in discover_packages(plan, repository) if item.plan.name == "mz-base"
+    )
+    target = tmp_path / "mz-base"
+    render_codex_package(build_codex_package_spec(package, repository, target))
+    for skill in ("construct-skill", "using-mozg-pipelines"):
+        assert_review_inputs(target, target / f"skills/{skill}/references/roles", "${PLUGIN_ROOT}")
 
 
 def test_renderer_builds_portable_plugin_and_embedded_role_resources(

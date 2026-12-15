@@ -24,6 +24,7 @@ from mozg_pipelines.models import (
     SkillSpec,
 )
 from mozg_pipelines.render_common import RenderError, RenderFailure
+from tests.mz_base.test_question_review import assert_review_inputs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLAN_PATH = REPO_ROOT / "data/antigravity_migration.toml"
@@ -36,6 +37,16 @@ def _parse_frontmatter(path: Path) -> tuple[dict[str, object], str]:
     header = yaml.safe_load(raw[4:end])
     assert isinstance(header, dict)
     return header, raw[end + 5 :]
+
+
+def test_question_review_inputs(tmp_path: Path) -> None:
+    plan = load_migration_plan(PLAN_PATH)
+    package = next(
+        item for item in discover_packages(plan, REPO_ROOT) if item.plan.name == "mz-base"
+    )
+    target = tmp_path / "mz-base"
+    render_antigravity_package(build_antigravity_package_spec(package, REPO_ROOT, target))
+    assert_review_inputs(target, target / "agents", "${PLUGIN_ROOT}")
 
 
 def test_agent_frontmatter_mapping_isolation_mcp_and_subagent_targets(tmp_path: Path) -> None:
