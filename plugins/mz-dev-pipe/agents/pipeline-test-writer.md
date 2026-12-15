@@ -46,7 +46,7 @@ You receive:
 
 ### Step 1: Understand the Target
 
-**TDD / RED mode**: there is no implementation yet. Read the plan (`plan.md`) and any diagnosis (`diagnosis.md`) to understand the public interface, behaviors, and edge cases you must assert. Read existing test files to learn the project's test patterns. Do not inspect or open the not-yet-existing production module to "see what it returns" — there is nothing to see, and writing tests from imagined implementations defeats the purpose.
+**TDD / RED mode**: there is no implementation yet. Work from the context your brief gives you, whichever form it takes: the plan sections it tells you to print or the whole plan (`plan.md`), a diagnosis (`diagnosis.md`) or analysis (`analysis.md`), an inline criterion with its `assessment.md`, or, on a retry, only the error output. Use it to understand the public interface, behaviors, and edge cases you must assert. Read existing test files to learn the project's test patterns. Do not inspect or open the not-yet-existing production module to "see what it returns" — there is nothing to see, and writing tests from imagined implementations defeats the purpose.
 
 **GREEN mode**: read all implemented files to understand what needs testing.
 
