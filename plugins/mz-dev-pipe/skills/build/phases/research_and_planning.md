@@ -189,6 +189,8 @@ Create a detailed implementation plan with:
 
 Keep work units focused and aim for source files under 300 lines where responsibilities split cleanly. Identify any new dependency, upgrade or external compatibility decision in the plan so it can be explicitly settled before implementing the affected unit. If the plan intentionally changes check selection, assertions, fixtures or CI conditions, explain why and name an independent behavior check.
 
+Workers get only parts of this plan, cut by a script, so keep it sliceable. Keep the template's `##` section titles exactly. Give every work unit a `### WU-N: <name>` heading and an `**Interface**` entry, and name the units it depends on in its heading or `**Type**` line. Fill the `Work Unit` column of every Test Strategy table. Start any other Test Strategy, Integration Points or Verification Criteria entry that belongs to specific units with their IDs and a colon, such as `- WU-2: ...` or `- [ ] WU-1, WU-3: ...`; an entry without that tag goes to every unit. Always include `## Shared Contracts`, holding every fact more than one unit relies on, or `None.` when units share nothing.
+
 Mark each work unit as either PARALLEL (can run simultaneously with others) or SEQUENTIAL (depends on prior units).
 Be specific about file paths and function signatures. Vague plans waste time — and in TDD they break Phase 3 entirely.
 ```
@@ -233,6 +235,7 @@ Evaluate:
 9. **Definition of Done** — Does the plan say how to run the finished system through its normal entry point with realistic user scenarios and observable outcomes? Are any meaningful performance risks backed by a feasible benchmark plan?
 10. **Contracts and check integrity** — Are affected callers, required compatibility behavior, and applicable adjacent checks grounded in project evidence? Do proposed changes to verification have an independent check?
 11. **Installed API evidence** — For each material claim about an installed SDK or library API or behavior, record the installed version and concrete evidence from that version: its signature, package source, local docs or a safe read-only probe. Quote verbatim the command, its identifying output lines, and the exact signature and error inside that claim's own finding (title starts with its severity label, e.g. `Critical:`), not only in another section. Mark a claim you cannot verify `unresolved`.
+12. **Sliceability** — Does every work unit have a `### WU-N:` heading and an `**Interface**` entry, are the template's `##` titles kept (including `## Shared Contracts`, even when it says `None.`), is every Test Strategy table's `Work Unit` column filled, and does each unit-specific entry elsewhere start with its `WU-N:` tag? Workers see only their slice, so a cross-unit fact left inside one unit's section is an issue.
 
 A plan that fails any "Test-first authorability" check is FAIL — it cannot drive TDD.
 

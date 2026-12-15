@@ -42,6 +42,8 @@ For each wave, spawn **one agent per work unit** in parallel.
 
 Use `pipeline-coder` agent type for all work units. Model: **opus** for all coders.
 
+Before dispatching a wave, run `python3 <PLUGIN_ROOT>/scripts/plan_slice.py <PROJECT_ROOT>/.mz/task/<task_name>/plan.md <unit ID>` once for each unit in it, with the unit ID as its plan heading writes it (`WU-3`). Its stdout, verbatim and untrimmed, is that unit's plan slice. When it exits nonzero, the plan slice is the line `Read the full plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md for context; your work unit is <unit ID and name>.` instead, and add the line `- plan slice fallback <unit ID>: <first stderr line>` under `## Notes` in state.md.
+
 Before each wave with two or more work units, emit the pre-dispatch manifest with one line per coder, and pass each role label as the agent's `description`. A wave with a single work unit is a single dispatch and needs neither manifest nor rollup.
 
 ```
@@ -59,11 +61,10 @@ You are implementing one work unit of a larger task. Tests for this work unit AL
 ## Overall Task
 <task description>
 
-## Plan
-Read the full plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md for context.
+## Your Plan Slice
+<plan slice for this unit, from 6.2>
 
-## Your Work Unit
-<specific work unit details>
+This slice is your plan. If it leaves a question that the code and tests can't answer, read <PROJECT_ROOT>/.mz/task/<task_name>/plan.md.
 
 ## Your Failing Tests (the GREEN target)
 <list of test files and test names that target this work unit, copied from <PROJECT_ROOT>/.mz/task/<task_name>/tests.md>
@@ -207,7 +208,7 @@ The verdict is the merged one from 7.1.5.
 - Group critical issues by file/work-unit
 - Spawn `pipeline-coder` agents in parallel to fix issues, giving each agent the specific issues for its files. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 - With two or more fix agents, emit the pre-dispatch manifest right before launching them, in the form of Phase 6.2 with the label `review fixes` and one `pipeline-coder — <file group, ≤6 words>` line per agent, and pass each role label as the agent's `description`. Once every fix agent has reported, failed or been stopped, emit the post-wave rollup in the same form as Phase 6.2, labeled `review fixes`, before checking STATUS. A single fix agent needs neither.
-- Each fix agent gets: the review feedback for its files, the plan for context, the failing-test list, and the instruction to fix only the flagged issues. Restate the no-test-modification rule. It also gets the decisions file path and the question-review findings anchored in its files, Minor ones included, with the instruction to change the code or append a `Defended (question review Q<n>): <reason>` line to `decisions.md` for each. A fix agent may also answer a code finding with a defense instead of a change. You judge it. If it holds, append the entry to `<task dir>/settled.md`; if not, send the finding back for a fix.
+- Each fix agent gets: the review feedback for its files, the plan slices of the work units whose `**Files**` lists in plan.md name any of its files, made as in 6.2 and given verbatim (when one of its files is in no unit's list, or a slice run exits nonzero, give `Read the full plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md for context.` instead), the failing-test list, and the instruction to fix only the flagged issues. Restate the no-test-modification rule. It also gets the decisions file path and the question-review findings anchored in its files, Minor ones included, with the instruction to change the code or append a `Defended (question review Q<n>): <reason>` line to `decisions.md` for each. A fix agent may also answer a code finding with a defense instead of a change. You judge it. If it holds, append the entry to `<task dir>/settled.md`; if not, send the finding back for a fix.
 - **After each coder dispatch, check the coder's STATUS.** If the coder returns `BLOCKED`: break the review loop immediately. Escalate via AskUserQuestion with: the coder's blocker message, the review iteration count consumed, and the current review failure details. Do not continue iterating. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 - Only proceed with the review loop on `DONE` or `DONE_WITH_CONCERNS`.
 - **Go to Loop start**

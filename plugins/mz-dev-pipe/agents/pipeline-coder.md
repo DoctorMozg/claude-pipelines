@@ -40,7 +40,7 @@ Do not dispatch for writing tests — use `pipeline-test-writer`.
 You receive:
 
 1. The overall task description (for context)
-1. The full approved plan (for context)
+1. Plan context: a plan slice in the brief, or a plan file it names (`plan.md`, `diagnosis.md`, `context.md`); some fix and revert dispatches carry none
 1. Your specific work unit(s) to implement
 1. Optionally: a list of failing tests that pin the behavior your implementation must deliver (the GREEN target in TDD-mode dispatches)
 1. Optionally: code review feedback to address (if fixing issues)

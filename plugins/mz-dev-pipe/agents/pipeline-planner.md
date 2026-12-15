@@ -67,6 +67,7 @@ You receive:
 - **Files**:
   - CREATE `path/to/new_file.ext` — <purpose>
   - MODIFY `path/to/existing.ext` — <what changes>
+- **Interface**: <public signatures, inputs, outputs, error modes>
 - **Changes**:
   1. <Specific change with enough detail to implement>
   2. <Next change>
@@ -78,6 +79,9 @@ You receive:
 ## Integration Points
 <Registrations, config updates, exports, imports that connect the work units>
 
+## Shared Contracts
+<Every name, format, constant or file layout that more than one unit relies on, stated once. Write "None." when units share nothing.>
+
 ## Test Strategy
 
 ### Unit Tests
@@ -88,12 +92,12 @@ You receive:
 ### Edge Cases
 
 For changes to public contracts, persisted data or shared workflows, include a neighboring case derived from an invariant or existing caller. For a reproducible fix, specify the same check to run on the base and candidate and the expected failure on the base.
-| Case | Expected behavior |
-|------|-------------------|
-| <edge case> | <what should happen> |
+| Case | Expected behavior | Work Unit |
+|------|-------------------|-----------|
+| <edge case> | <what should happen> | WU-N |
 
 ### Integration Tests
-<Realistic user scenarios that verify behavior across work units>
+- WU-N, WU-M: <realistic user scenario that verifies behavior across those units>
 
 ## Risk Assessment
 | Risk | Likelihood | Impact | Mitigation |

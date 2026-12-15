@@ -31,8 +31,10 @@ Write tests for an implementation that does not yet exist (TDD / RED phase).
 <task description>
 
 ## Context
-Read the plan at <PROJECT_ROOT>/.mz/task/<task_name>/plan.md (includes work units and the test strategy).
-Read the research at <PROJECT_ROOT>/.mz/task/<task_name>/research.md for codebase conventions.
+Print your plan and research context with these commands and work from their output:
+python3 <PLUGIN_ROOT>/scripts/plan_slice.py <PROJECT_ROOT>/.mz/task/<task_name>/plan.md --sections "Work Units,Shared Contracts,Integration Points,Test Strategy,Verification Criteria"
+python3 <PLUGIN_ROOT>/scripts/plan_slice.py <PROJECT_ROOT>/.mz/task/<task_name>/research.md --sections "Codebase Context"
+When a command exits nonzero or can't run, Read that whole file instead. When the output leaves a question open, you may Read the whole file.
 
 ## TDD Mode — Read carefully
 The production code described by the plan has not been written. You are in the RED phase of red-green-refactor. Your job:
@@ -173,7 +175,7 @@ Save both reviews to `<PROJECT_ROOT>/.mz/task/<task_name>/test_review_<iteration
 
 - Increment `test_review_iteration`
 - Consolidate all failure feedback into a single fix list
-- Spawn a `pipeline-test-writer` agent (model: **opus**) with the consolidated feedback to fix the tests. Reinforce: **still TDD mode — no production code, no mocking the missing implementation.** When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
+- Spawn a `pipeline-test-writer` agent (model: **opus**) with the consolidated feedback and the `## Context` block of the 3.1 brief to fix the tests. Reinforce: **still TDD mode — no production code, no mocking the missing implementation.** When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 - Run the mechanical checks above before the repair round dispatch.
 - Read and apply `<PLUGIN_ROOT>/skills/build/references/test-review-repair.md` for this repair round: dispatch two fresh, independently qualified roles with the manifest above, then consolidate them here.
 - Its recorded hashes are the test file identities and hashes in tests.md and the hashes binding mechanical check logs to the reviewed tests.
@@ -235,6 +237,8 @@ Classify each test in the run output:
 The following tests passed against zero implementation, which means they assert nothing meaningful:
 
 <unexpected-pass list with test names and file paths>
+
+<the `## Context` block of the 3.1 brief, verbatim>
 
 Rewrite each of these tests so they assert the actual behavior the plan promises. Do not stub the production code. Do not weaken assertions. Re-run will verify they now FAIL.
 ```
