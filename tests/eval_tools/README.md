@@ -64,6 +64,39 @@ and the mz-memory and tooling prechecks run a case's fixture and the real hooks 
 a HEAD snapshot and confirms the cases fail. It still runs `claude plugin eval`, because mzeval has
 no mutation runner yet.
 
+## Offline runner metrics
+
+From the repository root, pass one or more distinct local transcripts. This makes no model calls.
+
+```sh
+python -m tests.eval_tools.runner_metrics /tmp/runner-example/unit.jsonl
+```
+
+The example also reads `/tmp/runner-example/unit.meta.json`. Each metadata object needs an
+`agentType` whose last colon-separated component is `orchestrate-unit-runner`. Invalid file pairs,
+duplicates or read errors fail the whole batch with exit 2, empty stdout and `invalid runner input`
+on stderr. Success prints one aggregate JSON object without paths, IDs, prompts or commands.
+
+- `runners` counts files, including interrupted runs. `finished` counts yes, no and unknown.
+  The reader counts and skips `malformed_lines` and assistant rows with `missing_ids`.
+- `groups` count distinct runners and assistant `messages` by model and profile. A runner can
+  span models. Unrecognized models and profiles become `unknown`. Only the first user message's
+  ORCH-UNIT v1 header can supply a profile (`full` or `approved-unit-v1`).
+- Repeated message IDs merge within a file, keeping the first position, time and model, all
+  tool calls and the last complete usage. `tokens` sums input, cache writes, cache reads and
+  output. A message without all four nonnegative integer counts increments `missing_usage`,
+  contributes no tokens and prevents rewrite comparisons on either side.
+- `by_previous_tool` assigns adjacent messages to the later message's group. It matches earlier
+  tool calls to intervening results by ID. Buckets are `shell` (Bash), `read` (Read), `edit`
+  (Edit or Write), `other`, `multiple` or `unknown` (no match).
+
+`gaps` and `elapsed_seconds` count and sum nonnegative intervals between timestamps with time
+zones. `gaps_over_300s` counts intervals strictly longer than 300 seconds. Even without valid
+timing, `inferred_rewrites` counts pairs where the later message writes at least 80% and reads
+less than 20% of the earlier message's positive total across all four token counts. `both`
+counts overlaps. For example, after 100 tokens, 80 writes and 19 reads 301 seconds later count
+as one overlap. This cannot prove cache expiry or isolate time spent running a tool.
+
 ## PR 7 approval preflight
 
 Run the offline recorder tests and the real reviewer filesystem probe on Linux with Bubblewrap
