@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import signal
 import subprocess
@@ -10,6 +11,15 @@ from pathlib import Path
 from time import monotonic, time
 from typing import cast
 
+from execution_retry import (
+    RetryCheck,
+    RetrySnapshot,
+    current_grant,
+    isolated_retry_command,
+    osv_passed,
+    private_storage,
+    require,
+)
 from execution_state import (
     ExecutionError,
     Json,
@@ -23,6 +33,39 @@ from execution_state import (
     strings,
     text,
 )
+
+RETRY_FIELDS = {"retry_launch", "retry_unit", "retry_stage"}
+PROTECTED_FULL_CHECK_TIMEOUT = 7200
+
+
+def retry_check(request: Object, worktree: Path) -> RetryCheck | None:
+    if not RETRY_FIELDS.intersection(request):
+        return None
+    stage = text(request.get("retry_stage"), "retry_stage")
+    require(stage in {"candidate", "staged", "osv"}, "unknown protected verification stage")
+    require(
+        "cache_context" in request and request["cache_context"] is None,
+        "protected verification requires cache_context: null",
+    )
+    return RetryCheck(
+        text(request.get("retry_unit")), text(request.get("retry_launch")), stage, worktree
+    )
+
+
+def check_timeout(request: Object, retry: RetryCheck | None) -> int | float:
+    full_check = retry is not None and retry.stage in {"candidate", "staged"}
+    minimum = PROTECTED_FULL_CHECK_TIMEOUT if full_check else 600
+    timeout = request.get("timeout_seconds", minimum)
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ExecutionError("timeout_seconds must be finite and positive")
+    if full_check:
+        require(timeout >= minimum, f"full verification needs at least {minimum} seconds")
+    return timeout
 
 
 def check_context(request: Object) -> Object | None:
@@ -59,7 +102,11 @@ def fingerprint(
         "git_dir": git(worktree, "rev-parse", "--absolute-git-dir"),
         "common_dir": git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"),
         "head": git(worktree, "rev-parse", "HEAD"),
-        "index": file_identity(index_path),
+        "index": (
+            git(worktree, "ls-files", "--stage", "-z")
+            if request.get("retry_launch") is not None
+            else file_identity(index_path)
+        ),
         "files": [file_identity(worktree / name) for name in paths],
         "command": request.get("command"),
         "timeout_seconds": request.get("timeout_seconds"),
@@ -72,6 +119,15 @@ def fingerprint(
         else [],
     }
     return digest(info)
+
+
+def current_retry_fingerprint(worktree: Path, receipt: Object) -> str:
+    return fingerprint(
+        worktree,
+        receipt,
+        None,
+        environment_digest=text(receipt.get("environment_digest")),
+    )
 
 
 def log_directory(store: Store, worktree: Path, context: Object | None) -> Path:
@@ -135,20 +191,45 @@ def run_check(
 ) -> tuple[Object, int]:
     name = text(request.get("id"), "check.id")
     command = text(request.get("command"), "check.command")
-    timeout = request.get("timeout_seconds", 600)
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
-        raise ExecutionError("timeout_seconds must be positive")
     worktree = Path(text(request.get("worktree"))).resolve()
     if worktree != Path(git(worktree, "rev-parse", "--show-toplevel")).resolve():
         raise ExecutionError("check worktree must be a repository root")
     context = check_context(request)
+    retry = retry_check(request, worktree)
+    timeout = check_timeout(request, retry)
+    retry_identity = None
+    invocation = ["bash", "--noprofile", "--norc", "-c", command]
+    if retry is not None:
+        require(
+            lease is not None,
+            "protected verification requires its durable job lease",
+        )
+        require(
+            not os.environ.get("SKIP"), "protected checks require both hook stages without SKIP"
+        )
+        dag = store.dag()
+        state = store.read(dag)
+        retry_identity = retry.identity(RetrySnapshot(store, dag, state), command)
+        grant = current_grant(state, retry.unit)
+        job = obj(obj(state.get("check_jobs")).get(name), "protected check job")
+        require(
+            obj(grant.get("check_jobs")).get(retry.stage) == name
+            and job.get("retry_identity") == retry_identity,
+            "verification job differs from the consumed launch and tree",
+        )
+        invocation = isolated_retry_command(private_storage(store), invocation)
     directory = log_directory(store, worktree, context)
-    before = fingerprint(worktree, request, context)
+    environment = check_environment_digest()
+    inputs = request if retry is None else request | {"timeout_seconds": timeout}
+    before = fingerprint(worktree, inputs, context, environment_digest=environment)
     repo = receipt_repo(store, worktree)
     if lease is not None and lease[1] != before:
         raise ExecutionError("durable check inputs changed before execution", 3)
     with store.edit() as state:
         previous = obj(state["checks"]).get(name)
+        check_id_available(state, name, retry)
+        if isinstance(previous, dict) and previous.get("retry_launch") is not None:
+            raise ExecutionError("protected check receipt IDs are immutable", 3)
         if (
             lease is None
             and context is not None
@@ -169,14 +250,18 @@ def run_check(
     log = Path(log_name)
     timed_out = False
     with os.fdopen(descriptor, "wb") as output:
+        if retry is not None:
+            with store.edit() as state:
+                job = obj(obj(state["check_jobs"])[name])
+                job["log"] = str(log)
         started = monotonic()
         process = subprocess.Popen(
-            ["bash", "--noprofile", "--norc", "-c", command],
+            invocation,
             cwd=worktree,
             stdout=output,
             stderr=subprocess.STDOUT,
             start_new_session=True,
-            pass_fds=() if lease is None else (lease[0],),
+            pass_fds=() if lease is None or retry is not None else (lease[0],),
         )
         try:
             exit_code = process.wait(timeout=timeout)
@@ -191,7 +276,12 @@ def run_check(
         finished_at = time()
     fingerprint_error: str | None = None
     try:
-        after: str | None = fingerprint(worktree, request, context)
+        after: str | None = fingerprint(
+            worktree,
+            inputs,
+            context,
+            environment_digest=environment,
+        )
     except (ExecutionError, OSError, RuntimeError) as error:
         after = None
         fingerprint_error = str(error)[:1500]
@@ -220,14 +310,59 @@ def run_check(
         "tail": cast(list[Json], tail),
         "reused": False,
     }
+    if retry is not None:
+        receipt.update(
+            {
+                "retry_unit": retry.unit,
+                "retry_launch": retry.launch,
+                "retry_stage": retry.stage,
+                "retry_identity": retry_identity,
+                "timeout_seconds": timeout,
+                "environment_digest": environment,
+            }
+        )
     result_code = 1 if exit_code != 0 else 4 if fingerprint_error is not None else 0
-    if lease is not None and before != after:
+    if (lease is not None or retry is not None) and before != after:
+        result_code = 3
+    if retry is not None and retry.stage == "osv" and result_code == 0 and not osv_passed(log):
+        receipt["verification_error"] = "the all-files OSV hook did not report Passed"
         result_code = 3
     result = {key: value for key, value in receipt.items() if key != "command"}
     with store.edit() as state:
-        obj(state["checks"])[name] = receipt
+        checks = obj(state["checks"])
+        previous = checks.get(name)
+        check_id_available(state, name, retry)
+        if isinstance(previous, dict) and previous.get("retry_launch") is not None:
+            raise ExecutionError("protected check receipt IDs are immutable", 3)
+        if retry is not None:
+            snapshot = RetrySnapshot(store, store.dag(), state)
+            require(
+                retry.identity(snapshot, command) == retry_identity,
+                "tree changed during protected verification",
+            )
+            if retry.stage == "candidate":
+                grant = current_grant(state, retry.unit)
+                require(
+                    "candidate_check" not in grant,
+                    "candidate check already recorded for this launch",
+                )
+                grant["candidate_check"] = name
+        checks[name] = receipt
         if lease is not None:
             job = obj(obj(state["check_jobs"])[name])
             job.pop("request")
-            job.update({"status": "complete", "result": result, "code": result_code})
+            job.update(
+                {
+                    "status": "complete",
+                    "result": result,
+                    "code": result_code,
+                    "finished_at": time(),
+                }
+            )
     return result, result_code
+
+
+def check_id_available(state: Object, name: str, retry: RetryCheck | None) -> None:
+    job = obj(state.get("check_jobs", {})).get(name)
+    if retry is None and isinstance(job, dict) and job.get("retry") is not None:
+        raise ExecutionError("check ID belongs to a protected verification job", 3)

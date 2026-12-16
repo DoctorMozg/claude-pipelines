@@ -655,3 +655,13 @@ class TestFinishForAT3Child:
         out = script("finish", child, env, tmp_path / "out", message)
 
         assert "does not contain base-commit" in notes(out.stdout)
+
+
+def test_json_verify_header_executes_later_lines(run: Run, envelope: Callable[..., Path]) -> None:
+    message = envelope(skill="direct", verify="set -e")
+    command = "set -e\nprintf 'later line\\n'\nfalse\n"
+    message.write_text(
+        message.read_text().replace("verify: set -e", f"verify-json: {json.dumps(command)}")
+    )
+    result = run(message)
+    assert fields(result.stdout)["verify"] == "fail"

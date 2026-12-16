@@ -80,6 +80,8 @@ A shipment is a group of units that ships together, as one pull request under `d
 | `base_commit`, `branch`, `head_commit`, `worktree`, `backend_used`, `task_id`, `thread_id`, `result`, `note` | `dag.sh mark` | set while the unit runs                                                                                                                            |
 | `started_at`, `ended_at`                                                                                     | `dag.sh mark` | epoch seconds when the last attempt started and stopped running; `dag.sh summary` estimates the time left from them                                |
 
+`protected_retry` is the optional SHA-256 of the retained merge receipt for an exclusive local Codex change. Set it only in the reviewed transition in run.md, Step 5.
+
 A `review` or `context` unit counts as satisfied for its dependents once it is `done`; a `change` unit once it is `merged`. When a unit is dispatched, the report of each `context` unit it depends on is pasted into its spec under `## Context from <id>`, so a context unit is useful only with a dependent, and `dag.sh lint` rejects one without.
 
 ## Writing a good unit

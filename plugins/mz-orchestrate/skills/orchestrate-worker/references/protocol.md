@@ -66,7 +66,7 @@ repo: <absolute repo path>
 base-commit: <sha on the shipment's integration branch>
 branch: orch/<task>/<id>
 owns: <globs>
-verify: <command>
+verify: <single-line command>
 deadline: <UTC ISO time>
 execution-profile: approved-unit-v1|full
 execution-contract: <absolute controller contract JSON path, or none>
@@ -76,6 +76,8 @@ connectivity-authorization: <absolute controller authorization JSON path, option
 <self-contained brief>
 END ORCH-UNIT
 ```
+
+For Codex envelopes, use `verify-json: <JSON string>` in place of `verify` when the command has line breaks. Serialize the exact DAG value, including trailing newlines. Write the exact spec followed by one delimiter newline before `END ORCH-UNIT`. The Codex parser removes only that delimiter. A protected Codex envelope always uses this field and includes `retry-launch: <claimed launch ID>`. The envelope and result use the active run name bound by `retry-claim --run-task`, which can differ from the source plan’s DAG task. Its private controller paths travel as coordinator wrapper arguments. The worker sees an approved contract and a worker-readable launch-time DAG snapshot, and the wrapper runs the unit check on the committed candidate.
 
 `deadline` is when the orchestrator checks in on the unit, not a budget. The worker never skips a phase or an agent to meet it, and past it keeps going with `state.md` current.
 

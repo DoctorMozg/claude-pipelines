@@ -34,17 +34,19 @@ command -v jq >/dev/null || {
   echo "dag.sh: jq is required" >&2
   exit 1
 }
-[ -f "$dag" ] || {
-  echo "dag.sh: $dag does not exist" >&2
-  exit 1
-}
-jq -e 'type == "object" and (.units | type == "array")' "$dag" >/dev/null 2>&1 || {
-  echo "dag.sh: $dag is not a DAG (an object with a units array)" >&2
-  exit 1
-}
+if [ "$dag" != - ] || [ "$cmd" != ready ]; then
+  [ -f "$dag" ] || {
+    echo "dag.sh: $dag does not exist" >&2
+    exit 1
+  }
+  jq -e 'type == "object" and (.units | type == "array")' "$dag" >/dev/null 2>&1 || {
+    echo "dag.sh: $dag is not a DAG (an object with a units array)" >&2
+    exit 1
+  }
+fi
 
 statuses='pending running done merged blocked failed skipped'
-mark_keys='base_commit branch head_commit worktree worktree_branch backend_used task_id thread_id deadline extended result note'
+mark_keys='base_commit branch head_commit worktree worktree_branch backend_used task_id thread_id launch_id deadline extended result note'
 ship_statuses='pending running done verified open landed merged skipped blocked'
 ship_keys='branch base_branch pr_number pr_url landed diff_lines note'
 
@@ -177,6 +179,10 @@ lint() {
            (if (($u.repo // "") | startswith("/")) or ($u.repo // "") == "" then empty else "\($id): repo must be an absolute path" end),
            (if $u.kind == "change" and ($u | owns_list | length) == 0 then "\($id): a change unit needs owns globs" else empty end),
            (if $u.kind == "change" and ($u.verify // "") == "" then "\($id): a change unit needs a verify command" else empty end),
+           (if ($u | has("protected_retry")) and
+               (($u.protected_retry | if type == "string" then test("^[a-f0-9]{64}$") else false end | not)
+                or $u.kind != "change" or $u.exclusive != true or $u.backend != "codex" or $u.env != null)
+             then "\($id): a protected retry needs a retained receipt hash and an exclusive local Codex change" else empty end),
            (if $u.kind == "context" and ($u | owns_list | length) > 0 then "\($id): a context unit owns nothing" else empty end),
            (if $u.kind == "context" and ([$root_units[] | select(any(.depends_on[]?; . == $id))] | length) == 0
              then "\($id): no unit depends on this context unit, so nobody reads its report" else empty end),
