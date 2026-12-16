@@ -70,7 +70,7 @@ The envelope's `deadline` is when the orchestrator checks in, not a time budget.
 ## Scope
 
 - Edits stay inside the brief's `owns` globs. Pass the globs to every agent that writes files, as a hard constraint.
-- When the work truly needs a file outside `owns`, make the smallest edit and name the file and the reason under `## Concerns`, which makes the result `DONE_WITH_CONCERNS`. If the edit would be large, stop with `STATUS: BLOCKED` instead.
+- When the work truly needs a change to an existing file outside `owns`, make the smallest edit and name the file and the reason under `## Concerns`, which makes the result `DONE_WITH_CONCERNS`. Keep it small: at most 2 files and 20 changed lines outside `owns` in all, and no lockfile, migration or new file. The worker commits it with the unit, and the orchestrator accepts it without asking the user unless another unit that can run in parallel owns the file. If the edit would be larger, stop with `STATUS: BLOCKED` instead.
 - Don't commit, push, switch branches or create worktrees. The worker that invoked the skill commits the result.
 
 ## Final message

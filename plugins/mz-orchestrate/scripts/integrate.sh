@@ -206,8 +206,9 @@ scope)
   repo=$1 base=$2 branch=$3
   shift 3
   require_repo "$repo"
-  # Prints the files the unit changed outside its owns globs; * matches across directories here.
-  git -C "$repo" diff --name-only "$base" "$branch" | while IFS= read -r file; do
+  # Prints "<changed lines><TAB><file>" for each file the unit changed outside its owns globs, "-" for a
+  # binary file; * matches across directories here. Renames count as a delete plus an add, so both paths show.
+  git -C "$repo" diff --numstat --no-renames "$base" "$branch" | while IFS=$'\t' read -r added deleted file; do
     inside=no
     for glob in "$@"; do
       # shellcheck disable=SC2053
@@ -216,7 +217,12 @@ scope)
         break
       fi
     done
-    [ "$inside" = yes ] || echo "$file"
+    [ "$inside" = yes ] && continue
+    if [ "$added" = - ]; then
+      printf -- '-\t%s\n' "$file"
+    else
+      printf '%s\t%s\n' "$((added + deleted))" "$file"
+    fi
   done
   ;;
 cleanup)

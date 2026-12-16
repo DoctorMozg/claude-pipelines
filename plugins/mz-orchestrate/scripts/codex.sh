@@ -92,9 +92,9 @@ unit_md() {
 if [ "$skill" = direct ] && [ -n "$retry_launch" ]; then
   prompt="Carry out the unit in .mz/orchestrate/unit.md. Edit only its owned paths and run local checks. The wrapper commits and runs the exact verify command, so leave your edits uncommitted. End with STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED on its own line."
 elif [ "$skill" = direct ]; then
-  prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
+  prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, except a fix of a few lines to an existing file the work truly needs, which you name with its reason under ## Concerns. Run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
 else
-  prompt="Use the $skill skill with the argument unit:.mz/orchestrate/unit.md. Worker mode decides every gate, so never ask a question. Edit only files matching the unit's owns globs and don't commit. End with the skill's final message, whose very last line is its STATUS line."
+  prompt="Use the $skill skill with the argument unit:.mz/orchestrate/unit.md. Worker mode decides every gate, so never ask a question. Edit only files matching the unit's owns globs, except a fix of a few lines to an existing file the work truly needs, which you name with its reason under ## Concerns, and don't commit. End with the skill's final message, whose very last line is its STATUS line."
 fi
 
 if [ "$mode" = brief ]; then
@@ -274,6 +274,9 @@ commit_owned() {
   if [ -n "$retry_launch" ] && ! git -C "$wt" diff --cached --quiet -- . "${excluded[@]}"; then
     result FAILED not-run none "" "candidate index includes changes outside the approved scope"
   fi
+  # A small fix to a tracked file outside owns ships with the unit; the orchestrator decides whether it stands.
+  # New files outside owns are caches or build output and stay behind. A protected retry keeps its approved scope.
+  [ -n "$retry_launch" ] || "${sandbox[@]}" git -C "$wt" add -u
   if git -C "$wt" diff --cached --quiet; then
     if [ -z "$retry_launch" ]; then
       [ "$status" = DONE ] && status=DONE_WITH_CONCERNS

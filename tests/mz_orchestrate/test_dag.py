@@ -18,6 +18,7 @@ REPO = "/work/app"
 type Unit = dict[str, object]
 type Run = Callable[..., subprocess.CompletedProcess[str]]
 type Write = Callable[..., None]
+type Strays = Callable[[str], subprocess.CompletedProcess[str]]
 
 
 def unit(uid: str, *deps: str, **over: object) -> Unit:
@@ -374,6 +375,66 @@ class TestFits:
         run("mark", "B_Unit", "running", "backend_used=peer:any")
 
         assert run("fits", "A_Unit", str(peers)).stdout.split() == []
+
+
+class TestStrays:
+    @pytest.fixture(autouse=True)
+    def dag(self, write: Write) -> None:
+        # B runs in parallel with A; C runs after A.
+        write([unit("A_Unit"), unit("B_Unit"), unit("C_Unit", "A_Unit")])
+
+    @pytest.fixture
+    def strays(self, dag_path: Path) -> Strays:
+        def _strays(scope: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [BASH, str(DAG), str(dag_path), "strays", "A_Unit"],
+                input=scope,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        return _strays
+
+    def test_no_edits_outside_owns_pass_silently(self, strays: Strays) -> None:
+        result = strays("")
+        assert (result.returncode, result.stdout) == (0, "")
+
+    def test_a_small_edit_is_accepted(self, strays: Strays) -> None:
+        result = strays("3\tsrc/c/x.py\n17\tREADME.md\n")
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == ["accepted\t3\tsrc/c/x.py", "accepted\t17\tREADME.md"]
+
+    @pytest.mark.parametrize(
+        ("scope", "reason"),
+        [
+            ("1\ta\n1\tb\n1\tc\n", "3 files outside owns, more than 2"),
+            ("21\tREADME.md\n", "21 changed lines outside owns, more than 20"),
+            ("-\tlogo.png\n", "logo.png is binary"),
+            ("1\tuv.lock\n", "uv.lock is a lockfile or migration"),
+            (
+                "4\tapp/migrations/0002_add.py\n",
+                "app/migrations/0002_add.py is a lockfile or migration",
+            ),
+            ("2\tsrc/b/x.py\n", "src/b/x.py is owned by B_Unit, which can run in parallel"),
+        ],
+        ids=["files", "lines", "binary", "lockfile", "migration", "parallel-owner"],
+    )
+    def test_a_big_or_risky_edit_goes_to_the_gate(
+        self, strays: Strays, scope: str, reason: str
+    ) -> None:
+        result = strays(scope)
+        assert result.returncode == 3, result.stderr
+        assert result.stdout.splitlines() == [f"gate: {reason}"]
+
+    def test_a_skipped_parallel_owner_no_longer_blocks(self, run: Run, strays: Strays) -> None:
+        run("skip", "B_Unit")
+        assert strays("2\tsrc/b/x.py\n").returncode == 0
+
+    def test_a_malformed_scope_line_is_an_error(self, strays: Strays) -> None:
+        result = strays("junk\n")
+        assert result.returncode not in (0, 3)
+        assert "bad scope line: junk" in result.stderr
 
 
 class TestExclusive:

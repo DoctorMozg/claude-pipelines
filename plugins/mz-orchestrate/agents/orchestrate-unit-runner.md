@@ -59,5 +59,5 @@ STATUS: <DONE or DONE_WITH_CONCERNS as in the envelope; BLOCKED for BLOCKED, FAI
 - Skipping a phase or an agent of the unit's skill to meet the envelope's `deadline`, which is a check-in time, not a budget.
 - Treating an approved-unit phase substitution as permission to omit local tests or required fresh qualified reviewers, or treating implemented as reviewed.
 - Asking the user a question; nobody can answer a background worker.
-- Committing files outside `owns`, or committing on any branch but the unit's.
+- Committing new files outside `owns`, or committing on any branch but the unit's.
 - Returning `DONE` when verify failed or the skill reported concerns.
