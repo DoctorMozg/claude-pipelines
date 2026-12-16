@@ -25,6 +25,7 @@ from execution_reviews import (
     group_review_isolation,
     ready,
     record_merge,
+    review_defer,
     review_result,
 )
 from execution_state import (
@@ -97,6 +98,9 @@ def parser() -> argparse.ArgumentParser:
     review = commands.add_parser("review-result")
     review.add_argument("--group", required=True)
     review.add_argument("--evidence", type=Path, required=True)
+    defer = commands.add_parser("review-defer")
+    defer.add_argument("--group", required=True)
+    defer.add_argument("--deferred", type=Path, required=True)
     for name in ("check", "check-start", "check-status"):
         check = commands.add_parser(name)
         check.add_argument("--request", type=Path, required=True)
@@ -194,6 +198,8 @@ def main() -> int:
             output = group_create(store, args.repo, args.worktree, args.snapshot_path)
         elif args.command == "review-result":
             output = review_result(store, args.group, read_json(args.evidence))
+        elif args.command == "review-defer":
+            output = review_defer(store, args.group, read_json(args.deferred))
         elif args.command == "check":
             request = read_json(args.request)
             runner = wait_retry_check if RETRY_FIELDS.intersection(request) else run_check

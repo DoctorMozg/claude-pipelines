@@ -464,7 +464,12 @@ def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
         isolation == "unqualified" and group_review_isolation() == "optional"
     ):
         raise ExecutionError("required review isolation unavailable", 4)
-    if not {"code", "design"}.issubset(strings(evidence.get("roles", []))) or set(
+    required = {"code", "design"}
+    skipped = evidence.get("design_skipped")
+    # A repair that changed no interface is checked by code review alone.
+    if group.get("repair_scope") is not None and isinstance(skipped, str) and skipped.strip():
+        required = {"code"}
+    if not required.issubset(strings(evidence.get("roles", []))) or set(
         strings(evidence.get("coverage", []))
     ) != set(strings(group.get("units"))):
         raise ExecutionError("required review roles or per-unit coverage unavailable", 4)
@@ -545,6 +550,55 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
         raise error
     if evidence.get("isolation") == "unqualified":
         logging.warning("review group %s passed with unqualified isolation", name)
+    return group
+
+
+def deferrals_valid(deferred: Json) -> list[Json]:
+    if not isinstance(deferred, list) or not deferred:
+        raise ExecutionError("deferral needs at least one finding")
+    for value in deferred:
+        item = obj(value, "deferred finding")
+        for key in ("key", "reason"):
+            if not isinstance(item.get(key), str) or not text(item.get(key)).strip():
+                raise ExecutionError(f"deferred finding needs a nonempty {key}")
+    return deferred
+
+
+def review_defer(store: Store, name: str, request: Object) -> Object:
+    """Pass a group that failed only on findings the user chose to defer."""
+    items = deferrals_valid(request.get("deferred"))
+    with store.locked():
+        state = store.read()
+        group = obj(obj(state["groups"]).get(name), "group")
+        if group.get("status") != "failed" or group.get("failure") != "review failed":
+            raise ExecutionError(f"review group {name} did not fail on findings", 3)
+        merges = obj(state["merges"])
+        for member in strings(group.get("units")):
+            merge = obj(merges.get(member))
+            if merge.get("review_group") is not None:
+                raise ExecutionError(f"{member} is already claimed by another review group", 3)
+            # A repair merged since the failure is not what the deferred findings were about.
+            if not ancestor(
+                Path(text(group.get("snapshot_path"))),
+                text(merge.get("merge_commit")),
+                text(group.get("head")),
+            ):
+                raise ExecutionError(f"{member} changed since review group {name} failed", 3)
+            merge["review_group"] = name
+        passing = obj(group.get("failed_evidence"), "failed evidence") | {
+            "verdict": "PASS",
+            "deferred": items,
+            "deferred_by": "user",
+        }
+        # Same snapshot, artifacts and size reports as the failed review; only the verdict differs.
+        group_valid(store.units(), state, group)
+        evidence_valid(group, passing)
+        group["status"] = "passed"
+        group["evidence"] = passing
+        group.pop("failed_evidence", None)
+        group.pop("failure", None)
+        store.save_locked(state)
+    logging.info("review group %s passed with %d user-deferred findings", name, len(items))
     return group
 
 

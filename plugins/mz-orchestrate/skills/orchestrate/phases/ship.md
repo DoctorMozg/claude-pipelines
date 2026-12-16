@@ -98,7 +98,7 @@ Journal the reason, chosen action and evidence for each round as the mode refere
 <verbatim contents of <SHIP>/findings_<final_round>.md>
 
 ---
-**Fix** — add fix units for the open items, run them, then check again; type which items to fix to narrow it  ·  **Continue** — go to the shipment gate with the open items listed  ·  **Stop** — end here; this shipment does not ship
+**Fix** — add fix units for the open items, run them, then check again; type which items to fix to narrow it  ·  **Continue** — defer the open findings as follow-ups and go to the shipment gate  ·  **Stop** — end here; this shipment does not ship
 ```
 
 When required coverage is incomplete, replace **Continue** with **Retry review** — review the missing coverage before shipping. Offer **Fix** only if there are other fixable items and `final_round.<s>` is below `MAX_FINAL_ROUNDS`. When the fix rounds are used up, say so. Always offer **Stop**.
@@ -112,7 +112,7 @@ When a required Definition of Done check fails or is unavailable, withhold **Con
 - **Retry review**: return to Step 3 with a fresh unit ID and preserve valid final-check receipts under their existing identity rules. Keep open findings from the prior review by ID until reconciled. Exclude missing coverage from every **Fix** request.
 - **Retry checks**: rerun the blocked Definition of Done checks from Step 2 against the same tree and return to Step 4. If the tree changed, start a new final round. If the same check is still unavailable, save `Status: blocked` with the affected criteria in `what_remains`.
 - **Fix**, or typed text, which is Fix narrowed to the items it names: dispatch `orchestrate-plan-compiler` (model: **opus**, as pinned) with the Phase 1 compile prompt plus `Fix round <final_round> for shipment <s>: add change units in shipment <s> with ids of FX<final_round>-<n> followed by a name for what each fixes, such as FX1-1_Lint_Errors, that fix these items: <the items, verbatim>. At most one unit for tests, bugs, lint and types: mz-dev-pipe:debug for failing tests and bugs, mz-dev-pipe:polish for the rest. A bench finding gets its own mz-dev-pipe:optimize unit with exclusive: true, whose spec repeats the original unit's measurement command, metric and target. Each unit's verify runs the repository's full suite. Keep every existing unit unchanged.` Run `dag.sh DAG lint <REGISTRY>` and show `dag.sh DAG render` in chat. Add a `(review)` line under `## Lessons` for each item that a later plan should avoid. Set `final_round.<s>` to one more, `dag.sh DAG ship-mark <s> running`, `Phase: run`, and continue with run.md Step 2; run.md Step 4d starts this flow again at Step 1 once the fixes are merged and reviewed.
-- **Continue**: go to Step 6 only if required coverage is complete and required Definition of Done checks passed. Otherwise record `Status: blocked` and the missing evidence in `what_remains`.
+- **Continue**: go to Step 6 only if required coverage is complete and required Definition of Done checks passed. Otherwise record `Status: blocked` and the missing evidence in `what_remains`. Record each open review finding as deferred with `by: user`, as `<SKILL_DIR>/references/review-triage.md` describes; failing tests, lint and type errors are not findings and stay listed as open items.
 - **Stop**: `dag.sh DAG ship-mark <s> blocked note=stopped at findings gate` and go to Step 8.
 - **No answer**: `Status: blocked` with the gate in `what_remains`, and stop.
 
@@ -178,13 +178,14 @@ Run once every shipment in `dag.sh DAG ship-list` is `open`, `landed`, `merged`,
 - **Units**: the output of `dag.sh DAG render`.
 - **Final checks**: per shipment and round, the suite, lint and type results, the observed Definition of Done outcomes, the re-measured benchmarks, the review's finding counts by severity, plus each checkpoint with the merge it blamed, if any.
 - **Grouped reviews**: list each passing group whose receipt records `isolation: unqualified` and its member units.
-- **Open items**: what is left, with `file:line`, and the minor findings.
+- **Open items**: what is left, with `file:line`, and the minor findings that were not deferred.
+- **Deferred findings**: every line of `<TASK_DIR>/deferred.md`, grouped by class, each with location, trigger, impact, who deferred it and why. Also copy them to `<PROJECT_ROOT>/.mz/reports/<task_name>_deferred.md` under a one-line heading that names the run, so it can be handed to `/build`, `/debug` or `/orchestrate-plan` as its own task. Write `None.` when nothing was deferred.
 - **Concerns**: what workers raised in `DONE_WITH_CONCERNS` results.
 - **Kept branches**: failed attempts whose branches and worktrees stay for inspection.
 - **Automatic decisions**, when present: the mode, gate outcomes, revised scope, evidence and any unresolved blocker.
 
 Clean up only landed shipments, after all of them: `integrate.sh cleanup <repo> <worktree> <integration_branch> <start_branch>` when the tip is unchanged and the worktree is clean, otherwise keep it and say why. Worktrees of `open` shipments stay, because restack and feedback need them.
 
-Show the report's Shipments lines in chat with the report's path. Set `Phase: done`, `phase_complete: true`. `Status` is `aborted_by_user` after Abort, `blocked` when a unit or shipment ended `blocked` or a gate is unanswered (its reason stays in `what_remains`), and otherwise `complete` with `what_remains: []`.
+Show the report's Shipments lines in chat with the report's path, then the deferred findings as a short list (`<count> deferred:` and one line per class with its location) and the path of `<task_name>_deferred.md`. Set `Phase: done`, `phase_complete: true`. `Status` is `aborted_by_user` after Abort, `blocked` when a unit or shipment ended `blocked` or a gate is unanswered (its reason stays in `what_remains`), and otherwise `complete` with `what_remains: []`.
 
 The orchestration ends here, whatever the `Status`: stop closing messages with the `dag.sh DAG summary` line, including for any work the user asks for afterwards in this session. A later `restack` or `feedback` input starts those phases.

@@ -197,3 +197,21 @@ def test_review_triage_precedes_group_and_shipment_decisions() -> None:
     triage = (skill / "references/review-triage.md").read_text()
     for case in ("invalid UTF-8", "data loss", "regression", "equivalent inputs", "downgraded"):
         assert case in triage
+
+
+def test_deferred_findings_reach_the_gate_and_the_final_report() -> None:
+    skill = PLUGINS / "mz-orchestrate/skills/orchestrate"
+    run = (skill / "phases/run.md").read_text()
+    ship = (skill / "phases/ship.md").read_text()
+    group = (skill / "phases/review_groups.md").read_text()
+    assert "**Defer**" in run
+    assert "EXEC review-defer --group" in run
+    assert "options are **Retry**, **Defer**, **Re-plan** and **Abort**" in run
+    assert "`design_skipped:" in group
+    assert "lines the repair changed" in group
+    report = ship[ship.index("## Step 8") :]
+    assert "**Deferred findings**" in report
+    assert "<task_name>_deferred.md" in report
+    triage = (skill / "references/review-triage.md").read_text()
+    assert "<TASK_DIR>/deferred.md" in triage
+    assert "by: user" in triage

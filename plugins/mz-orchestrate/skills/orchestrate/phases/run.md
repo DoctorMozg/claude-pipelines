@@ -179,6 +179,8 @@ When retained-worktree recovery is blocked, include the absolute checkout path, 
 Reason: <reason>
 <the worker's notes, the verify output or the conflicted files, verbatim>
 
+<when a failed group review sent it here: Blocking findings, one line each as `F<n> <severity> <file:line> — <finding>; trigger: …; impact: …`>
+
 Downstream: <ids that depend on it, directly or not>
 Still running: <ids, or none>
 <dag.sh DAG summary line>
@@ -186,14 +188,17 @@ Still running: <ids, or none>
 <output of dag.sh DAG render>
 
 ---
-**Retry** — run the unit again; type guidance to send with it  ·  **Re-plan** — rewrite this unit and its dependents  ·  **Skip** — drop it and everything downstream  ·  **Abort** — dispatch nothing more, finish what runs, report
+**Retry** — run the unit again; type guidance to send with it  ·  **Defer** — accept the blocking findings as follow-ups and unblock the unit; type `defer F1, F3` to defer only those  ·  **Re-plan** — rewrite this unit and its dependents  ·  **Skip** — drop it and everything downstream  ·  **Abort** — dispatch nothing more, finish what runs, report
 ```
 
-**Surface 2.** For a reviewed `protected_retry` transition use the T3 owner reply below. For other units use AskUserQuestion, question `<id> left the plan. What next?`, header `Out of plan`, options **Retry**, **Re-plan**, **Skip** and **Abort**, each with its one-line summary.
+Offer **Defer** only when a failed group review sent the unit here (`repair budget spent`, `repair grew the unit`); leave it out of Surface 1 otherwise.
+
+**Surface 2.** For a reviewed `protected_retry` transition use the T3 owner reply below. For other units use AskUserQuestion, question `<id> left the plan. What next?`, header `Out of plan`, options **Retry**, **Re-plan**, **Skip** and **Abort**, each with its one-line summary. When **Defer** is offered, the options are **Retry**, **Defer**, **Re-plan** and **Abort**; a typed reply starting with `skip` is Skip and one starting with `defer` is Defer narrowed to the findings it names.
 
 **Response handling**:
 
 - **Retry**, or typed text, which is Retry with that text as guidance: for an ordinary retry, `dag.sh DAG mark <id> pending note=<guidance>`. For an ordinary retry with reason `repair budget spent` or `repair grew the unit`, record that repair's merge with `record-merge --approved-repair`; each Retry approves one more repair. A reviewed `protected_retry` transition uses the separate one-use grant below.
+- **Defer**, or typed `defer <F ids>`: for each deferred finding append the `downgraded` ledger entry and the `deferred.md` line that `<SKILL_DIR>/references/review-triage.md` describes, with `by: user`. When every blocking finding of the group is deferred, write `{"deferred": [{"key": "<ledger key>", "reason": "<user's reason, or deferred by user at the out-of-plan gate>"}, ...]}` and call `EXEC review-defer --group <failed group> --deferred <path>`. The helper passes the failed group on its own snapshot and evidence, records `deferred_by: user` and releases the unit's dependents. It refuses a group that was unavailable, regrouped or repaired since. When only some findings are deferred, the others stay blocking: ask this gate again, listing only them. A deferral never counts as a repair.
 - **Re-plan**: dispatch the compiler with the Phase 1 compile prompt plus `Re-plan: rewrite unit <id> and its dependents <ids> because <reason>. Keep every unit whose status is merged or done unchanged.` Lint it, run the Phase 1 review loop, and show the change as a DAG gate with the `render` output before and after. On Approve, continue; on Reject, keep the old DAG and ask this gate again.
 - **Skip**: `dag.sh DAG skip <id>`; list the skipped ids in chat.
 - **Abort**: set `abort: true` in state. Dispatch nothing more; handle the results of running units as usual, then finish with `Status: aborted_by_user`.

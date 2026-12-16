@@ -903,6 +903,113 @@ class TestRepairBudget:
         assert len(cast(list[str], approved["review_attempts"])) == 4
 
 
+DEFERRED: Object = {"deferred": [{"key": "src/A_Unit/value.txt:nul-in-path", "reason": "rare"}]}
+
+
+class TestUserDeferral:
+    def defer(self, execution: Execution, group: Object, request: Object, code: int = 0) -> Json:
+        path = execution.request(f"{group['id']}-deferred", request)
+        return execution.run(
+            "review-defer", "--group", str(group["id"]), "--deferred", path, code=code
+        )
+
+    def failed_group(self, execution: Execution) -> Object:
+        execution.merge("A_Unit")
+        execution.unit("B_Unit", "A_Unit")
+        group = execution.group()
+        execution.review(group, code=1, verdict="FAIL")
+        return group
+
+    def test_deferral_passes_the_failed_group_and_releases_dependents(
+        self, execution: Execution
+    ) -> None:
+        group = self.failed_group(execution)
+
+        self.defer(execution, group, DEFERRED)
+
+        record = cast(dict[str, Object], execution.state()["groups"])[str(group["id"])]
+        evidence = cast(Object, record["evidence"])
+        assert record["status"] == "passed"
+        assert evidence["deferred_by"] == "user"
+        assert evidence["deferred"] == DEFERRED["deferred"]
+        assert ready_ids(execution) == ["B_Unit"]
+        merges = cast(dict[str, Object], execution.state()["merges"])
+        assert merges["A_Unit"]["review_group"] == group["id"]
+        assert len(cast(list[str], merges["A_Unit"]["review_attempts"])) == 1
+
+    @pytest.mark.parametrize(
+        "request_body",
+        [
+            {},
+            {"deferred": []},
+            {"deferred": [{"key": "x"}]},
+            {"deferred": [{"key": " ", "reason": "r"}]},
+        ],
+    )
+    def test_deferral_needs_named_findings_with_reasons(
+        self, execution: Execution, request_body: Object
+    ) -> None:
+        group = self.failed_group(execution)
+        self.defer(execution, group, request_body, code=2)
+        assert ready_ids(execution) == []
+
+    def test_unavailable_review_cannot_be_deferred(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        group = execution.group()
+        execution.review(group, code=4, roles=["code"])
+        self.defer(execution, group, DEFERRED, code=3)
+
+    def test_passed_group_cannot_be_deferred(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        group = execution.group()
+        execution.review(group)
+        self.defer(execution, group, DEFERRED, code=3)
+
+    def test_repaired_unit_cannot_be_deferred_on_its_old_review(self, execution: Execution) -> None:
+        unit = execution.merge("A_Unit")
+        group = execution.group()
+        execution.review(group, code=1, verdict="FAIL")
+        execution.repair(unit)
+        self.defer(execution, group, DEFERRED, code=3)
+
+    def test_regrouped_unit_cannot_be_deferred_on_its_old_review(
+        self, execution: Execution
+    ) -> None:
+        group = self.failed_group(execution)
+        execution.group("regrouped")
+        self.defer(execution, group, DEFERRED, code=3)
+
+
+class TestRepairReviewRoles:
+    def repaired_group(self, execution: Execution) -> Object:
+        unit = execution.merge("A_Unit")
+        execution.unit("B_Unit", "A_Unit")
+        execution.review(execution.group("failed"), code=1, verdict="FAIL")
+        execution.repair(unit)
+        return execution.group("repaired")
+
+    def test_repair_without_interface_change_needs_only_code_review(
+        self, execution: Execution
+    ) -> None:
+        group = self.repaired_group(execution)
+        execution.review(group, roles=["code"], design_skipped="repair changed no interface")
+        assert ready_ids(execution) == ["B_Unit"]
+
+    def test_repair_still_needs_design_review_without_a_skip_reason(
+        self, execution: Execution
+    ) -> None:
+        group = self.repaired_group(execution)
+        execution.review(group, code=4, roles=["code"], design_skipped=" ")
+        assert ready_ids(execution) == []
+
+    def test_first_review_cannot_skip_design(self, execution: Execution) -> None:
+        execution.merge("A_Unit")
+        execution.unit("B_Unit", "A_Unit")
+        group = execution.group()
+        execution.review(group, code=4, roles=["code"], design_skipped="no interface")
+        assert ready_ids(execution) == []
+
+
 @dataclass
 class ProtectedRetry:
     execution: Execution
