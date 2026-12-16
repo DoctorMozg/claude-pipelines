@@ -1,4 +1,5 @@
 import hashlib
+import importlib
 import json
 import os
 import subprocess
@@ -65,6 +66,7 @@ class Execution:
             "parent": None,
             "shared": [],
             "standalone": "works merged alone",
+            "branch": "main",
         }
         self.dag.write_text(
             json.dumps(
@@ -120,11 +122,22 @@ class Execution:
         self.write_dag()
         return value
 
-    def run(self, *args: str | Path, code: int = 0) -> Json:
+    def run(self, *args: str | Path, code: int = 0, elapsed: int = 0) -> Json:
+        command = [str(SCRIPT)]
+        if elapsed:
+            command = [
+                "-c",
+                "import sys, time; sys.path.insert(0, sys.argv.pop(1)); "
+                "import execution, execution_jobs; "
+                "now = time.time() + int(sys.argv.pop(1)); execution_jobs.time = lambda: now; "
+                "raise SystemExit(execution.main())",
+                str(SCRIPT.parent),
+                str(elapsed),
+            ]
         result = subprocess.run(
             [
                 sys.executable,
-                str(SCRIPT),
+                *command,
                 "--dag",
                 str(self.dag),
                 "--state",
@@ -289,8 +302,9 @@ def execution(tmp_path: Path) -> Execution:
     return harness
 
 
-def ready_ids(execution: Execution) -> list[str]:
-    return [str(item["id"]) for item in cast(list[Object], execution.run("ready"))]
+def ready_ids(execution: Execution, retry_unit: str | None = None) -> list[str]:
+    options = ("--retry-unit", retry_unit) if retry_unit is not None else ()
+    return [str(item["id"]) for item in cast(list[Object], execution.run("ready", *options))]
 
 
 def test_initialization_preserves_dag_and_is_idempotent(execution: Execution) -> None:
@@ -889,6 +903,721 @@ class TestRepairBudget:
         assert len(cast(list[str], approved["review_attempts"])) == 4
 
 
+@dataclass
+class ProtectedRetry:
+    execution: Execution
+    unit: Unit
+    group: Object
+    candidate: Path
+    candidate_sha256: str
+
+    def ready(self) -> list[str]:
+        return ready_ids(self.execution, self.unit["id"])
+
+    def preview(self, *, code: int = 0) -> Object:
+        baseline = self.execution.root / f"{self.unit['id']}-retry-baseline.json"
+        return cast(
+            Object,
+            self.execution.run(
+                "retry-preview",
+                "--unit",
+                self.unit["id"],
+                "--group",
+                str(self.group["id"]),
+                "--candidate",
+                self.candidate,
+                "--sha256",
+                self.candidate_sha256,
+                "--baseline",
+                baseline,
+                "--baseline-sha256",
+                hashlib.sha256(baseline.read_bytes()).hexdigest(),
+                code=code,
+            ),
+        )
+
+    def authorize(
+        self,
+        *,
+        code: int = 0,
+        host_fields: Object | None = None,
+        message: str = "owner-message-195",
+        **overrides: Json,
+    ) -> Object:
+        guidance = "Address the regression with the revised contract."
+        thread = self.execution.env["T3CODE_THREAD_ID"]
+        decision = f"t3:{thread}:{message}"
+        request = self.preview() | {"decision_ref": decision, "guidance": guidance}
+        owner_file = self.execution.sidecar.with_name("retry-owner-decisions.json")
+        decisions = json.loads(owner_file.read_text()) if owner_file.exists() else {}
+        decisions[decision] = {
+            "itemId": "owner-item-195",
+            "messageId": message,
+            "sourceThreadId": thread,
+            "type": "user_message",
+            "createdBy": "user",
+            "creationSource": "web",
+            "visibility": "local",
+            "status": "completed",
+            "textTruncated": False,
+            "text": f"Retry {request['binding_digest']}\n\n{guidance}",
+        } | (host_fields or {})
+        owner_file.write_text(json.dumps(decisions))
+        owner_file.chmod(0o600)
+        return cast(
+            Object,
+            self.execution.run(
+                "retry-authorize",
+                "--request",
+                self.execution.request("owner-retry", request | overrides),
+                code=code,
+            ),
+        )
+
+    def dag_command(self, *args: str) -> str:
+        return subprocess.check_output(
+            ["bash", str(SCRIPT.with_name("dag.sh")), str(self.execution.dag), *args],
+            text=True,
+            env=self.execution.env,
+            timeout=30,
+        ).strip()
+
+    def claim(self, *, code: int = 0, deadline: str = "2100-01-01T00:00:00Z") -> Object:
+        return cast(
+            Object,
+            self.execution.run(
+                "retry-claim",
+                "--run-task",
+                "orchestrate_example",
+                "--unit",
+                self.unit["id"],
+                "--branch",
+                "retry-worker",
+                "--deadline",
+                deadline,
+                code=code,
+            ),
+        )
+
+    def integrate(self, *args: str) -> str:
+        return subprocess.check_output(
+            [
+                "bash",
+                str(SCRIPT.with_name("integrate.sh")),
+                args[0],
+                str(self.execution.repo),
+                *args[1:],
+            ],
+            text=True,
+            env=self.execution.env,
+            timeout=30,
+        ).strip()
+
+    def check_request(self, launch: str, stage: str, command: str | None = None) -> Path:
+        run = self.execution
+        if command is None:
+            command = OSV_COMMAND if stage == "osv" else self.unit["verify"]
+        return run.request(
+            f"{stage}-check",
+            {
+                "id": f"{stage}-check",
+                "worktree": str(run.repo),
+                "command": command,
+                "cache_context": None,
+                "retry_unit": self.unit["id"],
+                "retry_launch": launch,
+                "retry_stage": stage,
+            },
+        )
+
+    def check(self, launch: str, stage: str, *, command: str | None = None, code: int = 0) -> None:
+        self.execution.run(
+            "check", "--request", self.check_request(launch, stage, command), code=code
+        )
+
+    def candidate_command(self, launch: str, backend: str) -> list[str]:
+        run = self.execution
+        wrapper = str(SCRIPT.with_name("codex.sh"))
+        route = run.root / "worker"
+        base = run.git("rev-parse", "main")
+        if backend == "finish-retry":
+            run.run(
+                "retry-worker",
+                "--unit",
+                self.unit["id"],
+                "--launch",
+                launch,
+                "--worktree",
+                route,
+                "--start",
+            )
+            run.git("worktree", "add", "-q", "-b", "retry-worker", str(route), base)
+            path = route / "src/Fix_Unit/fix.txt"
+            path.write_text("verified repair\n")
+        profile = ""
+        if self.unit["skill"] != "direct":
+            launch_dag = run.root / "worker-dag.json"
+            launch_dag.write_bytes(run.dag.read_bytes())
+            selected = next(
+                item
+                for item in json.loads(launch_dag.read_text())["units"]
+                if item["id"] == "Fix_Unit"
+            )
+            tooling = run.root / "tooling.md"
+            tooling.write_text("Test tooling.\n")
+            contract = run.request(
+                "worker-contract",
+                {
+                    "schema_version": 1,
+                    "procedure_version": "v1",
+                    "approved": True,
+                    "task": "orchestrate_example",
+                    "unit_id": "Fix_Unit",
+                    "units": [selected],
+                    "tooling": str(tooling),
+                    "source_plan": str(tooling),
+                    "reading_list": [],
+                    "test_strategy": "Check the scoped repair.",
+                    "helper_path": str(SCRIPT),
+                    "dag_path": str(launch_dag),
+                },
+            )
+            profile = f"execution-profile: approved-unit-v1\nexecution-contract: {contract}\n"
+            receipts = run.root / "mock-worker-phases.py"
+            receipts.write_text(
+                "import sys\n"
+                "from pathlib import Path\n"
+                "worktree, dag, scripts = map(Path, sys.argv[1:])\n"
+                "sys.path.insert(0, str(scripts))\n"
+                "from execution_state import Store, dependency_identity, phase_save\n"
+                "local = worktree / '.mz/orchestrate'\n"
+                "store = Store(dag, local / 'execution.json')\n"
+                "unit = store.unit('Fix_Unit')\n"
+                "proof = local / 'local-checks.md'\n"
+                "proof.write_text('Fixture local checks passed.')\n"
+                "phases = ('test_author', 'test_review', 'red', "
+                "'implementation', 'local_verification')\n"
+                "for phase in phases:\n"
+                "    phase_save(store, {'unit': 'Fix_Unit', 'phase': phase,\n"
+                "        'worktree': str(worktree),\n"
+                "        'status': 'complete', 'procedure_version': 'v1',\n"
+                "        'dependency_identity': dependency_identity(store, unit),\n"
+                "        'inputs': [str(local / 'unit.md')], 'artifacts': [str(proof)]})\n"
+            )
+            run.env.update(
+                TEST_WORKER_RECEIPTS=str(receipts),
+                TEST_WORKER_DAG=str(launch_dag),
+                TEST_SCRIPT_DIR=str(SCRIPT.parent),
+            )
+        message = run.root / "retry.envelope"
+        message.write_text(
+            "ORCH-UNIT v1\n"
+            "task: orchestrate_example\nunit: Fix_Unit\ntitle: Fix_Unit\n"
+            f"kind: change\nskill: {self.unit['skill']}\n"
+            f"repo: {run.repo}\nbase-commit: {base}\nbranch: retry-worker\n"
+            f"owns: {', '.join(self.unit['owns'])}\n"
+            f"verify-json: {json.dumps(self.unit['verify'])}\n"
+            f"retry-launch: {launch}\n{profile}--- spec ---\n{self.unit['spec']}\nEND ORCH-UNIT\n"
+        )
+        if backend == "finish-retry":
+            last = run.root / "last-message.txt"
+            last.write_text("STATUS: DONE\n")
+            args = [str(route), str(message), str(run.root / "wrapper-output"), str(last)]
+        else:
+            args = [str(run.repo), "protected", str(message), str(run.root / "wrapper-output")]
+            fake = run.root / "bin" / "codex"
+            fake.write_text(
+                "#!/bin/bash\nset -e\n"
+                'if [[ $1 == plugin ]]; then echo "mz-dev-pipe@test installed, enabled"; exit; fi\n'
+                "if [[ $1 == exec && $2 == -C ]]; then\n"
+                '  test ! -e "$RETRY_PRIVATE_DAG" || exit 52\n'
+                "  if [[ -n ${TEST_WORKER_RELEASE:-} ]]; then\n"
+                '    touch "$TEST_WORKER_STARTED"\n'
+                '    while [[ ! -e "$TEST_WORKER_RELEASE" ]]; do sleep 0.02; done\n'
+                "  fi\n"
+                '  printf "verified repair\\n" > "$3/src/Fix_Unit/fix.txt"\n'
+                "  if [[ -n ${TEST_WORKER_RECEIPTS:-} ]]; then\n"
+                '    python3 "$TEST_WORKER_RECEIPTS" "$3" "$TEST_WORKER_DAG" "$TEST_SCRIPT_DIR"\n'
+                "  fi\n"
+                '  printf "STATUS: DONE\\n" > "$8"\n'
+                "fi\n"
+            )
+            fake.chmod(0o755)
+        return ["bash", wrapper, backend, *args, str(run.dag), str(run.sidecar)]
+
+    def run_candidate(self, launch: str, *, backend: str = "finish-retry") -> dict[str, str]:
+        out = subprocess.run(
+            self.candidate_command(launch, backend),
+            env=self.execution.env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        lines = out.stdout.split("\n--- notes ---\n", 1)[0].splitlines()[1:]
+        return dict(line.split(": ", 1) for line in lines)
+
+    def record_candidate(self, launch: str, backend: str) -> None:
+        result = self.run_candidate(launch, backend=backend)
+        assert (result["status"], result["verify"]) == ("DONE", "pass"), result
+        self.dag_command(
+            "mark",
+            self.unit["id"],
+            "done",
+            f"head_commit={result['head-commit']}",
+            f"worktree={result['worktree']}",
+            "result=verified",
+        )
+
+    def stage(self, launch: str, *, backend: str = "finish-retry", checks: bool = True) -> None:
+        self.record_candidate(launch, backend)
+        assert self.integrate("merge", "retry-worker", "protected repair") == "state=staged"
+        if checks:
+            self.check(launch, "staged")
+            self.check(launch, "osv")
+
+    def seal(self, launch: str, *, code: int = 0) -> None:
+        self.execution.run(
+            "retry-seal",
+            "--unit",
+            self.unit["id"],
+            "--launch",
+            launch,
+            "--candidate-check",
+            f"retry-{launch}-candidate",
+            "--check",
+            "staged-check",
+            "--osv-check",
+            "osv-check",
+            code=code,
+        )
+
+    def receipt_args(self, launch: str, commit: str, *, approved: bool = True) -> tuple[str, ...]:
+        return (
+            "record-merge",
+            "--unit",
+            self.unit["id"],
+            "--worktree",
+            str(self.execution.repo),
+            "--commit",
+            commit,
+            "--retry-launch",
+            launch,
+            *(("--approved-repair",) if approved else ()),
+        )
+
+
+OSV_COMMAND = (
+    'test -z "${SKIP:-}" && uv run --locked pre-commit run osv-scanner'
+    " --hook-stage pre-push --all-files"
+)
+PROTECTED_VERIFY = (
+    "set -e\n"
+    'test ! -e "$RETRY_PRIVATE_DAG"\n'
+    'test -z "$(git diff --name-only)"\n'
+    'test -z "$(git ls-files --others --exclude-standard)"\n'
+    'test "$(cat src/Fix_Unit/fix.txt)" = "verified repair"\n'
+    "if git rev-parse --verify -q MERGE_HEAD >/dev/null; then mode=staged; "
+    'else test "$(git show HEAD:src/Fix_Unit/fix.txt)" = "verified repair"; mode=candidate; fi\n'
+    'printf "%s later line\\n" "$mode"\n'
+    'if [ "$mode" = "${TEST_HOLD_STAGE:-}" ]; then\n'
+    '  printf "%s\\n" "$mode" >> "$TEST_CHECK_STARTED"\n'
+    '  while [ ! -e "$TEST_CHECK_RELEASE" ]; do sleep 0.02; done\n'
+    "fi\n"
+    'test -z "${TEST_VERIFY_FAILURE:-}"\n\n'
+)
+
+
+@pytest.fixture
+def protected_retry(execution: Execution, request: pytest.FixtureRequest) -> ProtectedRetry:
+    private = execution.root / "coordinator"
+    private.mkdir(mode=0o700)
+    execution.dag = private / "dag.json"
+    execution.dag.touch(mode=0o600)
+    (private / "state.md").touch(mode=0o600)
+    execution.sidecar = private / "execution.json"
+    execution.env.update(
+        T3CODE_THREAD_ID="coordinator-thread",
+        RETRY_PRIVATE_DAG=str(execution.dag),
+        GIT_OPTIONAL_LOCKS="0",
+    )
+    bin_dir = execution.root / "bin"
+    bin_dir.mkdir()
+    execution.env["PATH"] = f"{bin_dir}{os.pathsep}{execution.env['PATH']}"
+    uv = bin_dir / "uv"
+    uv.write_text(
+        "#!/bin/bash\n"
+        'test ! -e "$RETRY_PRIVATE_DAG" || exit 52\n'
+        'test "$*" = "run --locked pre-commit run osv-scanner '
+        '--hook-stage pre-push --all-files" || exit 31\n'
+        'printf "OSV Scanner........................%s\\n" "${TEST_OSV_RESULT:-Passed}"\n'
+    )
+    uv.chmod(0o755)
+    common = Path(execution.git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    (common / "info/exclude").write_text(".mz/\n.claude/worktrees/\n")
+    execution.write_dag()
+    execution.run("init")
+    path = "src/Fix_Unit/value.txt"
+    execution.merge("Prereq_Unit", path)
+    execution.review(execution.group("prereq-review"))
+    overlap = getattr(request, "param", None)
+    if isinstance(overlap, bool):
+        execution.merge("Other_Unit", path if overlap else "unrelated.txt", lines=3)
+        execution.group("unpassed-other-review")
+    unit = execution.unit("Fix_Unit", "Prereq_Unit")
+    execution.merge("Fix_Unit", path, lines=2)
+    for snapshot in ("repair-1-review", "repair-2-review"):
+        fail_review(execution, snapshot)
+        execution.repair(unit)
+    failed = execution.group("retained-review")
+    execution.review(failed, code=1, verdict="FAIL")
+    execution.unit("After_Unit", "Fix_Unit")
+    unit["status"] = "blocked"
+    unit["exclusive"] = True
+    unit["estimate_minutes"] = 330
+    cast(Object, unit).update(attempts=3, note="Historical blocker", task_id="old-host-task")
+    execution.write_dag()
+    (execution.root / "Fix_Unit-retry-baseline.json").write_bytes(execution.dag.read_bytes())
+    unit["spec"] = "Repair under the revised contract\n"
+    unit["skill"] = "mz-dev-pipe:debug" if overlap == "approved" else "direct"
+    unit["verify"] = PROTECTED_VERIFY
+    retained = cast(dict[str, Object], execution.state()["merges"])["Fix_Unit"]
+    cast(Object, unit)["backend"] = "codex"
+    cast(Object, unit)["protected_retry"] = hashlib.sha256(
+        json.dumps(retained, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    execution.write_dag()
+    candidate = execution.root / "reviewed-dag.json"
+    candidate.write_bytes(execution.dag.read_bytes())
+    retry = ProtectedRetry(
+        execution, unit, failed, candidate, hashlib.sha256(candidate.read_bytes()).hexdigest()
+    )
+    baseline = execution.root / "Fix_Unit-retry-baseline.json"
+    execution.dag.write_bytes(baseline.read_bytes())
+    editable = execution.root / "editable.json"
+    editable.write_text(json.dumps([unit["id"]]))
+    retry.dag_command(
+        "apply-replan", str(candidate), retry.candidate_sha256, str(baseline), str(editable)
+    )
+    return retry
+
+
+def test_protected_retry_real_owner_handoff_is_read_only_at_ready(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    assert ready_ids(run) == []
+    retry.authorize()
+    assert retry.dag_command("ready") == "Fix_Unit"
+    live = json.loads(run.dag.read_text())
+    assert live["units"][1]["note"] == "Address the regression with the revised contract."
+    before = run.dag.read_bytes(), run.sidecar.read_bytes()
+    assert ready_ids(run) == []
+    assert retry.ready() == ["Fix_Unit"]
+    assert before == (run.dag.read_bytes(), run.sidecar.read_bytes())
+
+
+@pytest.mark.parametrize("protected_retry", ["approved"], indirect=True)
+def test_protected_retry_concludes_once_and_requires_a_fresh_review(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.claim(code=3)
+    assert ready_ids(run) == []
+    retry.stage(launch, backend="run-retry")
+    run.run(
+        "retry-worker",
+        "--unit",
+        "Fix_Unit",
+        "--launch",
+        launch,
+        "--worktree",
+        run.root / "another-worker",
+        "--start",
+        code=3,
+    )
+    receipts = cast(dict[str, Object], run.state()["checks"])
+    for mode, check_id in [("candidate", f"retry-{launch}-candidate"), ("staged", "staged-check")]:
+        checked = receipts[check_id]
+        assert checked["command"] == PROTECTED_VERIFY
+        assert f"{mode} later line" in Path(str(checked["log"])).read_text()
+    assert (
+        receipts[f"retry-{launch}-candidate"]["retry_identity"]
+        == receipts["osv-check"]["retry_identity"]
+    )
+    retry.seal("different-launch", code=3)
+    retry.seal(launch)
+    retained = cast(dict[str, Object], run.state()["merges"])["Fix_Unit"]
+    failed = cast(dict[str, Object], run.state()["groups"])[str(retry.group["id"])]
+    commit = retry.integrate("conclude").removeprefix("tip=")
+    run.run(*retry.receipt_args(launch, commit, approved=False), code=3)
+    run.run(*retry.receipt_args("different-launch", commit), code=3)
+    receipt = cast(Object, run.run(*retry.receipt_args(launch, commit)))
+    assert receipt["parent_commit"] == retained["parent_commit"]
+    assert receipt["review_attempts"] == [*cast(list[str], retained["review_attempts"]), commit]
+    assert receipt["approved_repairs"] == 1
+    assert cast(dict[str, Object], run.state()["groups"])[str(retry.group["id"])] == failed
+    assert ready_ids(run) == []
+    before = run.dag.read_bytes(), run.sidecar.read_bytes()
+    assert run.run(*retry.receipt_args(launch, commit)) == receipt
+    assert before == (run.dag.read_bytes(), run.sidecar.read_bytes())
+    assert run.run(*retry.receipt_args(launch, commit)[:-3]) == receipt
+    current = run.group("verified-descendant-review")
+    assert current["id"] != failed["id"]
+    run.review(current)
+    assert ready_ids(run) == ["After_Unit"]
+    assert (
+        cast(Object, run.run(*retry.receipt_args(launch, commit)[:-3]))["review_group"]
+        == current["id"]
+    )
+    assert (
+        cast(Object, run.run(*retry.receipt_args(launch, commit)))["review_group"] == current["id"]
+    )
+
+
+@pytest.mark.parametrize(
+    "protected_retry", [True, False], indirect=True, ids=["overlap", "disjoint"]
+)
+def test_protected_retry_preserves_other_later_merge_gates(protected_retry: ProtectedRetry) -> None:
+    retry = protected_retry
+    retry.authorize()
+    overlaps = (retry.execution.repo / "unrelated.txt").exists() is False
+    assert retry.ready() == ([] if overlaps else ["Fix_Unit"])
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        "note",
+        "attempts",
+        "contract",
+        "candidate",
+        "historical",
+        "artifact",
+        "decision-mode",
+        "run-state-mode",
+        "missing-hash",
+        "receipt",
+        "reflog-tip",
+        "prereq",
+        "frozen-tree",
+        "foreign-unit",
+        "repo",
+        "shipment",
+    ],
+)
+def test_protected_retry_refuses_drift(protected_retry: ProtectedRetry, drift: str) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    state = run.state()
+    groups = cast(dict[str, Object], state["groups"])
+    failed = groups[str(retry.group["id"])]
+    artifact = cast(list[Object], cast(Object, failed["failed_evidence"])["artifacts"])[0]
+    dag = cast(Object, json.loads(run.dag.read_text()))
+    unit = cast(list[Object], dag["units"])[1]
+    if drift in {"note", "attempts"}:
+        unit[drift] = "changed guidance" if drift == "note" else 4
+    elif drift == "contract":
+        unit["verify"] = "false"
+    elif drift == "candidate":
+        retry.candidate.write_text(retry.candidate.read_text() + "\n")
+    elif drift == "historical":
+        (run.root / "Fix_Unit-retry-baseline.json").write_text("{}")
+    elif drift == "artifact":
+        Path(str(artifact["path"])).write_text("different review")
+    elif drift == "decision-mode":
+        run.sidecar.with_name("retry-owner-decisions.json").chmod(0o660)
+    elif drift == "run-state-mode":
+        run.sidecar.with_name("state.md").chmod(0o660)
+    elif drift == "missing-hash":
+        artifact.pop("sha256")
+    elif drift == "receipt":
+        cast(dict[str, Object], state["merges"])["Fix_Unit"]["unit"] = "Other_Unit"
+    elif drift == "reflog-tip":
+        run.git("reset", "--hard", str(failed["base"]))
+    elif drift == "prereq":
+        groups["review-0001"]["status"] = "failed"
+    elif drift == "frozen-tree":
+        failed["snapshot_tree"] = run.git("rev-parse", f"{failed['base']}^{{tree}}")
+    elif drift == "foreign-unit":
+        unit["status"] = "blocked"
+        cast(list[Object], dag["units"])[2]["depends_on"] = ["Prereq_Unit"]
+    else:
+        unit[drift] = str(run.root / "another-repo") if drift == "repo" else "S2_Other"
+    run.dag.write_text(json.dumps(dag))
+    run.sidecar.write_text(json.dumps(state))
+    before = run.dag.read_bytes(), run.sidecar.read_bytes()
+    retry.claim(code=3)
+    assert retry.ready() == []
+    assert before == (run.dag.read_bytes(), run.sidecar.read_bytes())
+
+
+def test_protected_retry_requires_the_pending_owner_decision(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.preview()
+    retry.dag_command("mark", "Fix_Unit", "pending", "note=ordinary pending")
+    assert retry.dag_command("ready") == "Fix_Unit"
+    assert retry.ready() == []
+    retry.claim(code=3)
+    retry.dag_command("mark", "Fix_Unit", "blocked", "note=Historical blocker")
+    recorded = retry.preview() | {"decision_ref": "claimed-owner-reply", "guidance": ""}
+    run.run("retry-authorize", "--request", run.request("caller-grant", recorded), code=3)
+    retry.authorize(code=2, decision_ref="")
+    retry.authorize(code=3, decision_ref="invented-reference")
+    retry.authorize(code=3, guidance="guidance from a different reply")
+    retry.authorize()
+    run.run(
+        "retry-revoke",
+        "--unit",
+        "Fix_Unit",
+        "--decision-ref",
+        "t3:coordinator-thread:owner-message-195",
+    )
+    assert retry.ready() == []
+    retry.claim(code=3)
+
+
+def test_protected_retry_rejects_a_replacement_descendant_with_the_same_tree(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch)
+    retry.seal(launch)
+    original = retry.integrate("conclude").removeprefix("tip=")
+    run.git("commit", "--amend", "-q", "-m", "replacement commit")
+    replacement = run.git("rev-parse", "HEAD")
+    assert replacement != original
+    assert run.git("rev-parse", "HEAD^{tree}") == run.git("rev-parse", f"{original}^{{tree}}")
+    before = run.dag.read_bytes(), run.sidecar.read_bytes()
+    run.run(*retry.receipt_args(launch, replacement), code=3)
+    assert before == (run.dag.read_bytes(), run.sidecar.read_bytes())
+
+
+class TestInterruptedProtectedRetry:
+    def interrupt_sidecar_write(
+        self, retry: ProtectedRetry, args: tuple[str, ...], status: str
+    ) -> None:
+        controller = """
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv.pop(1)).parent))
+from execution import main
+import execution_state
+
+replace = execution_state.os.replace
+status = sys.argv.pop(1)
+sidecar = Path(sys.argv[sys.argv.index("--state") + 1])
+
+def interrupt(temporary, destination):
+    if Path(destination) == sidecar:
+        state = json.loads(Path(temporary).read_text())
+        if state["retry_grants"]["Fix_Unit"][-1]["status"] == status:
+            raise OSError("injected sidecar write failure")
+    replace(temporary, destination)
+
+execution_state.os.replace = interrupt
+sys.exit(main())
+"""
+        run = retry.execution
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                controller,
+                str(SCRIPT),
+                status,
+                "--dag",
+                str(run.dag),
+                "--state",
+                str(run.sidecar),
+                *args,
+            ],
+            env=run.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert result.returncode == 2
+        assert "injected sidecar write failure" in result.stderr
+
+    def test_partial_claim_cannot_start_a_second_launch(
+        self, protected_retry: ProtectedRetry
+    ) -> None:
+        retry = protected_retry
+        run = retry.execution
+        retry.authorize()
+        self.interrupt_sidecar_write(
+            retry,
+            (
+                "retry-claim",
+                "--run-task",
+                "orchestrate_example",
+                "--unit",
+                "Fix_Unit",
+                "--branch",
+                "retry-worker",
+                "--deadline",
+                "2100-01-01T00:00:00Z",
+            ),
+            "claimed",
+        )
+        dag = cast(Object, json.loads(run.dag.read_text()))
+        unit = cast(list[Object], dag["units"])[1]
+        assert (unit["status"], unit["attempts"]) == ("running", 4)
+        grant = cast(dict[str, list[Object]], run.state()["retry_grants"])["Fix_Unit"][-1]
+        assert grant["status"] == "claiming"
+        assert grant["launch"] == unit["launch_id"]
+        retry.claim(code=3)
+        retry.dag_command("mark", "Fix_Unit", "pending")
+        assert ready_ids(run) == []
+        retry.claim(code=3)
+
+    def test_concluded_merge_recovers_after_sidecar_write_fails(
+        self,
+        protected_retry: ProtectedRetry,
+    ) -> None:
+        retry = protected_retry
+        run = retry.execution
+        retry.authorize()
+        launch = str(retry.claim()["launch"])
+        retry.stage(launch)
+        retry.seal(launch)
+        commit = retry.integrate("conclude").removeprefix("tip=")
+        before = run.sidecar.read_bytes()
+        args = retry.receipt_args(launch, commit)
+        self.interrupt_sidecar_write(retry, args, "complete")
+        assert retry.dag_command("list", "merged").splitlines() == ["Prereq_Unit", "Fix_Unit"]
+        assert run.sidecar.read_bytes() == before
+        assert ready_ids(run) == []
+        receipt = cast(Object, run.run(*args))
+        assert receipt["approved_repairs"] == 1
+        assert run.run(*args) == receipt
+
+
+def test_bare_approval_flag_cannot_write_a_protected_retry_receipt(
+    protected_retry: ProtectedRetry,
+) -> None:
+    run = protected_retry.execution
+    protected_retry.unit["status"] = "merged"
+    before = run.sidecar.read_bytes()
+    refused = cast(Object, run.repair(protected_retry.unit, approved=True, code=3))
+    assert "consumed retry grant" in str(refused["error"])
+    assert run.sidecar.read_bytes() == before
+
+
 class TestSizeControl:
     def size_alerts(self, execution: Execution, unit: str) -> list[str]:
         records = cast(dict[str, Object], execution.state()["merges"])
@@ -937,3 +1666,473 @@ class TestSizeControl:
         assert self.size_alerts(execution, "C_Unit")[0] == (
             "src/shared.txt grew from 390 to 900 lines"
         )
+
+
+def test_retained_review_replay_does_not_invalidate_retry(protected_retry: ProtectedRetry) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    before = run.sidecar.read_bytes()
+    run.review(retry.group, code=3, verdict="FAIL")
+    assert run.sidecar.read_bytes() == before
+    assert retry.ready() == ["Fix_Unit"]
+
+
+@pytest.mark.parametrize("cohort", [False, True])
+def test_ordinary_spent_budget_replan_remains_ready(execution: Execution, cohort: bool) -> None:
+    unit = execution.merge("Ordinary_Unit")
+    for name in ("ordinary-first", "ordinary-second"):
+        fail_review(execution, name)
+        execution.repair(unit)
+    if cohort:
+        execution.merge("Other_Unit")
+        unit["exclusive"] = True
+        execution.write_dag()
+    fail_review(execution, "ordinary-retained")
+    unit["spec"] = "Ordinary revised contract"
+    unit["status"] = "pending"
+    execution.write_dag()
+    assert ready_ids(execution) == ["Ordinary_Unit"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("creationSource", "server"),
+        ("sourceThreadId", "worker-thread"),
+        ("createdBy", "agent"),
+        ("textTruncated", True),
+        ("text", "Retry some other binding"),
+    ],
+)
+def test_protected_retry_rejects_unverified_host_items(
+    protected_retry: ProtectedRetry, field: str, value: Json
+) -> None:
+    run = protected_retry.execution
+    before = run.dag.read_bytes(), run.sidecar.read_bytes()
+    protected_retry.authorize(code=3, host_fields={field: value})
+    assert before == (run.dag.read_bytes(), run.sidecar.read_bytes())
+
+
+def test_protected_retry_rejects_writable_controller_directory(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    retry.authorize()
+    retry.execution.sidecar.parent.chmod(0o775)
+    assert retry.ready() == []
+    retry.claim(code=3)
+
+
+def test_failed_later_line_on_committed_candidate_blocks_integration(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    frozen = run.git("rev-parse", "HEAD")
+    run.env["TEST_VERIFY_FAILURE"] = "1"
+    result = retry.run_candidate(launch)
+    assert (result["status"], result["verify"], result["head-commit"]) == ("FAILED", "fail", "none")
+    assert run.git("rev-parse", "retry-worker^1") == frozen
+    assert run.git("rev-parse", "HEAD") == frozen
+    candidate = cast(dict[str, Object], run.state()["checks"])[f"retry-{launch}-candidate"]
+    assert candidate["exit_code"] == 1
+    assert "candidate later line" in Path(str(candidate["log"])).read_text()
+    retry.dag_command(
+        "mark", "Fix_Unit", "done", "head_commit=" + run.git("rev-parse", "retry-worker")
+    )
+    assert retry.integrate("merge", "retry-worker", "negative control") == "state=staged"
+    retry.check(launch, "staged", code=3)
+    retry.seal(launch, code=3)
+    retry.integrate("abort")
+    assert run.git("rev-parse", "HEAD") == frozen
+
+
+def await_protected_check(run: Execution, request: Path) -> Object:
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline:
+        observed = cast(Object, run.run("check-status", "--request", request))
+        if observed["status"] == "complete":
+            return observed
+        time.sleep(0.02)
+    pytest.fail("protected check did not finish")
+
+
+def await_path(path: Path) -> None:
+    deadline = time.monotonic() + 6
+    while not path.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert path.exists(), path
+
+
+def hold_protected_check(run: Execution, stage: str) -> tuple[Path, Path]:
+    started, release = run.root / "check-started", run.root / "check-release"
+    run.env.update(
+        TEST_HOLD_STAGE=stage, TEST_CHECK_STARTED=str(started), TEST_CHECK_RELEASE=str(release)
+    )
+    return started, release
+
+
+def test_protected_envelope_rejects_plan_name_in_place_of_run(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    command = retry.candidate_command(launch, "run-retry")
+    envelope = run.root / "retry.envelope"
+    plan = json.loads(run.dag.read_text())["task"]
+    envelope.write_text(envelope.read_text().replace("task: orchestrate_example", f"task: {plan}"))
+    result = subprocess.run(
+        command, env=run.env, capture_output=True, text=True, check=True, timeout=30
+    )
+    assert "status: REFUSED" in result.stdout
+    assert "protected retry envelope differs" in result.stdout
+    assert (
+        "worker_worktree"
+        not in cast(dict[str, list[Object]], run.state()["retry_grants"])["Fix_Unit"][-1]
+    )
+
+
+@pytest.mark.parametrize("protected_retry", ["approved"], indirect=True)
+def test_protected_run_resumes_after_result_before_staging(protected_retry: ProtectedRetry) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    frozen = run.git("rev-parse", "HEAD")
+    launch = str(retry.claim()["launch"])
+    retry.record_candidate(launch, "run-retry")
+    candidate = f"retry-{launch}-candidate"
+    receipt = cast(dict[str, Object], run.state()["checks"])[candidate]
+    assert run.git("rev-parse", "HEAD") == frozen
+    assert not (run.repo / ".git/MERGE_HEAD").exists()
+    assert run.git("status", "--porcelain") == ""
+
+    # A new controller resumes the recorded branch without launching another worker.
+    retry.claim(code=3)
+    assert retry.integrate("merge", "retry-worker", "protected repair") == "state=staged"
+    assert run.git("rev-parse", "MERGE_HEAD") == run.git("rev-parse", "retry-worker")
+    for stage in ("staged", "osv"):
+        request = retry.check_request(launch, stage)
+        observed = cast(Object, run.run("check-status", "--request", request, code=4))
+        assert observed["status"] == "unknown"
+        run.run("check-start", "--request", request)
+        assert await_protected_check(run, request)["exit_code"] == 0
+    retry.seal(launch)
+    assert cast(dict[str, Object], run.state()["checks"])[candidate] == receipt
+
+
+def test_protected_staged_full_check_survives_controller_restart(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch, checks=False)
+    started, release = hold_protected_check(run, "staged")
+    request = retry.check_request(launch, "staged")
+    short = run.request(
+        "short-staged", cast(Object, json.loads(request.read_text())) | {"timeout_seconds": 600}
+    )
+    try:
+        run.run("check-start", "--request", short, code=3)
+        assert not started.exists()
+        assert cast(Object, run.run("check-start", "--request", request))["status"] == "running"
+        await_path(started)
+        assert started.read_text() == "staged\n"
+        # Each call uses a fresh controller process. The original starter has already exited.
+        observed = cast(Object, run.run("check-status", "--request", request, elapsed=2864))
+        assert (observed["status"], observed["timeout_seconds"]) == ("running", 7200)
+        overdue = cast(Object, run.run("check-status", "--request", request, elapsed=7321, code=4))
+        assert overdue["status"] == "overdue"
+        assert overdue["running"] is True
+        another = run.request(
+            "other-staged",
+            cast(Object, json.loads(request.read_text()))
+            | {
+                "id": "another-staged",
+            },
+        )
+        run.run("check-start", "--request", another, code=3)
+    finally:
+        release.touch()
+    receipt = await_protected_check(run, request)
+    assert receipt["retry_stage"] == "staged"
+    assert receipt["exit_code"] == 0
+    assert started.read_text() == "staged\n"
+    retry.check(launch, "osv")
+    retry.seal(launch)
+
+
+def test_protected_staged_check_lost_before_spawn_cannot_be_started_again(
+    protected_retry: ProtectedRetry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch, checks=False)
+    started, release = hold_protected_check(run, "staged")
+    release.touch()
+    request = retry.check_request(launch, "staged")
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    jobs = importlib.import_module("execution_jobs")
+    state = importlib.import_module("execution_state")
+    with monkeypatch.context() as patch:
+        patch.setenv("T3CODE_THREAD_ID", run.env["T3CODE_THREAD_ID"])
+        patch.setattr(jobs.sys, "executable", str(run.root / "unavailable-python"))
+        with pytest.raises(FileNotFoundError, match="unavailable-python"):
+            jobs.check_job(
+                state.Store(run.dag, run.sidecar), json.loads(request.read_text()), start=True
+            )
+    before = run.sidecar.read_bytes()
+    for operation in ("check-status", "check-start", "check"):
+        assert cast(Object, run.run(operation, "--request", request, code=4))["status"] == "lost"
+    run.run(
+        "check-start",
+        "--request",
+        run.request(
+            "another-staged",
+            cast(Object, json.loads(request.read_text())) | {"id": "another-staged"},
+        ),
+        code=3,
+    )
+    assert not started.exists()
+    assert run.sidecar.read_bytes() == before
+    retry.seal(launch, code=3)
+
+
+def test_protected_watchdog_keeps_live_worker_and_candidate_past_ordinary_deadline(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim(deadline="2000-01-01T00:00:00Z")["launch"])
+    started, release = hold_protected_check(run, "candidate")
+    worker_started, worker_release = run.root / "worker-started", run.root / "worker-release"
+    run.env.update(TEST_WORKER_STARTED=str(worker_started), TEST_WORKER_RELEASE=str(worker_release))
+    worker = run.repo / ".claude/worktrees/protected"
+    host_args = ("--unit", "Fix_Unit", "--launch", launch, "--job-id", "host-job-1")
+    wrong_host = (*host_args[:-1], "another-job")
+    command = retry.candidate_command(launch, "run-retry")
+    with subprocess.Popen(command, env=run.env, stdout=subprocess.PIPE, text=True) as wrapper:
+        try:
+            run.run("retry-bind-job", *host_args, "--worktree", worker)
+            await_path(worker_started)
+            run.run("retry-bind-job", *wrong_host, "--worktree", worker, code=3)
+            run.run("retry-bind-job", *host_args, "--worktree", run.root / "other", code=3)
+            run.run("retry-status", *wrong_host, "--host-status", "live", code=3)
+            live = cast(
+                Object, run.run("retry-status", *host_args, "--host-status", "live", elapsed=2864)
+            )
+            assert (live["status"], live["phase"]) == ("live", "worker")
+            assert live["worktree"] == str(worker)
+            assert (
+                cast(
+                    Object,
+                    run.run("retry-status", *host_args, "--host-status", "live", elapsed=21601),
+                )["status"]
+                == "overdue"
+            )
+            worker_release.touch()
+            await_path(started)
+            assert started.read_text() == "candidate\n"
+            request = run.root / "wrapper-output/candidate-request.json"
+            observed = cast(Object, run.run("check-status", "--request", request, elapsed=2864))
+            assert (observed["status"], observed["timeout_seconds"]) == ("running", 7200)
+            checking = cast(
+                Object, run.run("retry-status", *host_args, "--host-status", "live", elapsed=2864)
+            )
+            assert (checking["status"], checking["phase"]) == ("live", "candidate")
+            wrapper.terminate()
+            wrapper.communicate(timeout=10)
+            checking = cast(
+                Object,
+                run.run("retry-status", *host_args, "--host-status", "terminal", elapsed=2864),
+            )
+            assert (checking["status"], checking["phase"], checking["check_id"]) == (
+                "live",
+                "candidate",
+                f"retry-{launch}-candidate",
+            )
+            assert (
+                cast(
+                    Object,
+                    run.run("retry-status", *host_args, "--host-status", "terminal", elapsed=7321),
+                )["status"]
+                == "overdue"
+            )
+            retry.claim(code=3)
+        finally:
+            worker_release.touch()
+            release.touch()
+    assert await_protected_check(run, request)["exit_code"] == 0
+    assert (
+        cast(Object, run.run("retry-status", *host_args, "--host-status", "terminal"))["status"]
+        == "terminal"
+    )
+    recovered = subprocess.run(
+        [
+            "bash",
+            str(SCRIPT.with_name("codex.sh")),
+            "finish-retry",
+            str(worker),
+            str(run.root / "retry.envelope"),
+            str(run.root / "resumed-output"),
+            str(run.root / "wrapper-output/last.txt"),
+            str(run.dag),
+            str(run.sidecar),
+        ],
+        env=run.env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
+    )
+    assert "verify: pass" in recovered.stdout
+    assert started.read_text() == "candidate\n"
+
+
+@pytest.mark.parametrize(
+    "problem", ["missing-scan", "skipped-scan", "failed-staged", "different-tree", "wrong-command"]
+)
+def test_protected_retry_requires_three_passing_same_tree_receipts(
+    protected_retry: ProtectedRetry, problem: str
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch, checks=False)
+    if problem == "different-tree":
+        path = run.repo / "src/Fix_Unit/fix.txt"
+        path.write_text("different in-scope tree")
+        run.git("add", "--", str(path))
+        retry.check(launch, "staged", code=3)
+    elif problem == "wrong-command":
+        retry.check(launch, "staged", command="true", code=3)
+    elif problem == "failed-staged":
+        run.env["TEST_VERIFY_FAILURE"] = "1"
+        retry.check(launch, "staged", code=1)
+        retry.check(launch, "osv")
+    else:
+        retry.check(launch, "staged")
+        if problem == "skipped-scan":
+            run.env["TEST_OSV_RESULT"] = "Skipped"
+            retry.check(launch, "osv", code=3)
+    retry.seal(launch, code=3)
+
+
+@pytest.mark.parametrize("stage", ["candidate", "staged", "osv"])
+def test_protected_restart_revalidates_each_sealed_log(
+    protected_retry: ProtectedRetry, stage: str
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch)
+    retry.seal(launch)
+    commit = retry.integrate("conclude").removeprefix("tip=")
+    args = retry.receipt_args(launch, commit)
+    checked = cast(dict[str, Object], run.state()["checks"])[
+        f"retry-{launch}-candidate" if stage == "candidate" else f"{stage}-check"
+    ]
+    log = Path(str(checked["log"]))
+    original = log.read_bytes()
+    log.write_bytes(original + b"changed")
+    run.run(*args, code=3)
+    log.write_bytes(original)
+    run.run(*args)
+    review = run.group("restart-review")
+    run.review(review)
+    log.write_bytes(original + b"changed again")
+    run.run(*args[:-3], code=3)
+
+
+def test_protected_candidate_restart_reuses_only_the_recorded_launch(
+    protected_retry: ProtectedRetry,
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    result = retry.run_candidate(launch)
+    assert result["verify"] == "pass"
+    before = run.sidecar.read_bytes()
+    out = run.root / "resumed-output"
+    recovered = subprocess.run(
+        [
+            "bash",
+            str(SCRIPT.with_name("codex.sh")),
+            "finish-retry",
+            result["worktree"],
+            str(run.root / "retry.envelope"),
+            str(out),
+            str(run.root / "last-message.txt"),
+            str(run.dag),
+            str(run.sidecar),
+        ],
+        env=run.env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert "verify: pass" in recovered.stdout
+    assert json.loads((out / "verify-receipt.json").read_text())["reused"] is True
+    assert run.sidecar.read_bytes() == before
+    worker = Path(result["worktree"])
+    run.git("switch", "-c", "same-commit-different-branch", cwd=worker)
+    request = run.root / "wrapper-output/candidate-request.json"
+    run.run("check-status", "--request", request, code=3)
+    assert run.sidecar.read_bytes() == before
+
+
+def test_completed_protected_retry_does_not_take_a_later_units_grant(
+    protected_retry: ProtectedRetry,
+) -> None:
+    first = protected_retry
+    run = first.execution
+    first.authorize()
+    launch = str(first.claim()["launch"])
+    first.stage(launch)
+    first.seal(launch)
+    commit = first.integrate("conclude").removeprefix("tip=")
+    receipt = run.run(*first.receipt_args(launch, commit))
+    run.review(run.group("first-current-review"))
+    run.units = cast(list[Unit], json.loads(run.dag.read_text())["units"])
+
+    unit = run.merge("Later_Unit")
+    for name in ("later-review-first", "later-review-second"):
+        fail_review(run, name)
+        run.repair(unit)
+    group = run.group("later-retained")
+    run.review(group, code=1, verdict="FAIL")
+    unit["status"] = "blocked"
+    unit["exclusive"] = True
+    cast(Object, unit).update(attempts=3, backend="codex")
+    run.write_dag()
+    baseline = run.root / "Later_Unit-retry-baseline.json"
+    baseline.write_bytes(run.dag.read_bytes())
+    unit["spec"] = "Later unit's approved repair contract"
+    retained = cast(dict[str, Object], run.state()["merges"])["Later_Unit"]
+    cast(Object, unit)["protected_retry"] = hashlib.sha256(
+        json.dumps(retained, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    run.write_dag()
+    candidate = run.root / "later-dag.json"
+    candidate.write_bytes(run.dag.read_bytes())
+    later = ProtectedRetry(
+        run, unit, group, candidate, hashlib.sha256(candidate.read_bytes()).hexdigest()
+    )
+    later.authorize(message="owner-message-later")
+    assert later.ready() == ["Later_Unit"]
+    assert str(later.claim()["launch"]) != launch
+    recorded = cast(Object, run.run(*first.receipt_args(launch, commit)[:-3]))
+    assert recorded["review_attempts"] == cast(Object, receipt)["review_attempts"]

@@ -150,7 +150,7 @@ def final_review_scope(store: Store, request: Object) -> Object:
             merge = known.get(revision)
             if merge is None or merge.get("risky") is not False:
                 raise ExecutionError("unrecorded or high-risk change after full review")
-            merge_valid(store, merge)
+            merge_valid(store.unit(text(merge.get("unit"))), merge)
         changed = changed_paths(worktree, base, head, [])
         tracked = set(git(worktree, "ls-tree", "-r", "--name-only", "-z", head).split("\0"))
         affected = set(strings(request.get("affected_paths"), "affected_paths"))

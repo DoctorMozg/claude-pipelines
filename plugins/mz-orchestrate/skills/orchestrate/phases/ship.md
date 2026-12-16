@@ -42,7 +42,7 @@ Report command IDs, actual exit status and log paths as checks finish. Commands 
 
 ## Step 3: Review the shipment
 
-First ensure every merged change has current passing cohort evidence under the policy reported by `EXEC init`. Pending, failed or unavailable groups remain open items. The initial full review covers the actual post-sync tree, the shipment's plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts only to roles whose inputs permit them. Start each review with fresh agents and keep prior findings and author notes out of blind reviews.
+First ensure every merged change has current passing cohort evidence under the policy reported by `EXEC init`. Pending, failed or unavailable current groups remain open items. For a completed protected retry, identify the current aggregate PASS on the descendant merge receipt in the shipment handoff and retain the superseded failed group as historical evidence. The initial full review covers the actual post-sync tree, the shipment's plan acceptance, cross-group interactions and integration completeness. Supply prior qualified cohort artifacts only to roles whose inputs permit them. Start each review with fresh agents and keep prior findings and author notes out of blind reviews.
 
 First run `git -C <worktree> diff --quiet <base_ref>...HEAD`. Exit 0 means the shipment changed nothing (a sync merge alone doesn't count, since the three-dot diff starts at the merge base): record `review: no changes`, which Step 4 treats as a review with no findings, and add no unit for it. A review of an empty diff checks nothing, and a report of one reads like a pass.
 

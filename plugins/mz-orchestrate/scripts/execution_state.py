@@ -145,10 +145,12 @@ class Store:
             ids.add(name)
         return dag
 
-    def units(self) -> dict[str, Object]:
+    def units(self, dag: Object | None = None) -> dict[str, Object]:
+        if dag is None:
+            dag = self.dag()
         return {
             text(unit.get("id")): unit
-            for unit in (obj(value) for value in cast(list[Json], self.dag()["units"]))
+            for unit in (obj(value) for value in cast(list[Json], dag["units"]))
         }
 
     def unit(self, name: str) -> Object:
@@ -157,51 +159,60 @@ class Store:
             raise ExecutionError(f"unknown unit: {name}")
         return units[name]
 
-    def initial(self) -> Object:
+    def initial(self, dag: Object) -> Object:
         return {
             "schema_version": 1,
             "dag_path": str(self.dag_path.resolve()),
-            "task": self.dag().get("task"),
+            "task": dag.get("task"),
             "merges": {},
             "groups": {},
             "checks": {},
             "phases": {},
         }
 
-    def read(self) -> Object:
-        state = read_json(self.state_path) if self.state_path.exists() else self.initial()
+    def read(self, dag: Object | None = None) -> Object:
+        if dag is None:
+            dag = self.dag()
+        state = read_json(self.state_path) if self.state_path.exists() else self.initial(dag)
         if state.get("schema_version") != 1:
             raise ExecutionError("unsupported execution sidecar schema")
-        if state.get("dag_path") != str(self.dag_path.resolve()) or state.get(
+        if state.get("dag_path") != str(self.dag_path.resolve()) or state.get("task") != dag.get(
             "task"
-        ) != self.dag().get("task"):
+        ):
             raise ExecutionError("execution sidecar belongs to a different DAG")
         for key in ("merges", "groups", "checks", "phases"):
             obj(state.get(key), key)
         return state
 
     @contextmanager
-    def edit(self) -> Iterator[Object]:
+    def locked(self) -> Iterator[None]:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        with Path(f"{self.state_path}.lock").open("a") as lock:
+        descriptor = os.open(
+            f"{self.state_path}.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600
+        )
+        with os.fdopen(descriptor, "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def save_locked(self, state: Object) -> None:
+        descriptor, temporary = tempfile.mkstemp(dir=self.state_path.parent)
+        try:
+            with os.fdopen(descriptor, "w") as output:
+                json.dump(state, output, sort_keys=True, indent=2)
+                output.write("\n")
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, self.state_path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    @contextmanager
+    def edit(self) -> Iterator[Object]:
+        with self.locked():
             state = self.read()
-            try:
-                yield state
-            except ExecutionError:
-                raise
-            else:
-                descriptor, temporary = tempfile.mkstemp(dir=self.state_path.parent)
-                try:
-                    with os.fdopen(descriptor, "w") as output:
-                        json.dump(state, output, sort_keys=True, indent=2)
-                        output.write("\n")
-                        output.flush()
-                        os.fsync(output.fileno())
-                    os.replace(temporary, self.state_path)
-                finally:
-                    if os.path.exists(temporary):
-                        os.unlink(temporary)
+            yield state
+            self.save_locked(state)
 
 
 def dependency_identity(store: Store, unit: Object) -> Object:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -7,6 +8,14 @@ import subprocess
 from pathlib import Path
 from typing import cast
 
+from execution_retry import (
+    RetryMerge,
+    RetrySnapshot,
+    current_grant,
+    mark,
+    private_storage,
+    protected_retry,
+)
 from execution_size import FileChange, size_alerts
 from execution_state import (
     ExecutionError,
@@ -58,8 +67,7 @@ def unclaim_group(state: Object, group: Object) -> None:
             merge["review_group"] = None
 
 
-def merge_valid(store: Store, merge: Object) -> None:
-    unit = store.unit(text(merge.get("unit")))
+def merge_valid(unit: Object, merge: Object) -> None:
     worktree = Path(text(merge.get("integration_worktree")))
     if (
         unit.get("status") != "merged"
@@ -81,17 +89,44 @@ def repairs_allowed(merge: Object) -> int:
     return MAX_REVIEW_REPAIRS + (approved if isinstance(approved, int) else 0)
 
 
-def record_merge(
-    store: Store, name: str, worktree: Path, commit: str, approved_repair: bool = False
-) -> Object:
-    unit = store.unit(name)
-    if unit.get("kind") != "change" or unit.get("status") != "merged":
+def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
+    with store.locked():
+        dag = store.dag()
+        state = store.read(dag)
+        snapshot = RetrySnapshot(store, dag, state)
+        unit = snapshot.unit(name)
+        worktree = receipt.worktree.resolve()
+        commit = git(worktree, "rev-parse", "--verify", f"{receipt.commit}^{{commit}}")
+        receipt = RetryMerge(worktree, commit, receipt.launch, receipt.approved)
+        grant = current_grant(state, name)
+        protected = protected_retry(state, unit) or receipt.launch is not None
+        if protected:
+            private_storage(store)
+            if receipt.launch is None and grant.get("status") == "complete":
+                receipt = RetryMerge(worktree, commit, text(grant.get("launch")), receipt.approved)
+            receipt.validate(snapshot, unit, grant)
+            if grant.get("status") == "complete":
+                return obj(obj(state["merges"])[name])
+        merge = build_merge(state, unit, receipt, protected=protected)
+        if protected:
+            if unit.get("status") == "done":
+                mark(store, name, "merged")
+            grant.update({"status": "complete", "completed_commit": commit})
+        if not protected and merge is obj(state["merges"]).get(name):
+            return merge
+        obj(state["merges"])[name] = merge
+        store.save_locked(state)
+        return merge
+
+
+def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: bool) -> Object:
+    name = text(unit.get("id"))
+    if unit.get("kind") != "change" or (unit.get("status") != "merged" and not protected):
         raise ExecutionError("only merged change units can record merge evidence")
-    worktree = worktree.resolve()
+    worktree, commit = receipt.worktree, receipt.commit
     repo = Path(text(unit.get("repo"))).resolve()
     if repo_identity(repo) != repo_identity(worktree):
         raise ExecutionError("integration worktree belongs to another repository", 3)
-    commit = git(worktree, "rev-parse", "--verify", f"{commit}^{{commit}}")
     first_parent = git(worktree, "rev-list", "--first-parent", "HEAD").splitlines()
     parent = git(worktree, "rev-parse", f"{commit}^1")
     unit_head = text(unit.get("head_commit"))
@@ -105,7 +140,7 @@ def record_merge(
         or not ancestor(worktree, unit_base, parent)
     ):
         raise ExecutionError("merge/base/head provenance does not match unit", 3)
-    recorded = obj(store.read()["merges"]).get(name)
+    recorded = obj(state["merges"]).get(name)
     existing = recorded if isinstance(recorded, dict) else None
     initial_base = unit_base if unit_head == commit else parent
     diff_base = initial_base
@@ -123,7 +158,7 @@ def record_merge(
             ):
                 raise ExecutionError("repair does not descend from the recorded merge", 3)
             attempts = [*attempts, commit]
-            if approved_repair:
+            if receipt.approved:
                 approved_repairs += 1
             if len(attempts) - 1 > MAX_REVIEW_REPAIRS + approved_repairs:
                 raise ExecutionError(
@@ -250,32 +285,24 @@ def record_merge(
         merge["repair_scope"] = repair_scope
     if existing is None or "review_attempts" in existing or repair_scope:
         merge["review_attempts"] = cast(list[Json], attempts)
-    with store.edit() as state:
-        merges = obj(state["merges"])
-        for other in records(state, "merges"):
-            if (
-                other.get("integration_worktree") == str(worktree)
-                and other.get("shipment") != merge["shipment"]
-            ):
-                raise ExecutionError(
-                    f"worktree {worktree} already holds merges of shipment "
-                    f"{other.get('shipment')}, not {merge['shipment']}",
-                    3,
-                )
-        live = merges.get(name)
-        if (None if not isinstance(live, dict) else live | {"review_group": None}) != (
-            None if existing is None else existing | {"review_group": None}
+    for other in records(state, "merges"):
+        if (
+            other.get("integration_worktree") == str(worktree)
+            and other.get("shipment") != merge["shipment"]
         ):
-            raise ExecutionError("merge evidence changed while recording repair scope", 3)
-        if isinstance(live, dict):
-            if live | {"review_group": None} == merge:
-                return live
-            for group in records(state, "groups"):
-                if name in strings(group.get("units")):
-                    group["status"] = "failed"
-                    group["evidence"] = None
-                    unclaim_group(state, group)
-        merges[name] = merge
+            raise ExecutionError(
+                f"worktree {worktree} already holds merges of shipment {other.get('shipment')}, "
+                f"not {merge['shipment']}",
+                3,
+            )
+    if existing is not None and existing | {"review_group": None} == merge:
+        return existing
+    if existing is not None and not protected:
+        for group in records(state, "groups"):
+            if name in strings(group.get("units")):
+                group["status"] = "failed"
+                group["evidence"] = None
+                unclaim_group(state, group)
     return merge
 
 
@@ -306,7 +333,7 @@ def group_create(store: Store, repo: Path | None, worktree: Path | None, snapsho
         history = git(worktree, "rev-list", "--first-parent", "--reverse", "HEAD").splitlines()
         positions = {sha: index for index, sha in enumerate(history)}
         for candidate in candidates:
-            merge_valid(store, candidate)
+            merge_valid(store.unit(text(candidate.get("unit"))), candidate)
         candidates.sort(key=lambda item: positions.get(text(item.get("merge_commit")), -1))
         selected: list[Object] = []
         count = 0
@@ -371,15 +398,19 @@ def group_create(store: Store, repo: Path | None, worktree: Path | None, snapsho
     return group
 
 
-def group_valid(store: Store, state: Object, group: Object) -> None:
+def group_valid(units: dict[str, Object], state: Object, group: Object) -> None:
     merges = obj(state["merges"])
     for name in strings(group.get("units")):
         merge = obj(merges.get(name))
-        merge_valid(store, merge)
+        merge_valid(obj(units.get(name)), merge)
         if merge.get("review_group") != group.get("id") or obj(group.get("unit_digests")).get(
             name
         ) != merge.get("spec_digest"):
             raise ExecutionError("group membership changed", 3)
+    snapshot_valid(group)
+
+
+def snapshot_valid(group: Object) -> None:
     snapshot = Path(text(group.get("snapshot_path")))
     if (
         git(snapshot, "rev-parse", "HEAD") != group.get("head")
@@ -422,7 +453,7 @@ def design_batch_valid(batch: Object, units: list[str], artifacts: set[Path]) ->
         raise ExecutionError("batched review is missing its code review artifact", 4)
 
 
-def evidence_valid(group: Object, evidence: Object) -> None:
+def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
     for key in ("base", "head", "units", "repair_scope"):
         if evidence.get(key) != group.get(key):
             raise ExecutionError(f"review evidence {key} does not match snapshot", 3)
@@ -451,6 +482,11 @@ def evidence_valid(group: Object, evidence: Object) -> None:
         design_batch_valid(
             obj(evidence["design_batch"]), strings(group.get("units")), artifact_paths
         )
+    return artifact_paths
+
+
+def evidence_valid(group: Object, evidence: Object) -> None:
+    artifact_paths = review_artifacts_valid(group, evidence)
     if evidence.get("verdict") != "PASS":
         if evidence.get("verdict") == "FAIL":
             raise ExecutionError("review failed", 1)
@@ -466,10 +502,20 @@ def evidence_valid(group: Object, evidence: Object) -> None:
 
 def review_result(store: Store, name: str, evidence: Object) -> Object:
     error: ExecutionError | None = None
-    with store.edit() as state:
+    with store.locked():
+        state = store.read()
         group = obj(obj(state["groups"]).get(name), "group")
+        if not all(
+            obj(obj(state["merges"]).get(member)).get("review_group") == name
+            for member in strings(group.get("units"))
+        ):
+            raise ExecutionError(f"review group {name} no longer holds its claims", 3)
+        if group.get("status") == "passed" and group.get("evidence") == evidence:
+            group_valid(store.units(), state, group)
+            evidence_valid(group, evidence)
+            return group
         try:
-            group_valid(store, state, group)
+            group_valid(store.units(), state, group)
             evidence_valid(group, evidence)
         except ExecutionError as failure:
             error = failure
@@ -494,6 +540,7 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
             group["evidence"] = evidence
             group.pop("failed_evidence", None)
             group.pop("failure", None)
+        store.save_locked(state)
     if error:
         raise error
     if evidence.get("isolation") == "unqualified":
@@ -501,8 +548,20 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
     return group
 
 
-def ready(store: Store) -> list[Json]:
-    state = store.read()
+def ready(
+    store: Store,
+    dag: Object | None = None,
+    state: Object | None = None,
+    *,
+    retry_unit: str | None = None,
+) -> list[Json]:
+    from execution_retry import pending_retry
+
+    if dag is None:
+        dag = store.dag()
+    if state is None:
+        state = store.read(dag)
+    units = store.units(dag)
     valid_merges: set[str] = set()
     passed_units: set[str] = set()
     diagnostic_count = 0
@@ -515,20 +574,21 @@ def ready(store: Store) -> list[Json]:
 
     for merge in records(state, "merges"):
         try:
-            merge_valid(store, merge)
+            merge_valid(obj(units.get(text(merge.get("unit")))), merge)
             valid_merges.add(text(merge.get("unit")))
         except ExecutionError as error:
             diagnose(error)
     for group in records(state, "groups"):
         if group.get("status") == "passed":
             try:
-                group_valid(store, state, group)
+                group_valid(units, state, group)
                 evidence_valid(group, obj(group.get("evidence")))
                 passed_units.update(set(strings(group.get("units"))) & valid_merges)
             except ExecutionError as error:
                 diagnose(error)
     result = subprocess.run(
-        ["bash", str(Path(__file__).with_name("dag.sh")), str(store.dag_path), "ready"],
+        ["bash", str(Path(__file__).with_name("dag.sh")), "-", "ready"],
+        input=json.dumps(dag),
         capture_output=True,
         text=True,
         check=False,
@@ -536,20 +596,32 @@ def ready(store: Store) -> list[Json]:
     if result.returncode:
         raise ExecutionError(f"DAG readiness failed: {result.stderr[-1500:]}")
     merges = obj(state["merges"])
-    units = store.units()
     candidates: list[Json] = [units[name] for name in result.stdout.splitlines() if name]
     eligible: list[Json] = []
     for value in candidates:
         unit = obj(value)
+        candidate = text(unit.get("id"))
         dependencies = strings(unit.get("depends_on", []))
         change_dependencies = [name for name in dependencies if units[name].get("kind") == "change"]
         if not all(name in passed_units for name in change_dependencies):
             continue
+        authorized_receipt = None
+        if protected_retry(state, unit):
+            if candidate != retry_unit:
+                continue
+            try:
+                authorized_receipt = pending_retry(store, dag, state, candidate)
+            except (ExecutionError, OSError) as error:
+                diagnose(ExecutionError(str(error)))
+                continue
         blocked = False
         for name in change_dependencies:
             dependency = obj(merges[name])
             worktree = Path(text(dependency.get("integration_worktree")))
-            for later in records(state, "merges"):
+            for key, later_value in merges.items():
+                later = obj(later_value)
+                if key == candidate and later is authorized_receipt:
+                    continue
                 if (
                     later.get("integration_worktree") != dependency.get("integration_worktree")
                     or text(later.get("unit")) in passed_units
@@ -560,32 +632,32 @@ def ready(store: Store) -> list[Json]:
                 ) and set(strings(dependency["paths"])) & set(strings(later["paths"])):
                     blocked = True
         if not blocked and all(
-            synced_with_parents(store, unit, units[name], obj(merges[name]))
+            synced_with_parents(dag, unit, units[name], obj(merges[name]))
             for name in change_dependencies
         ):
             eligible.append(value)
     return eligible
 
 
-def shipment_branch(store: Store, shipment: str) -> str:
-    for value in cast(list[Json], store.dag().get("shipments", [])):
+def shipment_branch(dag: Object, shipment: str) -> str:
+    for value in cast(list[Json], dag.get("shipments", [])):
         record = obj(value)
         if record.get("id") == shipment:
             branch = record.get("branch")
             return (
                 branch
                 if isinstance(branch, str) and branch
-                else (f"orchestrate/{text(store.dag().get('task'))}/{shipment}")
+                else (f"orchestrate/{text(dag.get('task'))}/{shipment}")
             )
     raise ExecutionError(f"unknown shipment: {shipment}")
 
 
-def synced_with_parents(store: Store, unit: Object, dependency: Object, merge: Object) -> bool:
+def synced_with_parents(dag: Object, unit: Object, dependency: Object, merge: Object) -> bool:
     """A dependent needs its own shipment's branch to hold an ancestor shipment's merge."""
     own, parent = text(unit.get("shipment")), text(dependency.get("shipment"))
     if own == parent:
         return True
-    branch = shipment_branch(store, own)
+    branch = shipment_branch(dag, own)
     repo = Path(text(merge.get("repo")))
     exists = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],

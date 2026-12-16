@@ -7,6 +7,8 @@ usage() {
   echo "usage: codex.sh <repo> <name> <envelope-file> <out-dir>" >&2
   echo "       codex.sh brief <envelope-file>" >&2
   echo "       codex.sh finish <worktree> <envelope-file> <out-dir> <last-message-file>" >&2
+  echo "       codex.sh run-retry <repo> <name> <envelope-file> <out-dir> <dag> <state>" >&2
+  echo "       codex.sh finish-retry <worktree> <envelope-file> <out-dir> <last-message-file> <dag> <state>" >&2
   exit 2
 }
 
@@ -18,6 +20,15 @@ fail() {
 # brief and finish serve a Codex child that T3 starts in its own worktree: brief prints the task
 # text for it, finish takes its final message and does what is left: verify, commit, ORCH-RESULT.
 mode=run
+retry_dag='' retry_state=''
+case ${1:-} in
+run-retry | finish-retry)
+  [ "$#" -eq 7 ] || usage
+  mode=${1%-retry}
+  retry_dag=$6 retry_state=$7
+  set -- "$2" "$3" "$4" "$5"
+  ;;
+esac
 case ${1:-} in
 brief | finish)
   mode=$1
@@ -39,7 +50,7 @@ else
 fi
 [ -f "$envelope" ] || fail "no envelope file $envelope"
 
-field() { sed -n "/^$1: /{s///p;q;}" "$envelope"; }
+field() { sed -n "/^--- spec ---$/q; /^$1: /{s///p;q;}" "$envelope"; }
 if [ "$mode" != run ]; then
   repo=$(field repo)
 else
@@ -50,11 +61,25 @@ git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || fail "$repo is not a git r
 
 task=$(field task) unit=$(field unit) title=$(field title) kind=$(field kind) skill=$(field skill)
 base=$(field base-commit) branch=$(field branch) owns=$(field owns) verify=$(field verify)
+verify_json=$(field verify-json) retry_launch=$(field retry-launch)
+if [ -n "$verify_json" ]; then
+  [ -z "$verify" ] || fail "use either verify or verify-json"
+  # The sentinel prevents command substitution from dropping the command's trailing newlines.
+  verify=$(jq -erj 'select(type == "string" and index("\u0000") == null) + "\u001f"' <<<"$verify_json") ||
+    fail "invalid verify-json in $envelope"
+  verify=${verify%$'\x1f'}
+fi
 profile=$(field execution-profile) contract=$(field execution-contract)
 profile=${profile:-full}
 contract=${contract:-none}
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-spec=$(sed -n '/^--- spec ---$/,/^END ORCH-UNIT$/{/^--- spec ---$/d;/^END ORCH-UNIT$/d;p;}' "$envelope")
+if [ -n "$verify_json" ]; then
+  spec=$(sed -n '1,/^--- spec ---$/d; /^END ORCH-UNIT$/q; p' "$envelope"; printf '\x1f')
+  spec=${spec%$'\x1f'}
+  spec=${spec%$'\n'}
+else
+  spec=$(sed -n '/^--- spec ---$/,/^END ORCH-UNIT$/{/^--- spec ---$/d;/^END ORCH-UNIT$/d;p;}' "$envelope")
+fi
 for key in task unit kind skill base branch; do
   [ -n "${!key}" ] || fail "the envelope in $envelope has no ${key/base/base-commit} line"
 done
@@ -64,7 +89,9 @@ unit_md() {
     "$unit" "$title" "$task" "$kind" "$skill" "$owns" "$verify" "$profile" "$contract" "$spec"
 }
 
-if [ "$skill" = direct ]; then
+if [ "$skill" = direct ] && [ -n "$retry_launch" ]; then
+  prompt="Carry out the unit in .mz/orchestrate/unit.md. Edit only its owned paths and run local checks. The wrapper commits and runs the exact verify command, so leave your edits uncommitted. End with STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED on its own line."
+elif [ "$skill" = direct ]; then
   prompt="Carry out the unit in .mz/orchestrate/unit.md yourself. Edit only files matching its owns globs, run its verify command, and don't commit, ask questions or create worktrees. End with a short summary of what changed, any concern under ## Concerns or blocker under ## Blocker, and, as the very last line, STATUS: DONE, STATUS: DONE_WITH_CONCERNS or STATUS: BLOCKED."
 else
   prompt="Use the $skill skill with the argument unit:.mz/orchestrate/unit.md. Worker mode decides every gate, so never ask a question. Edit only files matching the unit's owns globs and don't commit. End with the skill's final message, whose very last line is its STATUS line."
@@ -101,6 +128,32 @@ result() {
   } | tee "$out/result.txt"
   exit 0
 }
+
+sandbox=()
+if [ -n "$retry_launch" ] || [ -n "$retry_dag" ]; then
+  if [[ -z $retry_launch || -z $retry_dag || -z $retry_state ]]; then
+    result REFUSED not-run none "" "protected retry needs its coordinator DAG, state and launch"
+  fi
+  if [[ -z $verify_json || ( $profile != approved-unit-v1 && $skill != direct ) ]]; then
+    result REFUSED not-run none "" "protected retry needs verify-json and the approved change profile"
+  fi
+  retry_exec=(python3 "$script_dir/execution.py" --dag "$retry_dag" --state "$retry_state")
+  "${retry_exec[@]}" retry-worker --unit "$unit" --launch "$retry_launch" --worktree "$wt" >"$out/retry-worker.json" ||
+    result REFUSED not-run none "" "protected retry claim is missing or stale"
+  if ! jq -e --arg task "$task" --arg repo "$repo" --arg branch "$branch" --arg base "$base" \
+    --arg kind "$kind" --arg skill "$skill" --arg spec "$spec" --arg verify "$verify" --arg owns "$owns" \
+    '.repo == $repo and .branch == $branch and .base_commit == $base and .kind == $kind
+     and .skill == $skill and .spec == $spec and .verify == $verify and .retry_task == $task
+     and .owns == ($owns | split(",") | map(gsub("^\\s+|\\s+$"; "")))' "$out/retry-worker.json" >/dev/null; then
+    result REFUSED not-run none "" "protected retry envelope differs from the claimed unit"
+  fi
+  if [ "$mode" = finish ] && ! jq -e '.worker_worktree != null' "$out/retry-worker.json" >/dev/null; then
+    result REFUSED not-run none "" "protected retry has no recorded worker start"
+  fi
+  coordinator=$(jq -er .coordinator_directory "$out/retry-worker.json")
+  sandbox=(bwrap --bind / / --unshare-pid --die-with-parent --new-session --proc /proc --dev /dev
+    --tmpfs "$coordinator" --)
+fi
 
 if [ "$mode" = run ] && [ "$skill" != direct ]; then
   plugin=${skill%%:*}
@@ -162,8 +215,13 @@ if [ "$mode" = finish ]; then
   cp "$last_message" "$out/last.txt"
   : >"$out/stderr.log"
 else
-  if ! git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
-    ! git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
+  if [ -n "$retry_launch" ]; then
+    "${retry_exec[@]}" retry-worker --unit "$unit" --launch "$retry_launch" --worktree "$wt" --start \
+      >"$out/retry-start.json" ||
+      result REFUSED not-run none "" "protected retry worker start was already used"
+  fi
+  if ! "${sandbox[@]}" git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
+    ! "${sandbox[@]}" git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
     result FAILED not-run none "" "worktree: $(cat "$out/git.log")"
   fi
 
@@ -174,7 +232,7 @@ else
   read -ra extra <<<"${MZ_ORCHESTRATE_CODEX_ARGS:-}"
   # --ephemeral is left out on purpose: Codex subagents load their context from the session file.
   code=0
-  codex exec -C "$wt" -s workspace-write --json -o "$out/last.txt" "${extra[@]}" "$prompt" \
+  "${sandbox[@]}" codex exec -C "$wt" -s workspace-write --json -o "$out/last.txt" "${extra[@]}" "$prompt" \
     </dev/null >"$out/events.jsonl" 2>"$out/stderr.log" || code=$?
 fi
 
@@ -202,23 +260,63 @@ if [ "$kind" != change ]; then
   result "$status" not-run none "" "$notes"
 fi
 
+commit_owned() {
+  local glob
+  local -a globs excluded=()
+  IFS=, read -ra globs <<<"$owns"
+  for glob in "${globs[@]}"; do
+    glob=${glob#"${glob%%[![:space:]]*}"}
+    glob=${glob%"${glob##*[![:space:]]}"}
+    # A glob with no file behind it is normal for a unit that left it alone.
+    "${sandbox[@]}" git -C "$wt" add -A -- ":(glob)$glob" 2>/dev/null || true
+    excluded+=(":(exclude,glob)$glob")
+  done
+  if [ -n "$retry_launch" ] && ! git -C "$wt" diff --cached --quiet -- . "${excluded[@]}"; then
+    result FAILED not-run none "" "candidate index includes changes outside the approved scope"
+  fi
+  if git -C "$wt" diff --cached --quiet; then
+    if [ -z "$retry_launch" ]; then
+      [ "$status" = DONE ] && status=DONE_WITH_CONCERNS
+      notes=$(printf 'no changes\n%s' "$notes")
+    fi
+  elif ! "${sandbox[@]}" git -C "$wt" commit -q -m "orch $unit: $title" >"$out/commit.log" 2>&1; then
+    result FAILED "$verified" none "" "commit: $(cat "$out/commit.log")"
+  fi
+}
+
 verified=not-run
-if [ -n "$verify" ]; then
+if [ "$profile" = approved-unit-v1 ]; then
+  local_state=$wt/.mz/orchestrate/execution.json
+  for phase in $lean_phases; do
+    if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
+      phase-resume --unit "$unit" --phase "$phase" --worktree "$wt" >"$out/phase-$phase.json"; then
+      result BLOCKED not-run none "" "missing or stale $phase evidence; see $out/phase-$phase.json"
+    fi
+  done
+fi
+if [ -n "$retry_launch" ]; then
+  commit_owned
+  jq -n --arg id "retry-$retry_launch-candidate" --arg worktree "$wt" --arg command "$verify" \
+    --arg unit "$unit" --arg launch "$retry_launch" \
+    '{id:$id,worktree:$worktree,command:$command,cache_context:null,
+      retry_unit:$unit,retry_launch:$launch,retry_stage:"candidate"}' >"$out/candidate-request.json"
+  "${retry_exec[@]}" check --request "$out/candidate-request.json" >"$out/verify-receipt.json" ||
+    result FAILED fail none "" "candidate verification failed; see $out/verify-receipt.json"
+  verified=pass
+elif [ -n "$verify" ]; then
   verified=fail
   if [ "$profile" = approved-unit-v1 ]; then
-    local_state=$wt/.mz/orchestrate/execution.json
-    for phase in $lean_phases; do
-      if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
-        phase-resume --unit "$unit" --phase "$phase" --worktree "$wt" >"$out/phase-$phase.json"; then
-        result BLOCKED not-run none "" "missing or stale $phase evidence; see $out/phase-$phase.json"
-      fi
-    done
     request=$wt/.mz/orchestrate/verify-request.json
     jq -n --arg id "unit-verify-$unit" --arg worktree "$wt" --arg command "$verify" \
       '{id:$id,worktree:$worktree,command:$command,timeout_seconds:600,cache_context:null}' >"$request"
     python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
       check --request "$request" >"$out/verify-receipt.json" && verified=pass
     [ "$verified" = pass ] || result FAILED fail none "" "verify failed; see $out/verify-receipt.json"
+  else
+    (cd "$wt" && bash -c "$verify") >"$out/verify.log" 2>&1 && verified=pass
+  fi
+fi
+if [ "$profile" = approved-unit-v1 ]; then
     if ! python3 "$script_dir/execution.py" --dag "$dag_path" --state "$local_state" \
       phase-resume --unit "$unit" --phase local_verification --worktree "$wt" >"$out/phase-local_verification.json"; then
       result BLOCKED fail none "" "local_verification evidence became stale during verify; see $out/phase-local_verification.json"
@@ -237,24 +335,9 @@ if [ -n "$verify" ]; then
       phase-save --request "$wt/.mz/orchestrate/verification-phase.json" >"$out/verification-phase.json" ||
       result BLOCKED pass none "" "verification evidence unavailable; see $out/verification-phase.json"
     notes=$(printf 'implementation: implemented\nreview: pending\nevidence: %s\n%s' "$local_state" "$notes")
-  else
-    (cd "$wt" && bash -c "$verify") >"$out/verify.log" 2>&1 && verified=pass
-  fi
 fi
 
-IFS=, read -ra globs <<<"$owns"
-for glob in "${globs[@]}"; do
-  glob=${glob#"${glob%%[![:space:]]*}"}
-  glob=${glob%"${glob##*[![:space:]]}"}
-  # A glob with no file behind it is normal for a unit that left it alone, and git add rejects it.
-  git -C "$wt" add -A -- ":(glob)$glob" 2>/dev/null || true
-done
-if git -C "$wt" diff --cached --quiet; then
-  [ "$status" = DONE ] && status=DONE_WITH_CONCERNS
-  notes=$(printf 'no changes\n%s' "$notes")
-elif ! git -C "$wt" commit -q -m "orch $unit: $title" >"$out/commit.log" 2>&1; then
-  result FAILED "$verified" none "" "commit: $(cat "$out/commit.log")"
-fi
+[ -n "$retry_launch" ] || commit_owned
 
 # The worktree is fresh and .mz/ is never committed, so any decisions.md under it is this unit's.
 for f in "$wt"/.mz/task/*/decisions.md; do
