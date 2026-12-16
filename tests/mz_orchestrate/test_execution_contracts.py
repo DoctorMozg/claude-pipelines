@@ -183,3 +183,17 @@ def test_change_units_run_the_simplify_pass_on_both_profiles(skill: str) -> None
     procedure = (PLUGINS / "mz-dev-pipe/skills/build/references/simplify-pass.md").read_text()
     assert "code-lens-over-engineering" in procedure
     assert "repair" in procedure
+
+
+def test_review_triage_precedes_group_and_shipment_decisions() -> None:
+    skill = PLUGINS / "mz-orchestrate/skills/orchestrate"
+    group = (skill / "phases/review_groups.md").read_text()
+    ship = (skill / "phases/ship.md").read_text()
+    policy = "<SKILL_DIR>/references/review-triage.md"
+    assert group.index(policy) < group.index("EXEC review-result --group")
+    assert "from **any** panel reviewer fails the cohort" not in group
+    assert ship.index(policy) < ship.index("No open items")
+    assert "Fix reproducible failures and confirmed findings" not in ship
+    triage = (skill / "references/review-triage.md").read_text()
+    for case in ("invalid UTF-8", "data loss", "regression", "equivalent inputs", "downgraded"):
+        assert case in triage

@@ -1,0 +1,11 @@
+# Review triage
+
+The orchestrator decides which merged findings block delivery. Apply this in every mode before the group verdict or shipment gate. Preserve the original reports, severity and evidence. Reviewers never receive earlier decisions.
+
+1. After ledger filtering, for each new or re-raised finding, identify the broken requirement or changed line, how a user reaches it in a supported workflow, and the observable consequence. Use the spec, usage and reproduction evidence. A reproducer or several reviewers agreeing establishes confidence in the defect, not how often it happens.
+1. Keep a confirmed regression, a violation of an explicit acceptance case or stated invariant, and credible risks of data loss, corruption or irreversible damage blocking even on exceptional inputs. A general requirement for accurate diagnostics alone doesn't specifically require every native checkout encoding.
+1. Block failures of core workflows under ordinary or uncommon supported conditions and recoverable failures in routine use. For borderline cases, weigh the evidence for exposure, recovery cost and whether another repair round is justified. Keep unresolved material risks open and record what evidence is missing.
+1. Defer exceptional, low-impact cases and cosmetic issues as Minor. After the first repair, also defer new unrelated low-impact findings. The blocking exceptions above still apply. A wrong warning location under a Unix checkout containing invalid UTF-8 can wait. The same input causing a write to the wrong file blocks.
+1. Record the trigger, impact, decision and reason in the round summary. For each severity reduction append a `downgraded` entry to `<TASK_DIR>/settled.md` with the effective severity (`severity: Minor` for deferrals). Describe the affected class so equivalent inputs stay covered. Reconsider a new failure mode, evidence of wider exposure or greater harm. Include deferred items with locations and reasons in the final report, once per defect. Exclude them from repair requests and retry counts.
+
+Use Critical for blockers. Keep other in-scope Major findings for the normal shipment gate. Triage never waives failed required checks, missing review coverage, size review failures or isolation requirements.
