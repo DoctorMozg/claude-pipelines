@@ -10,6 +10,7 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> ready
        dag.sh <dag.json> list <status>
        dag.sh <dag.json> fits <unit> <peers.json>
+       dag.sh <dag.json> strays <unit> < scope-output
        dag.sh <dag.json> add <unit.json> [peers.json]
        dag.sh <dag.json> snapshot <new-path>
        dag.sh <dag.json> apply-replan <candidate.json> <reviewed-sha256> <baseline.json> <editable.json> [peers.json]
@@ -49,6 +50,9 @@ statuses='pending running done merged blocked failed skipped'
 mark_keys='base_commit branch head_commit worktree worktree_branch backend_used task_id thread_id launch_id deadline extended result note'
 ship_statuses='pending running done verified open landed merged skipped blocked'
 ship_keys='branch base_branch pr_number pr_url landed diff_lines note'
+# How far a unit may edit outside its owns without the owner's approval.
+STRAY_MAX_FILES=2
+STRAY_MAX_LINES=20
 
 # Shared jq definitions. A glob's literal prefix is everything before its first wildcard; two
 # globs may overlap when one prefix starts with the other, which errs toward reporting a clash.
@@ -305,6 +309,33 @@ fits)
     | select(.status == "attached" and ("peer:\(.name)" | IN($busy[]) | not))
     | select(.role as $r | [$u | role_misses($r)] | length == 0)
     | .name' "$dag"
+  ;;
+strays)
+  # Reads integrate.sh scope output on stdin and decides whether a unit's edits outside its owns stand.
+  # A small edit is accepted; exit 3 with one "gate: <reason>" line each sends the unit to the owner gate.
+  [ $# -eq 1 ] || usage
+  require_unit "$1"
+  out=$(jq -nrR --arg id "$1" --argjson max_files "$STRAY_MAX_FILES" --argjson max_lines "$STRAY_MAX_LINES" \
+    --slurpfile d "$dag" "$lib"'
+    [inputs | select(length > 0) | capture("^(?<n>[0-9]+|-)\t(?<file>.+)$") // error("bad scope line: \(.)")] as $s
+    | $d[0] as $g
+    | ($g.units | map({key: .id, value: .}) | from_entries) as $by
+    | ($g | deps) as $dd
+    | $by[$id] as $u
+    # A unit that runs before or after this one is ordered with it; any other change unit may run in parallel.
+    | ([$g.units[] | select(.kind == "change" and .id != $id and .repo == $u.repo and (.status // "pending") != "skipped")
+        | .id as $o | select(($o | IN(closure($dd; $id)[])) or ($id | IN(closure($dd; $o)[])) | not)]) as $parallel
+    | ([$s[] | select(.n == "-") | "\(.file) is binary"]
+       + (if ($s | length) > $max_files then ["\($s | length) files outside owns, more than \($max_files)"] else [] end)
+       + ([$s[] | select(.n != "-") | .n | tonumber] | add // 0
+          | if . > $max_lines then ["\(.) changed lines outside owns, more than \($max_lines)"] else [] end)
+       + [$s[] | .file | select(test("(^|/)(migrations?|alembic)/|(^|/)([^/]+\\.lock|package-lock\\.json|pnpm-lock\\.yaml|go\\.sum)$"))
+          | "\(.) is a lockfile or migration"]
+       + [$s[] | .file as $f | $parallel[] | .id as $o | owns_list[] | select(overlaps($f; .))
+          | "\($f) is owned by \($o), which can run in parallel"]) as $why
+    | if ($why | length) > 0 then $why[] | "gate: \(.)" else $s[] | "accepted\t\(.n)\t\(.file)" end')
+  [ -z "$out" ] || printf '%s\n' "$out"
+  case $out in gate:*) exit 3 ;; esac
   ;;
 add)
   # The DAG with the new unit has to pass lint before it replaces the old one.

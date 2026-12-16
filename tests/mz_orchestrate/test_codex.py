@@ -306,6 +306,12 @@ class TestChangeResult:
         assert git(worktree, "log", "-1", "--format=%s") == "orch WU-1: mul module"
         assert git(worktree, "status", "--porcelain", "--untracked-files=all", "--", "stray.txt")
 
+    def test_commits_a_fix_to_a_tracked_file_outside_owns(
+        self, run: Run, envelope: Callable[..., Path], repo: Path
+    ) -> None:
+        out = run(envelope(), env={"FAKE_FILES": "calc/mul.py calc/ops.py"})
+        assert fields(out.stdout)["files"] == "calc/mul.py,calc/ops.py"
+
     def test_hands_back_the_skill_decisions(self, run: Run, envelope: Callable[..., Path]) -> None:
         out = run(
             envelope(), env={"FAKE_FILES": "calc/mul.py .mz/task/2026_01_01_build_mul/decisions.md"}

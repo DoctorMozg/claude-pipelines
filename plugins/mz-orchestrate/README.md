@@ -391,7 +391,7 @@ Started as `claude --bg`, `/orchestrate` has to move into its own worktree befor
 
 `build`, `debug` and `polish` (mz-dev-pipe) and `document` (mz-creative) take a `unit:<path>` argument, a brief written by the orchestrator. With it they answer their own approval gates on the strength of the orchestrator's approval, still run every phase and agent, never ask a question, keep their edits inside the unit's files, and end with a `STATUS:` line. A question they would have asked comes back to the orchestrator as `STATUS: BLOCKED`. The review skills take the same argument and edit nothing: `review-branch` (mz-dev-git), used for the final review, diffs against the base branch the brief names, and `audit` (mz-dev-pipe) reads its depth, scope and lenses from the spec. Both list their findings as `critical`, `major` or `minor`. `optimize`, `translate`, `naturalize` and `copywrite` take it for change units, and `deep-research` and `explain` for context units, which end with the report their dependents get. The contract is in `shared/worker-mode.md`.
 
-If a skill needs a file outside `owns`, it makes the smallest edit and reports it under `## Concerns`. A large edit stops with `STATUS: BLOCKED`. The worker commits the result: one commit per unit, staging only the `owns` paths. The skill doesn't commit.
+If a skill needs to change an existing file outside `owns`, it makes the smallest edit and reports it under `## Concerns`. A larger edit stops with `STATUS: BLOCKED`. The worker commits the result: one commit per unit, staging the `owns` paths and any changed tracked file. The skill doesn't commit. The orchestrator accepts edits outside `owns` without asking when they are small: at most 2 files and 20 changed lines in all, no binary, lockfile or migration, and no file owned by another unit that can run in parallel. Accepted edits are listed with the unit's concerns in the final summary.
 
 ## Limits and costs
 
@@ -412,7 +412,7 @@ Rough cost per unit on small units, shown at the DAG gate: `build` about $2.50, 
 
 **Every unit is `direct`.** None of the change skills is in your session. Install mz-dev-pipe (and mz-creative for documentation) and run again.
 
-**A unit lands at the out-of-plan gate with `edited outside owns`.** The worker changed files its `owns` doesn't list. Retry with guidance, or Re-plan so `owns` covers the shared file. The run records a `## Lessons` line in its state so later plans avoid the same gap.
+**A unit lands at the out-of-plan gate with `edited outside owns`.** The worker changed files its `owns` doesn't list, and the `gate:` lines say why the edit was too big or risky to accept on its own. Retry with guidance, or Re-plan so `owns` covers the shared file. The run records a `## Lessons` line in its state so later plans avoid the same gap.
 
 **`red after merge` or `merge conflict`.** The unit passed alone but not on the merged tree, or the resolver couldn't reconcile two units. The merge is aborted and the shipment's branch stays clean. Retry with guidance, or Re-plan.
 

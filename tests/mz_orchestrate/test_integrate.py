@@ -339,7 +339,16 @@ class TestScope:
         unit_branch(repo, tmp_path, "A", files)
         out = run("scope", repo, base, "orch/t/A", "src/api/*", "tests/*").stdout
 
-        assert out.split() == ["shared.txt", "src/api.py"]
+        assert out.splitlines() == ["3\tshared.txt", "0\tsrc/api.py"]
+
+    def test_counts_changed_lines_and_marks_binary_files(
+        self, repo: Path, tmp_path: Path, integration: Path, run: Run
+    ) -> None:
+        base = git(integration, "rev-parse", "HEAD")
+        unit_branch(repo, tmp_path, "A", {"shared.txt": "one\nTWO\nthree\n", "logo.bin": "\0\1"})
+        out = run("scope", repo, base, "orch/t/A", "src/*").stdout
+
+        assert sorted(out.splitlines()) == ["-\tlogo.bin", "3\tshared.txt"]
 
 
 class TestCleanup:
