@@ -108,6 +108,7 @@ Compile is done when lint prints `lint: ok` and approval is recorded. Dispatch e
 
 ## References
 
+- `${CLAUDE_SKILL_DIR}/references/review-triage.md`: weigh likelihood and impact before group and shipment decisions.
 - `${CLAUDE_SKILL_DIR}/references/automation.md`: mode selection, no-prompt decisions and reviewed scope changes. Read in setup and before automatic recovery.
 - `${CLAUDE_SKILL_DIR}/references/dag-schema.md`: the `dag.json` fields and the rules for a good unit. Pass it to the compiler and the reviewer.
 - `<PLUGIN_ROOT>/shared/host-t3.md`: detecting T3 Code, delegation, model tiers, quota and failure rules, and the PR tools.
