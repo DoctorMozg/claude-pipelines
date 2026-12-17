@@ -524,6 +524,9 @@ class TestCaptureCost:
         bash = shutil.which("bash")
         assert bash is not None
         (bin_dir / "bash").symlink_to(bash)
+        # The real tool runs with the caller's PATH: a wrapper such as an rm guard that runs the
+        # next rm on PATH would otherwise find this shim again and loop forever.
+        path = shlex.quote(os.environ.get("PATH", os.defpath))
         for tool in COUNTED_TOOLS:
             real = shutil.which(tool)
             if real is None:
@@ -531,7 +534,7 @@ class TestCaptureCost:
             shim = bin_dir / tool
             shim.write_text(
                 f"#!{bash}\nprintf '%s\\n' {tool} >>{shlex.quote(str(calls))}\n"
-                f'exec {shlex.quote(real)} "$@"\n',
+                f'PATH={path} exec {shlex.quote(real)} "$@"\n',
                 encoding="utf-8",
             )
             shim.chmod(0o755)
