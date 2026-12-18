@@ -39,11 +39,15 @@ On retry in the same retained worktree, query `phase-resume` for `test_author`, 
 
 ## test_author
 
+Before coding a risky change, map each applicable failure scenario to an expected outcome and test in `tests.md`. Consider missing, malformed and partial inputs, interruption and recovery, repeated operations, incompatible states, filesystem or dependency errors and existing behavior to preserve. Derive outcomes from the contract. Escalate ambiguous product decisions.
+
 Dispatch `pipeline-test-writer` using its existing opus pin in TDD/RED mode, with `effort: medium` on the Agent call because the approved contract already carries the test strategy. Supply the approved `plan.md`, `context.md` instead of the full pipeline's research.md, test strategy, owns constraints and named existing tests/fixtures. Require realistic user scenarios, boundaries, errors and required cross-unit interactions, with expectations taken from the accepted behavior. Include an independently specified adjacent case for public contracts, persisted data or shared workflows when applicable. It may edit only owned test paths, never production code (except the approved, marked test region of an in-module test in a shared source file) or mocks of the implementation under test. Existing tests may change only when the approved unit explicitly allows it. Map each case to its expected baseline outcome, including intended preservation passes.
 
 Write `tests.md` mapping each acceptance criterion to test files and test names, with any cross-unit integration cases called out. Re-read those test files. Save `test_author` receipt with the written tests and coverage map. Verify: every promised behavior has an executable test target and production code outside approved test regions remains untouched.
 
 ## test_review
+
+Challenge missing scenarios before RED. Check that tests distinguish neighboring failure modes and include a valid control. For repairs, verify coverage of the broken invariant beyond the reported example.
 
 Use build's `testing.md` Phase 4 "Mechanical checks" before every full review dispatch and before any finding-specific confirmation. Use check requests from "Local command and phase receipts" and the scoped argv, hook result and freshness rules in "verification and return". Bind passing logs and any named deferral to the reviewed test inputs in the phase artifacts. After any writer or fixer changes, refresh the test inventory, coverage map and `test_author` receipt before dispatch. Mechanical repairs count only against `MAX_MECHANICAL_REPAIRS` (3, from build `SKILL.md` Constants), leaving the review and RED counters unchanged.
 
