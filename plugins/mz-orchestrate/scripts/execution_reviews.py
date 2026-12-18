@@ -168,10 +168,10 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
                     1,
                 )
             previous_scope = obj(existing.get("repair_scope", {}))
+            repair_paths = changed_paths(worktree, initial_base, commit, [])
             # Keep paths from earlier attempts even when a repair restores their original bytes.
             scope = sorted(
-                set(strings(previous_scope.get("paths", existing.get("paths"))))
-                | set(changed_paths(worktree, initial_base, commit, []))
+                set(strings(previous_scope.get("paths", existing.get("paths")))) | set(repair_paths)
             )
             intervening: list[Json] = []
             if scope:
@@ -184,7 +184,12 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
                             intervening.append(
                                 {"commit": revision, "paths": cast(list[Json], overlap)}
                             )
-            repair_scope = {"paths": cast(list[Json], scope), "intervening_merges": intervening}
+            repair_scope = {
+                "repair_base": initial_base,
+                "repair_paths": cast(list[Json], repair_paths),
+                "paths": cast(list[Json], scope),
+                "intervening_merges": intervening,
+            }
         else:
             repair_scope = obj(existing.get("repair_scope", {}))
     scope = strings(repair_scope.get("paths", []))
@@ -300,6 +305,9 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
     if existing is not None and not protected:
         for group in records(state, "groups"):
             if name in strings(group.get("units")):
+                if group.get("outcome") != "superseded":
+                    group["previous_outcome"] = group.get("outcome", group.get("status"))
+                    group["outcome"] = "superseded"
                 group["status"] = "failed"
                 group["evidence"] = None
                 unclaim_group(state, group)
@@ -525,6 +533,7 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
         except ExecutionError as failure:
             error = failure
             group["status"] = "unavailable" if failure.code == 4 else "failed"
+            group["outcome"] = "failed" if failure.code == 1 else "invalid_evidence"
             # `evidence` holds only passing evidence; the rejected submission stays on record.
             group["evidence"] = None
             group["failed_evidence"] = evidence
@@ -542,6 +551,7 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
                 )
         else:
             group["status"] = "passed"
+            group["outcome"] = "passed"
             group["evidence"] = evidence
             group.pop("failed_evidence", None)
             group.pop("failure", None)

@@ -410,6 +410,7 @@ class TestRejectedEvidence:
 
         record = self.recorded(execution, group)
         assert record["status"] == "failed"
+        assert record["outcome"] == "failed"
         assert record["evidence"] is None
         assert cast(Object, record["failed_evidence"])["verdict"] == "FAIL"
         assert record["failure"] == "review failed"
@@ -421,12 +422,14 @@ class TestRejectedEvidence:
         execution.review(group, code=4, roles=["code"])
         unavailable = self.recorded(execution, group)
         assert unavailable["status"] == "unavailable"
+        assert unavailable["outcome"] == "invalid_evidence"
         assert "roles or per-unit coverage" in str(unavailable["failure"])
 
         execution.review(group)
 
         record = self.recorded(execution, group)
         assert record["status"] == "passed"
+        assert record["outcome"] == "passed"
         assert cast(Object, record["evidence"])["verdict"] == "PASS"
         assert "failed_evidence" not in record
         assert "failure" not in record
@@ -732,7 +735,12 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
         "src/A_Unit/fix.txt",
     }
     assert repaired["changed_lines"] == (3 if overlapping else 2)
+    prior = cast(dict[str, Object], execution.state()["groups"])[str(failed["id"])]
+    assert prior["outcome"] == "superseded"
+    assert prior["previous_outcome"] == "failed"
     assert repaired["repair_scope"] == {
+        "repair_base": base,
+        "repair_paths": ["src/A_Unit/fix.txt"],
         "paths": ["src/A_Unit/fix.txt", "src/A_Unit/value.txt"],
         "intervening_merges": affected,
     }
