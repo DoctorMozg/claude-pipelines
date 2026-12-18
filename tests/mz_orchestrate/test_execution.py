@@ -1353,11 +1353,29 @@ def protected_retry(execution: Execution, request: pytest.FixtureRequest) -> Pro
     execution.env["PATH"] = f"{bin_dir}{os.pathsep}{execution.env['PATH']}"
     uv = bin_dir / "uv"
     uv.write_text(
-        "#!/bin/bash\n"
+        "#!/bin/bash\nset -e\n"
         'test ! -e "$RETRY_PRIVATE_DAG" || exit 52\n'
         'test "$*" = "run --locked pre-commit run osv-scanner '
         '--hook-stage pre-push --all-files" || exit 31\n'
-        'printf "OSV Scanner........................%s\\n" "${TEST_OSV_RESULT:-Passed}"\n'
+        "if [[ -n ${TEST_OSV_TREE:-} ]]; then\n"
+        '  test "$(git write-tree)" = "$TEST_OSV_TREE"\n'
+        '  test "$PWD" != "$TEST_OSV_ORIGINAL"\n'
+        "  test -d .git\n"
+        '  test -z "$(git ls-files --others)"\n'
+        '  test "$(cat src/Fix_Unit/fix.txt)" = "verified repair"\n'
+        '  mkdir -p "$UV_PROJECT_ENVIRONMENT"\n'
+        '  printf "%s\\n" "$PWD" > "$TEST_OSV_TRACE"\n'
+        "fi\n"
+        'case "${TEST_OSV_MODE:-}" in\n'
+        '  no-sources) echo "No package sources found"; exit 128 ;;\n'
+        '  wrong-hook) echo "Some Other Hook........................Passed"; exit 0 ;;\n'
+        '  lockfile) echo "untracked" > package-lock.json ;;\n'
+        "  ignored) mkdir -p .git/info; echo package-lock.json >> .git/info/exclude; "
+        'echo "ignored" > package-lock.json ;;\n'
+        '  changed) echo "changed" > src/Fix_Unit/fix.txt ;;\n'
+        "  changed-index) git update-index --force-remove src/Fix_Unit/fix.txt ;;\n"
+        "esac\n"
+        'printf "osv-scanner........................%s\\n" "${TEST_OSV_RESULT:-Passed}"\n'
     )
     uv.chmod(0o755)
     common = Path(execution.git("rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -2121,6 +2139,7 @@ def test_protected_retry_requires_three_passing_same_tree_receipts(
         path.write_text("different in-scope tree")
         run.git("add", "--", str(path))
         retry.check(launch, "staged", code=3)
+        retry.check(launch, "osv", code=3)
     elif problem == "wrong-command":
         retry.check(launch, "staged", command="true", code=3)
     elif problem == "failed-staged":
@@ -2133,6 +2152,61 @@ def test_protected_retry_requires_three_passing_same_tree_receipts(
             run.env["TEST_OSV_RESULT"] = "Skipped"
             retry.check(launch, "osv", code=3)
     retry.seal(launch, code=3)
+
+
+@pytest.mark.parametrize(
+    ("mode", "code"),
+    [
+        ("", 0),
+        ("no-sources", 1),
+        ("wrong-hook", 3),
+        ("lockfile", 3),
+        ("ignored", 3),
+        ("changed", 3),
+        ("changed-index", 3),
+    ],
+)
+def test_protected_osv_scans_standalone_staged_tree(
+    protected_retry: ProtectedRetry, mode: str, code: int
+) -> None:
+    retry = protected_retry
+    run = retry.execution
+    retry.authorize()
+    launch = str(retry.claim()["launch"])
+    retry.stage(launch, checks=False)
+    retry.check(launch, "staged")
+    tree = run.git("write-tree")
+    ignored = run.repo / ".mz/package-lock.json"
+    ignored.parent.mkdir(exist_ok=True)
+    ignored.write_text("not part of the staged tree")
+    trace = run.root / "osv-cwd"
+    run.env.update(
+        TEST_OSV_ORIGINAL=str(run.repo),
+        TEST_OSV_TREE=tree,
+        TEST_OSV_TRACE=str(trace),
+        TEST_OSV_MODE=mode,
+    )
+    request = retry.check_request(launch, "osv")
+    result = cast(Object, run.run("check", "--request", request, code=code))
+    assert (result["worktree"], run.git("write-tree")) == (str(run.repo), tree)
+    assert not Path(trace.read_text().strip()).exists()
+    assert result["exit_code"] == (128 if mode == "no-sources" else 0)
+    retry.seal(launch, code=3 if code else 0)
+    if code:
+        return
+    assert result["osv_scan_tree"] == tree
+    assert run.run("check-status", "--request", request) == result
+    commit = retry.integrate("conclude").removeprefix("tip=")
+    args = retry.receipt_args(launch, commit)
+    state = run.sidecar.read_bytes()
+    invalid = run.state()
+    checked = cast(dict[str, Object], invalid["checks"])["osv-check"]
+    checked["osv_scan_tree"] = run.git("rev-parse", "HEAD^1^{tree}")
+    run.sidecar.write_text(json.dumps(invalid))
+    run.run(*args, code=3)
+    run.sidecar.write_bytes(state)
+    run.run(*args)
+    run.run(*args)
 
 
 @pytest.mark.parametrize("stage", ["candidate", "staged", "osv"])

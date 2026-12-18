@@ -1,4 +1,5 @@
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -16,6 +17,47 @@ from tests.mz_orchestrate.test_execution import SCRIPT, Execution, Object, ready
 from tests.mz_orchestrate.test_execution import execution as execution_fixture
 
 execution = execution_fixture
+
+
+def test_osv_snapshot_uses_raw_blobs_without_checkout_conversion(
+    execution: Execution, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    checks = importlib.import_module("execution_checks")
+    (execution.repo / ".gitattributes").write_text("package-lock.json text eol=crlf\n")
+    contents = b'{\n  "name": "staged-fixture"\n}\n'
+    (execution.repo / "package-lock.json").write_bytes(contents)
+    execution.git("add", "--", ".gitattributes", "package-lock.json")
+    scratch = execution.root / "osv-scratch"
+    scratch.mkdir()
+
+    source = cast(
+        Path, checks.prepare_osv_tree(execution.repo, scratch, execution.git("write-tree"))
+    )
+
+    assert (source / "package-lock.json").read_bytes() == contents
+
+
+def test_osv_snapshot_rejects_extra_files_before_scan(
+    execution: Execution, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    checks = importlib.import_module("execution_checks")
+    original_git = checks.git
+
+    def inject_source_file(path: Path, *args: str) -> str:
+        result = cast(str, original_git(path, *args))
+        if args[0] == "read-tree":
+            (path / ".git/info").mkdir(exist_ok=True)
+            (path / ".git/info/exclude").write_text("package-lock.json\n")
+            (path / "package-lock.json").write_text("{}\n")
+        return result
+
+    monkeypatch.setattr(checks, "git", inject_source_file)
+    scratch = execution.root / "osv-scratch"
+    scratch.mkdir()
+    with pytest.raises(checks.ExecutionError, match="OSV snapshot does not match"):
+        checks.prepare_osv_tree(execution.repo, scratch, execution.git("write-tree"))
 
 
 def test_durable_check_survives_controller_death_without_duplicate_execution(

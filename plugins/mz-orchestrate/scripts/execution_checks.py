@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import os
 import signal
+import stat
 import subprocess
 import tempfile
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from time import monotonic, time
 from typing import cast
@@ -183,6 +185,75 @@ def compact_result(result: Object, code: int) -> Object:
     return compact
 
 
+def osv_entries(source: Path) -> list[tuple[str, str, Path]]:
+    entries: list[tuple[str, str, Path]] = []
+    for entry in git(source, "ls-files", "--stage", "-z").split("\0"):
+        if not entry:
+            continue
+        metadata, name = entry.split("\t", 1)
+        mode, object_id, stage = metadata.split()
+        path = source / name
+        require(
+            stage == "0"
+            and mode in {"100644", "100755"}
+            and path.resolve() == path
+            and path.is_relative_to(source),
+            "OSV snapshot requires regular tracked files",
+        )
+        entries.append((mode, object_id, path))
+    return entries
+
+
+def verify_osv_tree(source: Path, tree: str) -> None:
+    mismatch = "OSV snapshot does not match the verified tree"
+    require(
+        git(source, "write-tree") == tree and not git(source, "ls-files", "--others", "-z"),
+        mismatch,
+    )
+    object_format = git(source, "rev-parse", "--show-object-format")
+    for mode, object_id, path in osv_entries(source):
+        info = path.lstat()
+        require(
+            stat.S_ISREG(info.st_mode) and bool(info.st_mode & stat.S_IXUSR) == (mode == "100755"),
+            mismatch,
+        )
+        blob = hashlib.new(object_format, f"blob {info.st_size}\0".encode())
+        with path.open("rb") as content:
+            while chunk := content.read(128 * 1024):
+                blob.update(chunk)
+        require(blob.hexdigest() == object_id, mismatch)
+
+
+def prepare_osv_tree(worktree: Path, scratch: Path, tree: str) -> Path:
+    require(
+        not os.environ.keys() & set(git(worktree, "rev-parse", "--local-env-vars").splitlines()),
+        "OSV snapshot requires an independent Git environment",
+    )
+    source = scratch / "source"
+    source.mkdir()
+    git(
+        source,
+        "init",
+        "--quiet",
+        "--template=",
+        f"--object-format={git(worktree, 'rev-parse', '--show-object-format')}",
+    )
+    objects = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    (source / ".git/objects/info/alternates").write_text(f"{objects}\n", encoding="utf-8")
+    git(source, "read-tree", tree)
+    # Read raw blobs so checkout filters cannot change scanner inputs or run outside the sandbox.
+    for mode, object_id, path in osv_entries(source):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as target:
+            result = subprocess.run(
+                ["git", "cat-file", "blob", object_id], cwd=source, stdout=target, check=False
+            )
+        require(result.returncode == 0, "could not materialize OSV snapshot blob")
+        path.chmod(0o755 if mode == "100755" else 0o644)
+    verify_osv_tree(source, tree)
+    return source
+
+
 def run_check(
     store: Store,
     request: Object,
@@ -249,15 +320,28 @@ def run_check(
     descriptor, log_name = tempfile.mkstemp(prefix="check-", suffix=".log", dir=directory)
     log = Path(log_name)
     timed_out = False
-    with os.fdopen(descriptor, "wb") as output:
+    osv_tree = (
+        text(retry_identity["tree"]) if retry_identity and retry and retry.stage == "osv" else None
+    )
+    osv_error: str | None = None
+    with os.fdopen(descriptor, "wb") as output, ExitStack() as cleanup:
         if retry is not None:
             with store.edit() as state:
                 job = obj(obj(state["check_jobs"])[name])
                 job["log"] = str(log)
         started = monotonic()
+        check_root = worktree
+        check_env = None
+        if osv_tree is not None:
+            scratch = Path(
+                cleanup.enter_context(tempfile.TemporaryDirectory(prefix="mz-osv-", dir="/tmp"))
+            )
+            check_root = prepare_osv_tree(worktree, scratch, osv_tree)
+            check_env = os.environ | {"UV_PROJECT_ENVIRONMENT": str(scratch / "venv")}
         process = subprocess.Popen(
             invocation,
-            cwd=worktree,
+            cwd=check_root,
+            env=check_env,
             stdout=output,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -272,6 +356,12 @@ def run_check(
             process.wait()
             exit_code = 124
             output.write(b"\nexecution: command timed out\n")
+        if osv_tree is not None:
+            try:
+                verify_osv_tree(check_root, osv_tree)
+            except (ExecutionError, OSError) as error:
+                osv_error = str(error)
+                output.write(f"\nexecution: {osv_error}\n".encode())
         duration = monotonic() - started
         finished_at = time()
     fingerprint_error: str | None = None
@@ -324,9 +414,14 @@ def run_check(
     result_code = 1 if exit_code != 0 else 4 if fingerprint_error is not None else 0
     if (lease is not None or retry is not None) and before != after:
         result_code = 3
-    if retry is not None and retry.stage == "osv" and result_code == 0 and not osv_passed(log):
-        receipt["verification_error"] = "the all-files OSV hook did not report Passed"
-        result_code = 3
+    if osv_tree is not None:
+        if result_code == 0 and not osv_passed(log):
+            osv_error = "the all-files OSV hook did not report Passed"
+        if osv_error is not None:
+            receipt["verification_error"] = osv_error
+            result_code = 3
+        elif result_code == 0:
+            receipt["osv_scan_tree"] = osv_tree
     result = {key: value for key, value in receipt.items() if key != "command"}
     with store.edit() as state:
         checks = obj(state["checks"])

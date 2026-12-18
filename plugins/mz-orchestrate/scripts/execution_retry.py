@@ -783,12 +783,16 @@ def validate_check(
     log = Path(text(checked.get("log")))
     require(file_hash(log) == checked.get("log_sha256"), f"{stage} check log changed")
     if stage == "osv":
+        require(
+            checked.get("osv_scan_tree") == identity["tree"],
+            "OSV scan tree differs from staged tree",
+        )
         require(osv_passed(log), "the all-files OSV hook did not report Passed")
 
 
 def osv_passed(log: Path) -> bool:
     with log.open(encoding="utf-8", errors="replace") as output:
-        return any(re.search(r"\.{3,}Passed\s*$", line) for line in output)
+        return any(re.fullmatch(r"osv-scanner\.{3,}Passed\s*", line) for line in output)
 
 
 def retry_seal(store: Store, name: str, request: Object) -> Object:
