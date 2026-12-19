@@ -201,7 +201,7 @@ svg .n-title{fill:var(--ink-dim)}
 svg .n-kind{fill:none;stroke:var(--edge)}
 svg .n-kind-t,svg .n-more{font-size:10px;fill:var(--ink-dim)}
 svg .st-skipped .n-id,svg .st-skipped .n-title{text-decoration:line-through}
-svg .st-skipped .n-base{stroke-dasharray:3 3}
+svg .st-skipped .n-base,svg .tier-unfinalized .n-base{stroke-dasharray:3 3}
 svg .rv{fill:var(--rv);stroke:var(--rv);stroke-width:1}
 svg .rv-pending{fill:none}
 svg .dim-out{opacity:.25}
@@ -537,6 +537,10 @@ APP = r"""
     setHead("Unit", id, u.title, [
       pill(u.status, u.cls),
       u.kind ? el("span", "tag", u.kind) : null,
+      u.planning_tier && u.planning_tier !== "finalized"
+        ? el("span", "tag", u.planning_tier)
+        : null,
+      u.freshness && u.freshness !== "current" ? el("span", "tag", `fresh:${u.freshness}`) : null,
       u.skill ? el("span", "mono muted", u.skill) : null,
       u.verdict ? el("span", "tag", `verdict ${u.verdict}`) : null,
     ]);
@@ -544,6 +548,15 @@ APP = r"""
     add(body, h3("Facts"), kv([
       ["Shipment", shipChip(u.shipment)],
       ["Wave", chip(`w:${u.wave}`, `Wave ${u.wave}`)],
+      ["Planning tier", u.planning_tier],
+      ["Freshness", u.freshness],
+      ["Spec revisions", u.spec_revisions ? String(u.spec_revisions) : null],
+      [
+        "Serialized behind",
+        u.serialized_behind && u.serialized_behind.length
+          ? unitChips(u.serialized_behind)
+          : null,
+      ],
       ["Backend", u.backend],
       ["Tries", String(u.attempts)],
       ["Est / actual", u.timing],
@@ -626,6 +639,29 @@ APP = r"""
         ["Reopened", String(m.reopened || 0)],
         ["Verification", verTxt],
         ["Waiting", waitTxt],
+      ]));
+    }
+    const ad = m.adaptive || {};
+    if (ad.instrumented) {
+      const fr = ad.freshness || {};
+      const rf = ad.refresh || {};
+      const am = ad.amendments_by_cause || {};
+      const advs =
+        (ad.advisories || [])
+          .filter((a) => a.intervention_ready !== false)
+          .map((a) => a.kind)
+          .join(", ") || "none";
+      const frText =
+        `${fr.current || 0} ok · ${fr.needs_check || 0} check · ` +
+        `${fr.needs_refresh || 0} refresh · ${fr.blocked || 0} blocked`;
+      const rfText =
+        `${rf.count} (calls ${rf.agent_calls}, tokens ${rf.tokens}, ` +
+        `cache ${rf.cache_hits} hits)`;
+      add(body, h3("Adaptive & drift"), kv([
+        ["Freshness", frText],
+        ["Spec refreshes", rfText],
+        ["Amendments", String(am.total)],
+        ["Advisories", advs],
       ]));
     }
     add(body, h3("Reviews"), reviewsBlock(ids), h3("Checks"), checksBlock(Object.keys(D.checks)));

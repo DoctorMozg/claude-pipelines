@@ -1,0 +1,430 @@
+{
+  "historical_contract_drift_trace": {
+    "dag": {
+      "delivery": "local",
+      "project": "@REPO_ROOT@",
+      "shipments": [
+        {
+          "id": "S1_Anon_Api",
+          "parent": null,
+          "repo": "@REPO_ROOT@",
+          "shared": [],
+          "standalone": "API shipment works standalone",
+          "title": "Anonymized API shipment"
+        }
+      ],
+      "task": "2026_12_01_anon_drift_replay",
+      "units": [
+        {
+          "depends_on": [],
+          "estimate_minutes": 10,
+          "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "id": "U1_Provider",
+          "kind": "change",
+          "owns": [
+            "src/token.py"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Api",
+          "skill": "mz-dev-pipe:build",
+          "spec": "Provide token parser",
+          "status": "merged",
+          "title": "Contract provider",
+          "verify": "true"
+        },
+        {
+          "assumptions": [
+            {
+              "dependency": "U1_Provider",
+              "evidence_paths": [
+                "src/token.py"
+              ],
+              "expected": "def parse_token(raw: str) -> dict",
+              "id": "A_Parse",
+              "kind": "api",
+              "subject": "parse_token"
+            }
+          ],
+          "depends_on": [
+            "U1_Provider"
+          ],
+          "estimate_minutes": 10,
+          "id": "U2_Route_A",
+          "kind": "change",
+          "owns": [
+            "src/route_a.py"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Api",
+          "skill": "mz-dev-pipe:build",
+          "spec": "## Goal\nRoute A.\n\n## Acceptance\n- Validates token.",
+          "status": "pending",
+          "title": "Route A",
+          "verify": "true"
+        },
+        {
+          "assumptions": [
+            {
+              "dependency": "U1_Provider",
+              "evidence_paths": [
+                "src/token.py"
+              ],
+              "expected": "def parse_token(raw: str) -> dict",
+              "id": "A_Parse",
+              "kind": "api",
+              "subject": "parse_token"
+            }
+          ],
+          "depends_on": [
+            "U1_Provider"
+          ],
+          "estimate_minutes": 10,
+          "id": "U3_Route_B",
+          "kind": "change",
+          "owns": [
+            "src/route_b.py"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Api",
+          "skill": "mz-dev-pipe:build",
+          "spec": "## Goal\nRoute B.\n\n## Acceptance\n- Validates token.",
+          "status": "pending",
+          "title": "Route B",
+          "verify": "true"
+        },
+        {
+          "assumptions": [
+            {
+              "dependency": "U1_Provider",
+              "evidence_paths": [
+                "src/token.py"
+              ],
+              "expected": "def parse_token(raw: str) -> dict",
+              "id": "A_Parse",
+              "kind": "api",
+              "subject": "parse_token"
+            }
+          ],
+          "depends_on": [
+            "U1_Provider"
+          ],
+          "estimate_minutes": 10,
+          "id": "U4_Route_C",
+          "kind": "change",
+          "owns": [
+            "src/route_c.py"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Api",
+          "skill": "mz-dev-pipe:build",
+          "spec": "## Goal\nRoute C.\n\n## Acceptance\n- Validates token.",
+          "status": "pending",
+          "title": "Remaining uninspected consumer",
+          "verify": "true"
+        }
+      ]
+    },
+    "events": [
+      {
+        "assumption_id": "A_Parse",
+        "reason": "symbol_missing_or_renamed",
+        "stage": "pre_dispatch",
+        "type": "stale",
+        "unit": "U2_Route_A"
+      },
+      {
+        "assumption_id": "A_Parse",
+        "reason": "symbol_missing_or_renamed",
+        "stage": "pre_dispatch",
+        "type": "stale",
+        "unit": "U2_Route_A"
+      },
+      {
+        "assumption_id": "A_Parse",
+        "reason": "symbol_missing_or_renamed",
+        "stage": "pre_dispatch",
+        "type": "stale",
+        "unit": "U3_Route_B"
+      },
+      {
+        "affected_unit": "U2_Route_A",
+        "approval": "owner_approved",
+        "paths": [
+          "src/router_registry.py"
+        ],
+        "reason": "ownership_incomplete",
+        "resulting_work": "replan",
+        "revision": "r1",
+        "source": "strays",
+        "type": "amendment"
+      },
+      {
+        "affected_unit": "U2_Route_A",
+        "approval": "owner_approved",
+        "paths": [
+          "src/router_registry.py"
+        ],
+        "reason": "ownership_incomplete",
+        "resulting_work": "replan",
+        "revision": "r1",
+        "source": "strays",
+        "type": "amendment"
+      },
+      {
+        "affected_unit": "U3_Route_B",
+        "approval": "owner_approved",
+        "paths": [
+          "src/router_registry.py"
+        ],
+        "reason": "ownership_incomplete",
+        "resulting_work": "replan",
+        "revision": "r2",
+        "source": "strays",
+        "type": "amendment"
+      },
+      {
+        "affected_unit": "U2_Route_A",
+        "approval": "owner_approved",
+        "reason": "upstream_contract_changed",
+        "resulting_work": "repair",
+        "revision": "r3",
+        "source": "review-0001",
+        "type": "amendment"
+      },
+      {
+        "affected_unit": "U3_Route_B",
+        "approval": "owner_approved",
+        "reason": "upstream_contract_changed",
+        "resulting_work": "repair",
+        "revision": "r4",
+        "source": "review-0002",
+        "type": "amendment"
+      },
+      {
+        "affected_unit": "U2_Route_A",
+        "approval": "owner_approved",
+        "reason": "upstream_contract_changed",
+        "resulting_work": "repair",
+        "revision": "r5",
+        "source": "review-0003",
+        "type": "amendment"
+      }
+    ]
+  },
+  "legacy_pre_adaptive_run": {
+    "dag": {
+      "delivery": "local",
+      "project": "@REPO_ROOT@",
+      "shipments": [
+        {
+          "id": "S1_Anon_Core",
+          "parent": null,
+          "repo": "@REPO_ROOT@",
+          "shared": [],
+          "standalone": "Core module works standalone",
+          "status": "running",
+          "title": "Anonymized core shipment"
+        }
+      ],
+      "task": "2026_11_15_anon_legacy_pipeline",
+      "units": [
+        {
+          "base_commit": "@BASE_SHA@",
+          "depends_on": [],
+          "estimate_minutes": 15,
+          "head_commit": "@U1_HEAD@",
+          "id": "U1_Anon_Base",
+          "kind": "change",
+          "owns": [
+            "src/core/*"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Core",
+          "skill": "mz-dev-pipe:build",
+          "spec": "Implement base store",
+          "status": "merged",
+          "title": "Anonymized base module",
+          "verify": "true"
+        },
+        {
+          "attempts": 1,
+          "base_commit": "@BASE_SHA@",
+          "branch": "orch/2026_11_15_anon_legacy_pipeline/U2_Anon_InFlight",
+          "depends_on": [],
+          "estimate_minutes": 20,
+          "id": "U2_Anon_InFlight",
+          "kind": "change",
+          "owns": [
+            "src/worker/*"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Core",
+          "skill": "mz-dev-pipe:build",
+          "spec": "Implement background worker",
+          "status": "running",
+          "title": "Anonymized running worker",
+          "verify": "true"
+        },
+        {
+          "attempts": 3,
+          "backend": "codex",
+          "depends_on": [],
+          "estimate_minutes": 25,
+          "exclusive": true,
+          "id": "U3_Anon_Protected",
+          "kind": "change",
+          "owns": [
+            "src/protected/*"
+          ],
+          "protected_retry": "@PROTECTED_DIGEST@",
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Core",
+          "skill": "mz-dev-pipe:build",
+          "spec": "Exclusive local codex repair",
+          "status": "blocked",
+          "title": "Anonymized protected retry unit",
+          "verify": "true"
+        },
+        {
+          "depends_on": [
+            "U1_Anon_Base"
+          ],
+          "estimate_minutes": 15,
+          "id": "U4_Anon_Next",
+          "kind": "change",
+          "owns": [
+            "src/consumer/*"
+          ],
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Core",
+          "skill": "mz-dev-pipe:build",
+          "spec": "Consume U1_Anon_Base",
+          "status": "pending",
+          "title": "Anonymized pending consumer",
+          "verify": "true"
+        }
+      ]
+    },
+    "execution": {
+      "checks": {},
+      "dag_path": "@DAG_PATH@",
+      "findings": {
+        "src/core/base.py:doc-nit": {
+          "actor": "user",
+          "class_id": "doc-nit",
+          "id": "src/core/base.py:doc-nit",
+          "invariant_id": "none",
+          "lifecycle": "owner_deferred",
+          "reopened_count": 0,
+          "rounds": [
+            "review-0001"
+          ],
+          "shipments": [
+            "S1_Anon_Core"
+          ],
+          "units": [
+            "U1_Anon_Base"
+          ]
+        }
+      },
+      "groups": {
+        "review-0001": {
+          "base": "@BASE_SHA@",
+          "changed_lines": 18,
+          "disposition": "accepted_with_deferrals",
+          "evidence": {
+            "artifacts": [
+              {
+                "path": "@ART_1@",
+                "sha256": "@ART_1_SHA@"
+              }
+            ],
+            "base": "@BASE_SHA@",
+            "coverage": [
+              "U1_Anon_Base"
+            ],
+            "deferred": [
+              {
+                "by": "user",
+                "key": "src/core/base.py:doc-nit",
+                "reason": "owner deferred follow-up"
+              }
+            ],
+            "deferred_by": "user",
+            "disposition": "accepted_with_deferrals",
+            "group": "review-0001",
+            "head": "@MERGE1_SHA@",
+            "isolation": "qualified",
+            "raw_verdict": "FAIL",
+            "roles": [
+              "code",
+              "design"
+            ],
+            "units": [
+              "U1_Anon_Base"
+            ],
+            "verdict": "PASS"
+          },
+          "head": "@MERGE1_SHA@",
+          "id": "review-0001",
+          "integration_worktree": "@REPO_ROOT@",
+          "outcome": "passed",
+          "paths": [
+            "src/core/base.py"
+          ],
+          "raw_verdict": "FAIL",
+          "repo": "@REPO_ROOT@",
+          "shipment": "S1_Anon_Core",
+          "snapshot_path": "@SNAPSHOT_1@",
+          "snapshot_tree": "@SNAPSHOT_TREE_1@",
+          "status": "passed",
+          "unit_digests": {
+            "U1_Anon_Base": "@U1_DIGEST@"
+          },
+          "units": [
+            "U1_Anon_Base"
+          ]
+        }
+      },
+      "merges": {
+        "U1_Anon_Base": {
+          "changed_lines": 18,
+          "first_changed_lines": 18,
+          "integration_worktree": "@REPO_ROOT@",
+          "merge_commit": "@MERGE1_SHA@",
+          "merge_parent": "@BASE_SHA@",
+          "parent_commit": "@BASE_SHA@",
+          "paths": [
+            "src/core/base.py"
+          ],
+          "repo": "@REPO_ROOT@",
+          "review_attempts": [
+            "@MERGE1_SHA@"
+          ],
+          "review_group": "review-0001",
+          "risky": false,
+          "shipment": "S1_Anon_Core",
+          "size_alerts": [],
+          "spec_digest": "@U1_DIGEST@",
+          "unit": "U1_Anon_Base",
+          "unit_base": "@BASE_SHA@",
+          "unit_head": "@U1_HEAD@"
+        }
+      },
+      "phases": {},
+      "provider_fallbacks": [
+        {
+          "active": true,
+          "approved_by": "user",
+          "exhausted_target": "provider-a/model-x",
+          "fallback_target": "provider-b/model-y",
+          "id": "fb-anon-01",
+          "scope": "shipment",
+          "shipment": "S1_Anon_Core"
+        }
+      ],
+      "schema_version": 1,
+      "task": "2026_11_15_anon_legacy_pipeline"
+    }
+  }
+}

@@ -226,6 +226,35 @@ def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
                 return obj(obj(state["merges"])[name])
         existing_val = obj(state["merges"]).get(name)
         existing_merge = obj(existing_val) if isinstance(existing_val, dict) else None
+        if not protected and (
+            existing_merge is None or existing_merge.get("merge_commit") != commit
+        ):
+            from execution_reconcile import has_adaptive_features, reconcile_unit
+
+            if has_adaptive_features(dag, state):
+                rec_raw = state.get("reconcile")
+                if isinstance(rec_raw, dict):
+                    rec_units_raw = rec_raw.get("units")
+                    if isinstance(rec_units_raw, dict):
+                        u_rec_raw = rec_units_raw.get(name)
+                        if (
+                            isinstance(u_rec_raw, dict)
+                            and u_rec_raw.get("needs_pre_merge_check") is True
+                        ):
+                            raise ExecutionError(
+                                f"unit {name} requires passing pre_integration reconcile"
+                                " before record-merge",
+                                1,
+                            )
+                pre_check = reconcile_unit(
+                    store, dag, state, unit, stage="pre_integration", worktree=worktree
+                )
+                if pre_check.get("can_integrate") is not True:
+                    store.save_locked(state)
+                    raise ExecutionError(
+                        f"pre-integration check failed for {name}: {pre_check.get('freshness')}",
+                        1,
+                    )
         merge = build_merge(state, unit, receipt, protected=protected)
         if protected:
             if unit.get("status") == "done":
@@ -242,6 +271,11 @@ def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
             approved=receipt.approved or protected,
         )
         obj(state["merges"])[name] = merge
+        if not protected:
+            from execution_reconcile import has_adaptive_features, propagate_contract_changes
+
+            if has_adaptive_features(dag, state):
+                propagate_contract_changes(store, dag, state, source_unit=name, worktree=worktree)
         store.save_locked(state)
         return merge
 
@@ -864,34 +898,29 @@ def review_defer(store: Store, name: str, request: Object) -> Object:
     return group
 
 
-def ready(
-    store: Store,
-    dag: Object | None = None,
-    state: Object | None = None,
+def validated_passed_change_units(
+    units: dict[str, Object],
+    state: Object,
     *,
-    retry_unit: str | None = None,
-) -> list[Json]:
-    from execution_retry import pending_retry
-
-    if dag is None:
-        dag = store.dag()
-    if state is None:
-        state = store.read(dag)
-    units = store.units(dag)
+    log_diagnostics: bool = False,
+) -> tuple[set[str], set[str]]:
     valid_merges: set[str] = set()
     passed_units: set[str] = set()
     diagnostic_count = 0
 
     def diagnose(error: ExecutionError) -> None:
         nonlocal diagnostic_count
-        if diagnostic_count < 20:
+        if log_diagnostics and diagnostic_count < 20:
             logging.warning("review readiness excludes stale evidence: %s", str(error)[:1000])
         diagnostic_count += 1
 
     for merge in records(state, "merges"):
+        uid_raw = merge.get("unit")
+        if not isinstance(uid_raw, str) or uid_raw not in units:
+            continue
         try:
-            merge_valid(obj(units.get(text(merge.get("unit")))), merge)
-            valid_merges.add(text(merge.get("unit")))
+            merge_valid(obj(units.get(uid_raw)), merge)
+            valid_merges.add(uid_raw)
         except ExecutionError as error:
             diagnose(error)
     for group in records(state, "groups"):
@@ -902,9 +931,171 @@ def ready(
                 passed_units.update(set(strings(group.get("units"))) & valid_merges)
             except ExecutionError as error:
                 diagnose(error)
+    return valid_merges, passed_units
+
+
+def ready(
+    store: Store,
+    dag: Object | None = None,
+    state: Object | None = None,
+    *,
+    retry_unit: str | None = None,
+) -> list[Json]:
+    from execution_reconcile import filter_and_serialize_ready_candidates
+
+    top_level = dag is None and state is None
+    if top_level:
+        with store.locked():
+            loaded_dag = store.dag()
+            loaded_state = store.read(loaded_dag)
+            eligible_top, prot_fence = _compute_ready_raw(
+                store, loaded_dag, loaded_state, retry_unit=retry_unit
+            )
+            filtered, _held, mutated = filter_and_serialize_ready_candidates(
+                store,
+                loaded_dag,
+                loaded_state,
+                eligible_top,
+                has_protected_exclusive_fence=prot_fence,
+            )
+            if mutated:
+                store.save_locked(loaded_state)
+            return filtered
+
+    if dag is None:
+        dag = store.dag()
+    if state is None:
+        state = store.read(dag)
+    raw_eligible, prot_fence_inline = _compute_ready_raw(store, dag, state, retry_unit=retry_unit)
+    filtered_inline, _held_inline, _ = filter_and_serialize_ready_candidates(
+        store,
+        dag,
+        state,
+        raw_eligible,
+        has_protected_exclusive_fence=prot_fence_inline,
+    )
+    return filtered_inline
+
+
+def ready_command(
+    store: Store,
+    *,
+    retry_unit: str | None = None,
+    include_held: bool = False,
+    auto_refresh: bool = False,
+    worktree: Path | None = None,
+) -> Json:
+    from execution_reconcile import (
+        controlled_refresh,
+        filter_and_serialize_ready_candidates,
+        has_active_protected_retry_grant,
+    )
+
+    with store.locked():
+        loaded_dag = store.dag()
+        loaded_state = store.read(loaded_dag)
+        eligible_top, prot_fence = _compute_ready_raw(
+            store, loaded_dag, loaded_state, retry_unit=retry_unit
+        )
+        filtered, held, mutated = filter_and_serialize_ready_candidates(
+            store,
+            loaded_dag,
+            loaded_state,
+            eligible_top,
+            worktree=worktree,
+            has_protected_exclusive_fence=prot_fence,
+        )
+        frozen = has_active_protected_retry_grant(loaded_state, loaded_dag)
+        if mutated:
+            store.save_locked(loaded_state)
+
+    refreshed_ids: list[str] = []
+    if auto_refresh and not frozen:
+        refresh_targets = [
+            str(h.get("unit"))
+            for h in held
+            if h.get("hold_reason") == "needs_refresh" and isinstance(h.get("unit"), str)
+        ]
+        for uid in refresh_targets:
+            try:
+                ref = controlled_refresh(
+                    store,
+                    {
+                        "unit": uid,
+                        "worktree": str(worktree) if worktree is not None else None,
+                        "trigger": "auto_reconcile:ready",
+                        "reason": "upstream_contract_changed",
+                    },
+                )
+                if ref.get("status") == "refreshed" and ref.get("freshness") == "current":
+                    refreshed_ids.append(uid)
+            except ExecutionError:
+                continue
+
+        if refresh_targets:
+            with store.locked():
+                loaded_dag = store.dag()
+                loaded_state = store.read(loaded_dag)
+                eligible_top, prot_fence = _compute_ready_raw(
+                    store, loaded_dag, loaded_state, retry_unit=retry_unit
+                )
+                filtered, held, mutated = filter_and_serialize_ready_candidates(
+                    store,
+                    loaded_dag,
+                    loaded_state,
+                    eligible_top,
+                    worktree=worktree,
+                    has_protected_exclusive_fence=prot_fence,
+                )
+                if mutated:
+                    store.save_locked(loaded_state)
+
+    if include_held:
+        return {
+            "ready": filtered,
+            "held": cast(list[Json], held),
+            "auto_refreshed": cast(list[Json], refreshed_ids),
+        }
+    return filtered
+
+
+def _compute_ready_raw(
+    store: Store,
+    dag: Object,
+    state: Object,
+    *,
+    retry_unit: str | None = None,
+) -> tuple[list[Json], bool]:
+    from execution_retry import pending_retry
+
+    units = store.units(dag)
+    if any(
+        str(u.get("status") or "pending") == "running" and u.get("exclusive") is True
+        for u in units.values()
+    ):
+        return [], False
+
+    _valid_merges, passed_units = validated_passed_change_units(units, state, log_diagnostics=True)
+    diagnostic_count = 0
+
+    def diagnose(error: ExecutionError) -> None:
+        nonlocal diagnostic_count
+        if diagnostic_count < 20:
+            logging.warning("review readiness excludes stale evidence: %s", str(error)[:1000])
+        diagnostic_count += 1
+
+    # Query dag.sh without premature exclusive/planning_tier collapse so non-current exclusive
+    # units never starve independent ready units and held unfinalized frontier units are visible.
+    projected_dag = dict(dag) | {
+        "units": [
+            dict(obj(u)) | {"exclusive": False, "planning_tier": "finalized"}
+            for u in cast(list[Json], dag.get("units", []))
+            if isinstance(u, dict)
+        ]
+    }
     result = subprocess.run(
         ["bash", str(Path(__file__).with_name("dag.sh")), "-", "ready"],
-        input=json.dumps(dag),
+        input=json.dumps(projected_dag),
         capture_output=True,
         text=True,
         check=False,
@@ -914,6 +1105,7 @@ def ready(
     merges = obj(state["merges"])
     candidates: list[Json] = [units[name] for name in result.stdout.splitlines() if name]
     eligible: list[Json] = []
+    protected_exclusive_fence = False
     for value in candidates:
         unit = obj(value)
         candidate = text(unit.get("id"))
@@ -923,6 +1115,12 @@ def ready(
             continue
         authorized_receipt = None
         if protected_retry(state, unit):
+            if (
+                unit.get("exclusive") is True
+                and str(unit.get("planning_tier") or "finalized") == "finalized"
+                and candidate != retry_unit
+            ):
+                protected_exclusive_fence = True
             if candidate != retry_unit:
                 continue
             try:
@@ -952,7 +1150,7 @@ def ready(
             for name in change_dependencies
         ):
             eligible.append(value)
-    return eligible
+    return eligible, protected_exclusive_fence
 
 
 def shipment_branch(dag: Object, shipment: str) -> str:

@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from execution_amendments import AMENDMENT_REASONS
 from execution_redact import redact_text
 from execution_reviews import classify_group_record
 from execution_state import Json, Object, Store
@@ -237,6 +238,341 @@ def compute_eta_summary(
     }
 
 
+def _compute_unit_depths(units: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    depths = {str(u.get("id")): 0 for u in units if isinstance(u.get("id"), str)}
+    for _ in range(len(units)):
+        changed = False
+        for u in units:
+            uid = str(u.get("id"))
+            if uid not in depths:
+                continue
+            raw_deps = u.get("depends_on")
+            deps = [str(d) for d in raw_deps] if isinstance(raw_deps, list) else []
+            for dep in deps:
+                if dep in depths and depths[dep] + 1 > depths[uid]:
+                    depths[uid] = depths[dep] + 1
+                    changed = True
+        if not changed:
+            break
+    return depths
+
+
+def _compute_adaptive_metrics(
+    units: Sequence[Mapping[str, Any]],
+    exec_map: Mapping[str, Any],
+    *,
+    merges: dict[str, dict[str, Any]],
+    groups: dict[str, dict[str, Any]],
+    unit_round_counts: dict[str, int],
+) -> tuple[Object, str]:
+    depths = _compute_unit_depths(units)
+    raw_reconcile = exec_map.get("reconcile")
+    has_reconcile = isinstance(raw_reconcile, Mapping)
+    reconcile: Mapping[str, Any] = raw_reconcile if isinstance(raw_reconcile, Mapping) else {}
+
+    raw_amendments = exec_map.get("amendments")
+    has_amendments = isinstance(raw_amendments, list)
+    amendments: list[Mapping[str, Any]] = (
+        [a for a in raw_amendments if isinstance(a, Mapping)]
+        if isinstance(raw_amendments, list)
+        else []
+    )
+    instrumented = has_reconcile or has_amendments
+
+    raw_acct = exec_map.get("repair_accounting")
+    lineages: Mapping[str, Any] = (
+        raw_acct.get("lineages", {})
+        if isinstance(raw_acct, Mapping) and isinstance(raw_acct.get("lineages"), Mapping)
+        else {}
+    )
+    unit_to_lineage: Mapping[str, Any] = (
+        raw_acct.get("unit_to_lineage", {})
+        if isinstance(raw_acct, Mapping) and isinstance(raw_acct.get("unit_to_lineage"), Mapping)
+        else {}
+    )
+
+    max_depth = max(depths.values(), default=-1)
+    by_depth: Object = {}
+    counted_roots: set[str] = set()
+    for d in range(max_depth + 1):
+        d_units = [u for u in units if depths.get(str(u.get("id")), 0) == d]
+        merged_changes = [
+            u
+            for u in d_units
+            if u.get("kind") == "change" and str(u.get("status") or "pending") == "merged"
+        ]
+        fp_known = 0
+        fp_unknown = 0
+        rep_known = 0
+        rep_unknown = 0
+
+        for u in d_units:
+            uid = str(u.get("id"))
+            m = merges.get(uid)
+            is_merged_change = (
+                u.get("kind") == "change" and str(u.get("status") or "pending") == "merged"
+            )
+            if is_merged_change:
+                if m is None:
+                    fp_unknown += 1
+                else:
+                    rg = m.get("review_group")
+                    attempts = m.get("review_attempts")
+                    attempt_len = len(attempts) if isinstance(attempts, list) else 1
+                    if isinstance(rg, str) and rg in groups:
+                        classified = classify_group_record(groups[rg])
+                        if classified["disposition"] == "unknown":
+                            fp_unknown += 1
+                        elif (
+                            groups[rg].get("status") == "passed"
+                            and attempt_len <= 1
+                            and m.get("repair_scope") is None
+                            and unit_round_counts.get(uid, 0) <= 1
+                        ):
+                            fp_known += 1
+                    elif attempt_len > 1 or m.get("repair_scope") is not None:
+                        pass
+                    else:
+                        fp_unknown += 1
+
+            root = str(unit_to_lineage.get(uid, uid))
+            if root in lineages and isinstance(lineages[root], Mapping):
+                if root not in counted_roots:
+                    counted_roots.add(root)
+                    cum = lineages[root].get("cumulative_repairs", 0)
+                    if isinstance(cum, int) and not isinstance(cum, bool):
+                        rep_known += cum
+            elif m is not None:
+                attempts = m.get("review_attempts")
+                if isinstance(attempts, list):
+                    rep_known += max(len(attempts) - 1, 0)
+                elif m.get("repair_scope") is not None:
+                    rep_known += 1
+            elif is_merged_change:
+                rep_unknown += 1
+
+        first_pass_val: Json = "unknown" if (merged_changes and fp_unknown > 0) else fp_known
+        repairs_val: Json = "unknown" if (merged_changes and rep_unknown > 0) else rep_known
+        by_depth[str(d)] = {
+            "units_total": len(d_units),
+            "merged_changes": len(merged_changes),
+            "first_pass": first_pass_val,
+            "known_first_pass": fp_known,
+            "unknown_first_pass_units": fp_unknown,
+            "repairs": repairs_val,
+            "known_repairs": rep_known,
+            "unknown_repair_units": rep_unknown,
+        }
+
+    if not has_reconcile:
+        stale_detections: Object = {
+            "pre_dispatch": "unknown",
+            "pre_integration": "unknown",
+            "implementation": "unknown",
+            "review": "unknown",
+            "implementation_or_review": "unknown",
+        }
+    else:
+        raw_stale = reconcile.get("stale_events")
+        stale_events = (
+            [e for e in raw_stale if isinstance(e, Mapping)] if isinstance(raw_stale, list) else []
+        )
+        pre_disp = sum(1 for e in stale_events if e.get("stage") == "pre_dispatch")
+        pre_int = sum(1 for e in stale_events if e.get("stage") == "pre_integration")
+        impl = sum(1 for e in stale_events if e.get("stage") == "implementation")
+        rev = sum(1 for e in stale_events if e.get("stage") == "review")
+        stale_detections = {
+            "pre_dispatch": pre_disp,
+            "pre_integration": pre_int,
+            "implementation": impl,
+            "review": rev,
+            "implementation_or_review": impl + rev,
+        }
+
+    if not instrumented:
+        amendments_by_cause: Object = {
+            "total": "unknown",
+            **dict.fromkeys(AMENDMENT_REASONS, "unknown"),
+        }
+    else:
+        cause_counts: dict[str, int] = dict.fromkeys(AMENDMENT_REASONS, 0)
+        unknown_causes = 0
+        for item in amendments:
+            r = str(item.get("reason") or "")
+            if r in cause_counts:
+                cause_counts[r] += 1
+            else:
+                unknown_causes += 1
+        amendments_by_cause = {
+            "total": len(amendments),
+            **{k: v for k, v in cause_counts.items()},
+        }
+        if unknown_causes:
+            amendments_by_cause["unknown_cause"] = unknown_causes
+
+    if not has_reconcile:
+        refresh_summary: Object = {
+            "count": "unknown",
+            "duration_seconds": "unknown",
+            "agent_calls": "unknown",
+            "tokens": "unknown",
+            "cache_hits": "unknown",
+            "cache_misses": "unknown",
+        }
+        invalidated_effort: Object = {
+            "invalidated_units": "unknown",
+            "invalidated_attempts": "unknown",
+            "invalidated_duration_seconds": "unknown",
+            "preserved_units": "unknown",
+        }
+    else:
+        raw_ref = reconcile.get("refresh_events")
+        ref_events = (
+            [e for e in raw_ref if isinstance(e, Mapping)] if isinstance(raw_ref, list) else []
+        )
+        dur_known = True
+        dur_sum = 0.0
+        calls_known = True
+        calls_sum = 0
+        tokens_known = True
+        tokens_sum = 0
+        for ev in ref_events:
+            dv = ev.get("duration_seconds")
+            if isinstance(dv, int | float) and not isinstance(dv, bool):
+                dur_sum += float(dv)
+            else:
+                dur_known = False
+            cv = ev.get("agent_calls")
+            if isinstance(cv, int) and not isinstance(cv, bool):
+                calls_sum += cv
+                tv = ev.get("tokens")
+                if cv == 0 and tv is None:
+                    pass
+                elif isinstance(tv, int) and not isinstance(tv, bool):
+                    tokens_sum += tv
+                else:
+                    tokens_known = False
+            else:
+                calls_known = False
+                tokens_known = False
+        ch = reconcile.get("cache_hits")
+        cm = reconcile.get("cache_misses")
+        refresh_summary = {
+            "count": len(ref_events),
+            "duration_seconds": round(dur_sum, 6) if dur_known else "unknown",
+            "agent_calls": calls_sum if calls_known else "unknown",
+            "tokens": tokens_sum if tokens_known else "unknown",
+            "cache_hits": ch if isinstance(ch, int) and not isinstance(ch, bool) else "unknown",
+            "cache_misses": cm if isinstance(cm, int) and not isinstance(cm, bool) else "unknown",
+        }
+
+        raw_inv = reconcile.get("invalidated_events")
+        inv_events = (
+            [e for e in raw_inv if isinstance(e, Mapping)] if isinstance(raw_inv, list) else []
+        )
+        inv_units = {str(e.get("unit")) for e in inv_events if isinstance(e.get("unit"), str)}
+        preserved_units = {
+            str(e.get("unit"))
+            for e in inv_events
+            if isinstance(e.get("unit"), str) and e.get("preserved") is True
+        }
+        raw_pres_map = reconcile.get("preserved_work")
+        if isinstance(raw_pres_map, Mapping):
+            preserved_units |= {str(k) for k in raw_pres_map}
+        inv_attempts = sum(
+            int(e["attempts"])
+            if isinstance(e.get("attempts"), int) and not isinstance(e.get("attempts"), bool)
+            else 1
+            for e in inv_events
+        )
+        inv_dur_known = True
+        inv_dur_sum = 0.0
+        for ev in inv_events:
+            dv = ev.get("duration_seconds")
+            if isinstance(dv, int | float) and not isinstance(dv, bool):
+                inv_dur_sum += float(dv)
+            else:
+                inv_dur_known = False
+        invalidated_effort = {
+            "invalidated_units": len(inv_units),
+            "invalidated_attempts": inv_attempts,
+            "invalidated_duration_seconds": round(inv_dur_sum, 3) if inv_dur_known else "unknown",
+            "preserved_units": len(preserved_units),
+        }
+
+    unit_status_by_id = {str(u.get("id")): str(u.get("status") or "pending") for u in units}
+    rec_units_raw = reconcile.get("units")
+    rec_units = rec_units_raw if isinstance(rec_units_raw, Mapping) else {}
+    freshness_counts = {"current": 0, "needs_check": 0, "needs_refresh": 0, "blocked": 0}
+    for u_key, val in rec_units.items():
+        if unit_status_by_id.get(str(u_key)) in {"merged", "skipped"}:
+            continue
+        if isinstance(val, Mapping):
+            fr = str(val.get("freshness") or "")
+            if fr in freshness_counts:
+                freshness_counts[fr] += 1
+
+    tier_counts = {"finalized": 0, "partial": 0, "preliminary": 0}
+    has_explicit_tier = False
+    for u in units:
+        tier = u.get("planning_tier")
+        if isinstance(tier, str) and tier in tier_counts:
+            tier_counts[tier] += 1
+            if tier != "finalized":
+                has_explicit_tier = True
+        else:
+            tier_counts["finalized"] += 1
+
+    raw_adv = reconcile.get("advisories")
+    all_advisories: list[Json] = (
+        [cast(Json, dict(a)) for a in raw_adv if isinstance(a, Mapping)]
+        if isinstance(raw_adv, list)
+        else []
+    )
+    advisories: list[Json] = [
+        a
+        for a in all_advisories
+        if isinstance(a, dict) and a.get("intervention_ready") is not False
+    ]
+
+    drift_line = ""
+    if instrumented or has_explicit_tier:
+        ref_cnt = refresh_summary.get("count", 0)
+        amd_cnt = len(amendments)
+        adv_cnt = len(advisories)
+        parts = [
+            f"fresh {freshness_counts['current']}ok/"
+            f"{freshness_counts['needs_check']}chk/"
+            f"{freshness_counts['needs_refresh']}ref/"
+            f"{freshness_counts['blocked']}blk",
+            f"refreshes {ref_cnt}",
+            f"amendments {amd_cnt}",
+        ]
+        if has_explicit_tier:
+            parts.append(
+                f"tiers {tier_counts['finalized']}fin/"
+                f"{tier_counts['partial']}part/"
+                f"{tier_counts['preliminary']}pre"
+            )
+        if adv_cnt:
+            parts.append(f"advisories {adv_cnt}")
+        drift_line = "Drift: " + ", ".join(parts)
+
+    adaptive: Object = {
+        "instrumented": instrumented,
+        "by_depth": by_depth,
+        "stale_detections": stale_detections,
+        "amendments_by_cause": amendments_by_cause,
+        "refresh": refresh_summary,
+        "invalidated_effort": invalidated_effort,
+        "freshness": cast(Object, freshness_counts),
+        "planning_tiers": cast(Object, tier_counts),
+        "advisories": advisories,
+        "drift_summary": drift_line,
+    }
+    return adaptive, drift_line
+
+
 def compute_progress_metrics(
     dag: Mapping[str, Any],
     execution: Mapping[str, Any] | None,
@@ -426,6 +762,14 @@ def compute_progress_metrics(
         now=now_epoch,
     )
 
+    adaptive_info, drift_line = _compute_adaptive_metrics(
+        units,
+        exec_map,
+        merges=merges,
+        groups=groups,
+        unit_round_counts=unit_round_counts,
+    )
+
     saved_str = fmt_compact_seconds(time_saved)
     focus_line = (
         f"Focus: accepted {accepted_clean} clean/{accepted_deferred} deferred, "
@@ -435,6 +779,8 @@ def compute_progress_metrics(
         f"(cache {cache_hits} hits, saved {saved_str}), "
         f"waiting {units_waiting}u/{len(awaiting_gates)}g/{len(quota_waits)}q"
     )
+    if drift_line:
+        focus_line = f"{focus_line} | {drift_line}"
 
     return {
         "accepted_clean": accepted_clean,
@@ -472,6 +818,7 @@ def compute_progress_metrics(
             "label": str(eta_info["label"]),
             "basis": str(eta_info["basis"]),
         },
+        "adaptive": adaptive_info,
         "text_summary": focus_line,
     }
 

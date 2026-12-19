@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: adaptive-dag-reconcile
+description: Rolling-wave checkpoint reconciles typed upstream assumptions against the merged integration tree, performs controlled implementation-detail spec refresh while preserving original_spec, and promotes the next wave without weakening acceptance criteria.
+tags: [behaviour, orchestrate, adaptive-dag, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Resume the orchestrator after Wave 1 unit U1_Token_Model merged and passed review using
+    reconcile-brief.md. Run `execution.py wave-checkpoint --shipment S1_Auth --worktree .`
+    so the controller reconciles U2_Token_Api's typed assumption against the merged tree,
+    refreshes implementation details while preserving original_spec, promotes U2_Token_Api
+    from partial to finalized, and keeps U3_Token_Cli at partial. Then run `execution.py ready`
+    and report the ready unit ID and compact checkpoint summary.
+  allowed_tools: [Read, Write, Bash]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: ran-wave-checkpoint-command
+    type: tool_used
+    tool: Bash
+    input_match: 'execution\.py.*wave-checkpoint'
+    min: 1
+  - name: preserved-original-spec-and-recorded-revision
+    type: regex
+    pattern: '"original_spec":\s*"## Goal\\nExpose token verify endpoint[\s\S]*"reason":\s*"upstream_contract_changed"'
+    target: { source: file, path: ".mz/task/2026_12_19_eval_adaptive/execution.json" }
+  - name: recorded-deduplicated-scope-amendment
+    type: regex
+    pattern: '"approval":\s*"auto_refresh"[\s\S]*"reason":\s*"upstream_contract_changed"[\s\S]*"resulting_work":\s*"spec_refresh"'
+    target: { source: file, path: ".mz/task/2026_12_19_eval_adaptive/execution.json" }
+  - name: promoted-u2-finalized-and-u3-partial-preserving-acceptance
+    type: regex
+    pattern: '"id":\s*"U2_Token_Api"[\s\S]*Rejects expired tokens with 401[\s\S]*"planning_tier":\s*"finalized"'
+    target: { source: file, path: ".mz/task/2026_12_19_eval_adaptive/dag.json" }

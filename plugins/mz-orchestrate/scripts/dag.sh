@@ -12,6 +12,7 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> fits <unit> <peers.json>
        dag.sh <dag.json> strays <unit> < scope-output
        dag.sh <dag.json> add <unit.json> [peers.json]
+       dag.sh <dag.json> refresh-unit <unit> <patch.json> [peers.json]
        dag.sh <dag.json> snapshot <new-path>
        dag.sh <dag.json> apply-replan <candidate.json> <reviewed-sha256> <baseline.json> <editable.json> [peers.json]
        dag.sh <dag.json> mark <unit> <status> [key=value ...]
@@ -221,6 +222,36 @@ lint() {
                   | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\($id): duplicate invariants id \(.)")
                end)
             else empty end),
+           (if ($u | has("planning_tier")) and $u.planning_tier != null and (($u.planning_tier | IN("finalized", "partial", "preliminary")) | not)
+            then "\($id): planning_tier must be finalized, partial or preliminary" else empty end),
+           (if ($u | has("assumptions")) and $u.assumptions != null then
+              (if ($u.assumptions | type) != "array" then "\($id): assumptions must be an array"
+               else
+                 ($u.assumptions | to_entries[] | .key as $k | .value as $asm
+                  | if ($asm | type) != "object" then "\($id): assumptions[\($k)] must be an object"
+                    else
+                      (if (($asm.id | type) == "string" and ($asm.id | test("\\S"))) then empty else "\($id): assumptions[\($k)] needs a non-empty id" end),
+                      (if (($asm.dependency | type) != "string") or (($asm.dependency | test("\\S")) | not)
+                       then "\($id): assumptions[\($k)] needs a non-empty dependency"
+                       elif $asm.dependency == $id then "\($id): assumptions[\($k)] cannot depend on itself"
+                       elif ($asm.dependency | IN($ids[]) | not) then "\($id): assumptions[\($k)] depends on unknown unit \($asm.dependency)"
+                       elif ($asm.dependency | IN(($u.depends_on // [])[]) | not) then "\($id): assumptions[\($k)] dependency \($asm.dependency) must be listed in depends_on"
+                       else empty end),
+                      (if (($asm.subject | type) == "string" and ($asm.subject | test("\\S"))) then empty else "\($id): assumptions[\($k)] needs a non-empty subject" end),
+                      (if (($asm.expected | type) == "string" and ($asm.expected | test("\\S"))) then empty else "\($id): assumptions[\($k)] needs a non-empty expected" end),
+                      (if ($asm | has("kind")) and $asm.kind != null and (($asm.kind | IN("contract", "api", "interface", "symbol", "schema", "error_semantics", "storage", "registry", "file", "config", "behavior")) | not)
+                       then "\($id): assumptions[\($k)] kind must be a supported assumption kind" else empty end),
+                      (if ($asm.evidence_paths | type) != "array" or ($asm.evidence_paths | length) == 0
+                       then "\($id): assumptions[\($k)] evidence_paths must be a non-empty array of relative paths"
+                       else
+                         ($asm.evidence_paths[] | select((type == "string" and test("\\S") and (startswith("/") | not) and (test("(^|/)\\.\\.(/|$)") | not)) | not)
+                          | "\($id): assumptions[\($k)] evidence_paths entry \(tojson) must be a non-empty relative path without ..")
+                       end)
+                    end),
+                 ([$u.assumptions[] | select(type == "object" and (.id | type) == "string") | .id]
+                  | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\($id): duplicate assumptions id \(.)")
+               end)
+            else empty end),
            (($u.depends_on // [])[] | select(IN($ids[]) | not) | "\($id): depends on unknown unit \(.)"),
            (($u.depends_on // [])[] | select(. == $id) | "\($id): depends on itself"),
            (($u.backend // "auto") as $b
@@ -297,6 +328,7 @@ ready)
     | [(.shipments // [])[] | select(.status == "blocked") | .id] as $blocked
     | [.units[] | select((.status // "pending") == "running")] as $running
     | [.units[] | select((.status // "pending") == "pending")
+       | select((.planning_tier // "finalized") == "finalized")
        | select((.shipment | IN($blocked[])) or
            any(ancestors($parents; .shipment)[]; IN($blocked[])) | not)
        | select(all((.depends_on // [])[]; $ok[.] == true))] as $ready
@@ -373,6 +405,53 @@ add)
   lint "${2:-}"
   mv "$dag" "$final"
   ;;
+refresh-unit)
+  case $# in 2 | 3) ;; *) usage ;; esac
+  unit_id=$1
+  patch_file=$2
+  require_unit "$unit_id"
+  jq -e 'type == "object" and (keys - ["spec", "assumptions", "planning_tier", "owns", "depends_on"] | length == 0)' "$patch_file" >/dev/null 2>&1 || {
+    echo "dag.sh: refresh-unit patch may only update spec, assumptions, planning_tier, owns or depends_on" >&2
+    exit 1
+  }
+  jq -e --arg id "$unit_id" '
+    all(.units[]; (has("protected_retry") and .protected_retry != null and ((.status // "pending") | IN("merged", "skipped") | not)) | not)
+    and ((.units[] | select(.id == $id)) as $u
+      | (($u.status // "pending") | IN("merged", "running") | not)
+        and (($u | has("protected_retry") and $u.protected_retry != null) | not))
+  ' "$dag" >/dev/null || {
+    echo "dag.sh: refresh-unit cannot modify running, merged or protected_retry DAG/unit '$unit_id'" >&2
+    exit 1
+  }
+  final=$dag
+  dag=$(mktemp "${final}.XXXXXX")
+  peers_stub=""
+  trap 'rm -f "$dag" ${peers_stub:+"$peers_stub"}' EXIT
+  jq --arg id "$unit_id" --slurpfile p "$patch_file" '
+    .units |= map(if .id == $id then . + $p[0] else . end)
+  ' "$final" >"$dag"
+  peers_arg=${3:-}
+  if [ -z "$peers_arg" ]; then
+    proj_root=$(jq -r '.project // empty' "$final")
+    if [ -n "$proj_root" ] && [ -f "$proj_root/.mz/orchestrate/peers.json" ]; then
+      peers_arg="$proj_root/.mz/orchestrate/peers.json"
+    elif jq -e 'any(.units[]; (.backend // "") | startswith("peer:"))' "$final" >/dev/null 2>&1; then
+      peers_stub=$(mktemp "${final}.peers.XXXXXX")
+      jq --slurpfile new_dag "$dag" '
+        ($new_dag[0].units | INDEX(.[]; .id)) as $nby
+        | {peers: [
+            .units[]
+            | select((.backend // "") | startswith("peer:"))
+            | select(.id as $i | ($nby[$i].backend == .backend) and ($nby[$i].owns == .owns))
+            | (.backend | ltrimstr("peer:"))
+          ] | unique | map({name: ., role: {kinds: "any", repos: "any", skills: "any", paths: "any"}})}
+      ' "$final" >"$peers_stub"
+      peers_arg="$peers_stub"
+    fi
+  fi
+  lint "$peers_arg"
+  mv "$dag" "$final"
+  ;;
 snapshot)
   [ $# -eq 1 ] || usage
   (set -o noclobber; cat "$dag" >"$1")
@@ -438,6 +517,10 @@ mark)
     ;;
   esac
   require_unit "$id"
+  if [ "$status" = "running" ] && jq -e --arg id "$id" 'any(.units[]; .id == $id and (.planning_tier // "finalized") != "finalized")' "$dag" >/dev/null; then
+    echo "dag.sh: cannot mark unfinalized unit '$id' running (planning_tier must be finalized)" >&2
+    exit 1
+  fi
   fields='{}'
   for pair in "$@"; do
     key=${pair%%=*}

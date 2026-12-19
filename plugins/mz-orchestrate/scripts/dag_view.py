@@ -341,6 +341,10 @@ class UnitData(TypedDict):
     checks: list[str]
     merge: MergeInfo | None
     files: list[FileRef]
+    planning_tier: str
+    freshness: str | None
+    spec_revisions: int
+    serialized_behind: list[str]
 
 
 class ShipData(TypedDict):
@@ -383,9 +387,12 @@ class GraphView:
     Every unit, card and wave head carries `data-k`, which the page script opens in the panel.
     """
 
-    def __init__(self, dag: Dag, runs: dict[str, list[Run]]) -> None:
+    def __init__(
+        self, dag: Dag, runs: dict[str, list[Run]], units_meta: dict[str, UnitData] | None = None
+    ) -> None:
         self.dag = dag
         self.runs = runs
+        self.units_meta = units_meta or {}
 
     def layout(self) -> Layout:
         dag = self.dag
@@ -507,17 +514,33 @@ class GraphView:
         dag = self.dag
         status = dag.status(unit)
         kind = str(unit.get("kind") or "")
+        meta = self.units_meta.get(str(unit["id"]))
+        tier = str(unit.get("planning_tier") or "finalized")
+        freshness = meta["freshness"] if meta is not None else None
+        badge_label = ""
+        if status not in ("merged", "skipped") and freshness in (
+            "needs_refresh",
+            "needs_check",
+            "blocked",
+        ):
+            badge_label = {"needs_refresh": "refresh", "needs_check": "check", "blocked": "drift"}[
+                freshness
+            ]
+        elif tier in ("partial", "preliminary"):
+            badge_label = "prelim" if tier == "preliminary" else "partial"
+        elif kind in ("review", "context"):
+            badge_label = kind
         tag = ""
         title_px = NODE_W - 22
         id_px = NODE_W - 22 - (len(status) * 6.4 + 8)
-        if kind in ("review", "context"):
-            width = len(kind) * 5 + 10
+        if badge_label:
+            width = len(badge_label) * 5 + 10
             title_px -= width + 4
             tag = (
                 f'<rect class="n-kind" x="{x + NODE_W - 8 - width}" y="{y + 24}" width="{width}" '
                 f'height="15" rx="1"/><text class="n-kind-t" '
                 f'x="{x + NODE_W - 8 - width / 2:.0f}" '
-                f'y="{y + 35}" text-anchor="middle">{esc(kind)}</text>'
+                f'y="{y + 35}" text-anchor="middle">{esc(badge_label)}</text>'
             )
         attempts = unit.get("attempts")
         tries = ""
@@ -528,9 +551,15 @@ class GraphView:
                 f'text-anchor="end">try {attempts}</text>'
             )
             room -= 44
+        extra_cls = " tier-unfinalized" if tier in ("partial", "preliminary") else ""
         tip = f"{unit['id']}: {unit.get('title', '')} [{status}]"
+        if tier != "finalized":
+            tip += f" ({tier})"
+        if freshness and freshness != "current":
+            tip += f" [freshness: {freshness}]"
+        cls_name = f"node {status_class(status, UNIT_STATUSES)}{extra_cls}"
         return (
-            f'<g class="node {status_class(status, UNIT_STATUSES)}" data-k="u:{esc(unit["id"])}" '
+            f'<g class="{cls_name}" data-k="u:{esc(unit["id"])}" '
             f'tabindex="0" role="button" aria-label="Unit {esc(unit["id"])}, {esc(status)}">'
             f"<title>{esc(tip)}</title>"
             f'<rect class="n-base" x="{x}" y="{y}" width="{NODE_W}" height="{NODE_H}" rx="2"/>'
@@ -764,6 +793,49 @@ class PageRenderer:
             f"waiting {w_units}u / {w_gates}g</span></div>"
         )
 
+    def adaptive_stat(self) -> str:
+        ad_raw = self.metrics.get("adaptive")
+        ad: Obj = ad_raw if isinstance(ad_raw, dict) else {}
+        tiers_raw = ad.get("planning_tiers")
+        tiers: Obj = tiers_raw if isinstance(tiers_raw, dict) else {}
+        has_tiers = (
+            int(tiers.get("partial", 0) or 0) > 0 or int(tiers.get("preliminary", 0) or 0) > 0
+        )
+        if not ad.get("instrumented") and not has_tiers:
+            return ""
+        fr_raw = ad.get("freshness")
+        fr: Obj = fr_raw if isinstance(fr_raw, dict) else {}
+        ref_raw = ad.get("refresh")
+        ref: Obj = ref_raw if isinstance(ref_raw, dict) else {}
+        amd_raw = ad.get("amendments_by_cause")
+        amd: Obj = amd_raw if isinstance(amd_raw, dict) else {}
+        adv_raw = ad.get("advisories")
+        adv_cnt = (
+            sum(
+                1
+                for item in adv_raw
+                if isinstance(item, dict) and item.get("intervention_ready") is not False
+            )
+            if isinstance(adv_raw, list)
+            else 0
+        )
+        ref_cnt = ref.get("count", 0)
+        amd_cnt = amd.get("total", 0)
+        fin_c = tiers.get("finalized", 0)
+        part_c = tiers.get("partial", 0)
+        pre_c = tiers.get("preliminary", 0)
+        return (
+            '<div class="stat"><span class="k">Adaptive &amp; drift</span>'
+            f"<b>{esc(ref_cnt)} refreshed · {esc(amd_cnt)} amended</b>"
+            f'<span class="sub">fresh {fr.get("current", 0)} ok / '
+            f"{fr.get('needs_check', 0)} check / {fr.get('needs_refresh', 0)} refresh / "
+            f"{fr.get('blocked', 0)} blocked</span>"
+            f'<span class="sub">waves {fin_c} finalized · {part_c} partial · '
+            f"{pre_c} preliminary</span>"
+            f'<span class="sub">{adv_cnt} active '
+            f"advisor{'y' if adv_cnt == 1 else 'ies'}</span></div>"
+        )
+
     def header(self) -> str:
         dag, t = self.dag, self.timing
         units, ships = dag.units, dag.shipments
@@ -802,6 +874,7 @@ class PageRenderer:
             f"{self.progress(ships, SHIP_STATUSES)}</div>"
             f"{self.review_stat()}"
             f"{self.focus_stat()}"
+            f"{self.adaptive_stat()}"
             "</div>"
         )
 
@@ -832,6 +905,27 @@ class PageRenderer:
         owns = unit.get("owns") or []
         files = details.unit_files(uid)
         attempts = unit.get("attempts")
+        tier = str(unit.get("planning_tier") or "finalized")
+        rec_raw = self.details.execution.get("reconcile")
+        rec: Obj = rec_raw if isinstance(rec_raw, dict) else {}
+        rec_units = rec.get("units")
+        u_rec: Obj = (
+            rec_units[uid]
+            if isinstance(rec_units, dict) and isinstance(rec_units.get(uid), dict)
+            else {}
+        )
+        freshness_val = u_rec.get("freshness")
+        freshness = str(freshness_val) if isinstance(freshness_val, str) else None
+        ser_raw = u_rec.get("serialized_behind")
+        serialized = [str(s) for s in ser_raw] if isinstance(ser_raw, list) else []
+        spec_hist = rec.get("spec_history")
+        u_hist: Obj = (
+            spec_hist[uid]
+            if isinstance(spec_hist, dict) and isinstance(spec_hist.get(uid), dict)
+            else {}
+        )
+        revs_raw = u_hist.get("revisions")
+        spec_revisions = len(revs_raw) if isinstance(revs_raw, list) else 0
         return {
             "title": str(unit.get("title") or ""),
             "status": status,
@@ -856,6 +950,10 @@ class PageRenderer:
             "checks": details.unit_checks(uid),
             "merge": details.merge(uid),
             "files": files,
+            "planning_tier": tier,
+            "freshness": freshness,
+            "spec_revisions": spec_revisions,
+            "serialized_behind": serialized,
         }
 
     def ship_data(self, ship: Obj) -> ShipData:
@@ -937,7 +1035,7 @@ class PageRenderer:
     def render(self) -> str:
         dag = self.dag
         data, runs = self.data()
-        graph = GraphView(dag, runs)
+        graph = GraphView(dag, runs, cast(dict[str, UnitData], data["units"]))
         title = f"DAG {dag.raw.get('task', '')}".strip()
         coord = f"{len(dag.units)} units / {len(dag.shipments)} shipments"
         sources = "dag.json" + (", execution.json" if self.details.execution else "")
