@@ -5,9 +5,16 @@ import logging
 import os
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
+from execution_findings import maybe_sync_finding_artifacts, record_user_deferrals
+from execution_repairs import (
+    record_invalid_evidence,
+    record_repair_merge,
+    record_review_failure,
+)
 from execution_retry import (
     RetryMerge,
     RetrySnapshot,
@@ -33,6 +40,116 @@ from execution_state import (
 
 # Each unit gets this many repairs after failed group reviews; more needs the out-of-plan gate.
 MAX_REVIEW_REPAIRS = 2
+REVIEW_DISPOSITIONS = ("accepted", "accepted_with_deferrals", "repair_required", "blocked")
+RAW_VERDICTS = ("PASS", "FAIL", "INCOMPLETE", "UNKNOWN")
+ALLOWED_GROUP_ROLES = frozenset({"code", "design", "size"})
+
+
+def classify_group_record(group: Mapping[str, Any]) -> dict[str, Any]:
+    """Classify any group record, preserving unknown historical data and legacy review-defer."""
+    status = str(group.get("status") or "pending")
+    outcome = group.get("outcome")
+    superseded = outcome == "superseded" or group.get("superseded") is True
+    evidence = group.get("evidence") if isinstance(group.get("evidence"), dict) else None
+    failed_ev = (
+        group.get("failed_evidence") if isinstance(group.get("failed_evidence"), dict) else None
+    )
+    superseded_ev = (
+        group.get("superseded_evidence")
+        if isinstance(group.get("superseded_evidence"), dict)
+        else None
+    )
+    explicit_disp = group.get("disposition")
+    explicit_raw = group.get("raw_verdict")
+
+    if status == "passed" and evidence is not None:
+        effective_outcome = "passed"
+    elif isinstance(outcome, str) and outcome:
+        effective_outcome = outcome
+    elif status == "pending":
+        effective_outcome = "pending"
+    else:
+        effective_outcome = "unknown"
+
+    if isinstance(explicit_disp, str) and explicit_disp in (
+        *REVIEW_DISPOSITIONS,
+        "pending",
+        "unknown",
+    ):
+        disposition = explicit_disp
+    elif status == "pending" and outcome is None and evidence is None and failed_ev is None:
+        disposition = "pending"
+    elif status == "passed" and evidence is not None:
+        has_def = bool(evidence.get("deferred")) or bool(evidence.get("deferred_by"))
+        if evidence.get("disposition") == "accepted_with_deferrals" or has_def:
+            disposition = "accepted_with_deferrals"
+        elif evidence.get("verdict") == "PASS":
+            disposition = "accepted"
+        else:
+            disposition = "unknown"
+    elif status == "unavailable" or outcome == "invalid_evidence":
+        disposition = "blocked"
+    elif outcome == "failed" or group.get("failure") == "review failed":
+        disposition = "repair_required"
+    elif superseded:
+        prev_disp = group.get("previous_disposition")
+        prev_out = group.get("previous_outcome")
+        if isinstance(prev_disp, str) and prev_disp in (*REVIEW_DISPOSITIONS, "unknown"):
+            disposition = prev_disp
+        elif prev_out == "failed" or group.get("failure") == "review failed":
+            disposition = "repair_required"
+        elif prev_out == "invalid_evidence":
+            disposition = "blocked"
+        elif prev_out == "passed":
+            if superseded_ev is not None and (
+                superseded_ev.get("deferred") or superseded_ev.get("deferred_by")
+            ):
+                disposition = "accepted_with_deferrals"
+            else:
+                disposition = "accepted"
+        else:
+            disposition = "unknown"
+    else:
+        disposition = "unknown"
+
+    raw_verdict: str | None
+    if isinstance(explicit_raw, str) and explicit_raw:
+        raw_verdict = explicit_raw
+    elif disposition == "pending":
+        raw_verdict = None
+    elif evidence is not None:
+        ev_raw = evidence.get("raw_verdict")
+        if isinstance(ev_raw, str) and ev_raw:
+            raw_verdict = ev_raw
+        elif evidence.get("deferred_by") == "user":
+            raw_verdict = "FAIL"
+        elif isinstance(evidence.get("verdict"), str) and evidence["verdict"]:
+            raw_verdict = str(evidence["verdict"])
+        else:
+            raw_verdict = "unknown"
+    elif failed_ev is not None:
+        fev_raw = failed_ev.get("raw_verdict") or failed_ev.get("verdict")
+        raw_verdict = str(fev_raw) if isinstance(fev_raw, str) and fev_raw else "unknown"
+    elif superseded_ev is not None:
+        sev_raw = superseded_ev.get("raw_verdict") or superseded_ev.get("verdict")
+        raw_verdict = str(sev_raw) if isinstance(sev_raw, str) and sev_raw else "unknown"
+    else:
+        raw_verdict = "unknown"
+
+    return {
+        "status": status,
+        "effective_outcome": effective_outcome,
+        "disposition": disposition,
+        "raw_verdict": raw_verdict,
+        "superseded": superseded,
+    }
+
+
+def _append_evidence_history(group: Object, entry: Object) -> None:
+    existing = group.get("evidence_history")
+    history_list: list[Json] = list(existing) if isinstance(existing, list) else []
+    history_list.append(entry)
+    group["evidence_history"] = history_list
 
 
 def repo_identity(path: Path) -> Path:
@@ -107,6 +224,8 @@ def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
             receipt.validate(snapshot, unit, grant)
             if grant.get("status") == "complete":
                 return obj(obj(state["merges"])[name])
+        existing_val = obj(state["merges"]).get(name)
+        existing_merge = obj(existing_val) if isinstance(existing_val, dict) else None
         merge = build_merge(state, unit, receipt, protected=protected)
         if protected:
             if unit.get("status") == "done":
@@ -114,6 +233,14 @@ def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
             grant.update({"status": "complete", "completed_commit": commit})
         if not protected and merge is obj(state["merges"]).get(name):
             return merge
+        record_repair_merge(
+            state,
+            dag,
+            unit=unit,
+            existing_merge=existing_merge,
+            new_merge=merge,
+            approved=receipt.approved or protected,
+        )
         obj(state["merges"])[name] = merge
         store.save_locked(state)
         return merge
@@ -212,7 +339,7 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
     paths: list[str] = []
     changes: list[FileChange] = []
     changed = 0
-    risky = unit.get("risk") is True
+    risky = unit.get("risk") is True or unit.get("risk") == "high"
     risk_parts = {
         "auth",
         "authentication",
@@ -305,9 +432,29 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
     if existing is not None and not protected:
         for group in records(state, "groups"):
             if name in strings(group.get("units")):
+                classified = classify_group_record(group)
                 if group.get("outcome") != "superseded":
-                    group["previous_outcome"] = group.get("outcome", group.get("status"))
+                    prev_out = classified["effective_outcome"]
+                    if prev_out == "unknown":
+                        prev_out = group.get("outcome", group.get("status"))
+                    group["previous_outcome"] = prev_out
+                    group["previous_disposition"] = classified["disposition"]
+                    group["previous_raw_verdict"] = classified["raw_verdict"]
                     group["outcome"] = "superseded"
+                    group["superseded"] = True
+                if group.get("evidence") is not None:
+                    group["superseded_evidence"] = group["evidence"]
+                    _append_evidence_history(
+                        group,
+                        {
+                            "event": "superseded",
+                            "status": group.get("status"),
+                            "outcome": group.get("previous_outcome"),
+                            "disposition": group.get("previous_disposition"),
+                            "raw_verdict": group.get("previous_raw_verdict"),
+                            "evidence": group["evidence"],
+                        },
+                    )
                 group["status"] = "failed"
                 group["evidence"] = None
                 unclaim_group(state, group)
@@ -389,6 +536,8 @@ def group_create(store: Store, repo: Path | None, worktree: Path | None, snapsho
             "snapshot_path": str(snapshot),
             "snapshot_tree": git(snapshot, "rev-parse", "HEAD^{tree}"),
             "status": "pending",
+            "disposition": "pending",
+            "raw_verdict": None,
             "evidence": None,
         }
         if "repair_scope" in selected[0]:
@@ -474,12 +623,21 @@ def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
         raise ExecutionError("required review isolation unavailable", 4)
     required = {"code", "design"}
     skipped = evidence.get("design_skipped")
-    # A repair that changed no interface is checked by code review alone.
-    if group.get("repair_scope") is not None and isinstance(skipped, str) and skipped.strip():
-        required = {"code"}
-    if not required.issubset(strings(evidence.get("roles", []))) or set(
-        strings(evidence.get("coverage", []))
-    ) != set(strings(group.get("units"))):
+    if isinstance(skipped, str) and skipped.strip():
+        if evidence.get("interface_changed") is True or evidence.get("design_changed") is True:
+            raise ExecutionError(
+                "design review cannot be skipped when interface or design changed", 4
+            )
+        # A repair that changed no interface is checked by code review alone.
+        if group.get("repair_scope") is not None:
+            required = {"code"}
+    submitted_roles = strings(evidence.get("roles", []))
+    unknown_roles = sorted(set(submitted_roles) - ALLOWED_GROUP_ROLES)
+    if unknown_roles:
+        raise ExecutionError(f"unsupported review role(s): {', '.join(unknown_roles)}", 4)
+    if not required.issubset(submitted_roles) or set(strings(evidence.get("coverage", []))) != set(
+        strings(group.get("units"))
+    ):
         raise ExecutionError("required review roles or per-unit coverage unavailable", 4)
     artifacts = evidence.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
@@ -500,10 +658,22 @@ def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
 
 def evidence_valid(group: Object, evidence: Object) -> None:
     artifact_paths = review_artifacts_valid(group, evidence)
+    raw = evidence.get("raw_verdict")
+    if raw is not None and (not isinstance(raw, str) or raw not in RAW_VERDICTS):
+        raise ExecutionError("invalid raw_verdict")
+    disp = evidence.get("disposition")
+    if disp is not None and (not isinstance(disp, str) or disp not in REVIEW_DISPOSITIONS):
+        raise ExecutionError("invalid review disposition")
+    if "deferred" in evidence and evidence["deferred"] is not None:
+        deferrals_valid(evidence["deferred"])
+    if disp == "accepted_with_deferrals" and not evidence.get("deferred"):
+        raise ExecutionError("accepted_with_deferrals requires deferred findings")
     if evidence.get("verdict") != "PASS":
         if evidence.get("verdict") == "FAIL":
             raise ExecutionError("review failed", 1)
         raise ExecutionError("invalid review verdict")
+    if disp in {"repair_required", "blocked"}:
+        raise ExecutionError("passing review cannot carry a failing disposition")
     oversized = obj(group.get("size_alerts", {}))
     if oversized:
         size_review = obj(evidence.get("size_review", {}), "size_review")
@@ -513,10 +683,28 @@ def evidence_valid(group: Object, evidence: Object) -> None:
                 raise ExecutionError(f"oversized unit {unit} needs its size review artifact", 4)
 
 
+def _archive_prior_failure(group: Object, event: str) -> None:
+    if group.get("failed_evidence") is not None or group.get("failure") is not None:
+        classified = classify_group_record(group)
+        _append_evidence_history(
+            group,
+            {
+                "event": event,
+                "status": group.get("status"),
+                "outcome": group.get("outcome"),
+                "disposition": classified["disposition"],
+                "raw_verdict": classified["raw_verdict"],
+                "evidence": group.get("failed_evidence"),
+                "failure": group.get("failure"),
+            },
+        )
+
+
 def review_result(store: Store, name: str, evidence: Object) -> Object:
     error: ExecutionError | None = None
     with store.locked():
-        state = store.read()
+        dag = store.dag()
+        state = store.read(dag)
         group = obj(obj(state["groups"]).get(name), "group")
         if not all(
             obj(obj(state["merges"]).get(member)).get("review_group") == name
@@ -532,26 +720,68 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
             evidence_valid(group, evidence)
         except ExecutionError as failure:
             error = failure
+            _archive_prior_failure(group, "prior_failed")
+            ev_raw = evidence.get("raw_verdict")
+            ev_verdict = evidence.get("verdict")
             group["status"] = "unavailable" if failure.code == 4 else "failed"
             group["outcome"] = "failed" if failure.code == 1 else "invalid_evidence"
+            group["disposition"] = "repair_required" if failure.code == 1 else "blocked"
+            if failure.code == 1:
+                group["raw_verdict"] = (
+                    ev_raw if isinstance(ev_raw, str) and ev_raw in RAW_VERDICTS else "FAIL"
+                )
+            else:
+                group["raw_verdict"] = (
+                    ev_raw
+                    if isinstance(ev_raw, str) and ev_raw in {"INCOMPLETE", "UNKNOWN"}
+                    else ("FAIL" if ev_verdict == "FAIL" and failure.code != 4 else "INCOMPLETE")
+                )
             # `evidence` holds only passing evidence; the rejected submission stays on record.
             group["evidence"] = None
             group["failed_evidence"] = evidence
             group["failure"] = str(failure)
             if failure.code == 1:
                 unclaim_group(state, group)
+                escalations = record_review_failure(
+                    state,
+                    dag,
+                    round_id=name,
+                    shipment=str(group.get("shipment") or ""),
+                    units=strings(group.get("units")),
+                    evidence=evidence,
+                )
                 merges = obj(state["merges"])
                 left = ", ".join(
                     f"{unit}={repairs_allowed(merge) - repairs_used(merge)}"
                     for unit in strings(group.get("units"))
                     for merge in [obj(merges.get(unit))]
                 )
+                esc_suffix = f"; escalations: {', '.join(escalations)}" if escalations else ""
                 error = ExecutionError(
-                    f"{failure}; repairs left: {left} (0 means the out-of-plan gate)", 1
+                    f"{failure}; repairs left: {left} (0 means the out-of-plan gate){esc_suffix}",
+                    1,
+                )
+            else:
+                record_invalid_evidence(
+                    state,
+                    dag,
+                    round_id=name,
+                    shipment=str(group.get("shipment") or ""),
+                    units=strings(group.get("units")),
+                    reason=str(failure),
                 )
         else:
+            _archive_prior_failure(group, "recovered_after_failure")
+            has_deferrals = bool(evidence.get("deferred")) or (
+                evidence.get("disposition") == "accepted_with_deferrals"
+            )
+            ev_raw = evidence.get("raw_verdict")
             group["status"] = "passed"
             group["outcome"] = "passed"
+            group["disposition"] = "accepted_with_deferrals" if has_deferrals else "accepted"
+            group["raw_verdict"] = (
+                ev_raw if isinstance(ev_raw, str) and ev_raw in RAW_VERDICTS else "PASS"
+            )
             group["evidence"] = evidence
             group.pop("failed_evidence", None)
             group.pop("failure", None)
@@ -578,7 +808,8 @@ def review_defer(store: Store, name: str, request: Object) -> Object:
     """Pass a group that failed only on findings the user chose to defer."""
     items = deferrals_valid(request.get("deferred"))
     with store.locked():
-        state = store.read()
+        dag = store.dag()
+        state = store.read(dag)
         group = obj(obj(state["groups"]).get(name), "group")
         if group.get("status") != "failed" or group.get("failure") != "review failed":
             raise ExecutionError(f"review group {name} did not fail on findings", 3)
@@ -595,19 +826,40 @@ def review_defer(store: Store, name: str, request: Object) -> Object:
             ):
                 raise ExecutionError(f"{member} changed since review group {name} failed", 3)
             merge["review_group"] = name
-        passing = obj(group.get("failed_evidence"), "failed evidence") | {
+        failed_ev = obj(group.get("failed_evidence"), "failed evidence")
+        orig_raw_val = failed_ev.get("raw_verdict") or failed_ev.get("verdict")
+        orig_raw = (
+            str(orig_raw_val)
+            if isinstance(orig_raw_val, str) and orig_raw_val in RAW_VERDICTS
+            else "FAIL"
+        )
+        passing = failed_ev | {
+            "raw_verdict": orig_raw,
             "verdict": "PASS",
+            "disposition": "accepted_with_deferrals",
             "deferred": items,
             "deferred_by": "user",
         }
         # Same snapshot, artifacts and size reports as the failed review; only the verdict differs.
         group_valid(store.units(), state, group)
         evidence_valid(group, passing)
+        _archive_prior_failure(group, "deferred_by_user")
         group["status"] = "passed"
+        group["outcome"] = "passed"
+        group["raw_verdict"] = orig_raw
+        group["disposition"] = "accepted_with_deferrals"
         group["evidence"] = passing
         group.pop("failed_evidence", None)
         group.pop("failure", None)
+        record_user_deferrals(
+            state,
+            group_id=name,
+            shipment=str(group.get("shipment") or ""),
+            units=strings(group.get("units", [])),
+            deferred=items,
+        )
         store.save_locked(state)
+        maybe_sync_finding_artifacts(store, dag, state, request)
     logging.info("review group %s passed with %d user-deferred findings", name, len(items))
     return group
 

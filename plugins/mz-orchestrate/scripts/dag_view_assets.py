@@ -465,7 +465,12 @@ APP = r"""
     card.open = opened;
     const summary = add(el("summary"), add(el("span", "runs"), el("i", `rv-${g.status}`)));
     add(summary, el("b", "mono", id), pill(g.status, g.cls));
-    if (g.findings.verdict) add(summary, el("span", "tag", `verdict ${g.findings.verdict}`));
+    if (g.disposition && g.disposition !== "pending") {
+      add(summary, el("span", "tag", g.disposition.replace(/_/g, " ")));
+    }
+    if (g.raw_verdict) add(summary, el("span", "tag", `raw ${g.raw_verdict}`));
+    else if (g.findings.verdict) add(summary, el("span", "tag", `verdict ${g.findings.verdict}`));
+    if (g.superseded) add(summary, el("span", "tag", "superseded"));
     add(summary, sevBadges(g.findings));
     if (g.repair) add(summary, el("span", "tag", "repair"));
     if (g.when) add(summary, el("span", "muted", g.when));
@@ -473,6 +478,8 @@ APP = r"""
     add(inner, kv([
       ["Units", unitChips(g.units)],
       ["Shipment", shipChip(g.shipment)],
+      ["Disposition", g.disposition],
+      ["Raw verdict", g.raw_verdict],
       ["Changed", lines(g.changed_lines)],
       ["Isolation", g.isolation],
       ["Failure", g.failure],
@@ -497,7 +504,12 @@ APP = r"""
     add(summary, el("b", "mono", id), el("span", "muted", exit));
     if (c.duration) add(summary, el("span", "muted", c.duration));
     if (c.reused) add(summary, el("span", "tag", "reused"));
-    const inner = add(el("div", "card-body"), kv([["Command", c.command, "mono"]]));
+    const checkRows = [["Command", c.command, "mono"]];
+    if (c.cache_reason) {
+      const hitNote = c.reuse_count ? ` (${c.reuse_count}x, saved ${c.time_saved || "0s"})` : "";
+      checkRows.push(["Cache", `${c.cache_reason}${hitNote}`]);
+    }
+    const inner = add(el("div", "card-body"), kv(checkRows));
     if (c.tail.length) add(inner, el("pre", "text", c.tail.join("\n")));
     if (c.log) add(inner, el("div", "k", "Log"), fileView(c.log));
     return add(card, summary, inner);
@@ -595,6 +607,27 @@ APP = r"""
   function runPanel() {
     const ids = Object.keys(D.groups);
     setHead("Run", D.task, "Every review run and check", [ids.length ? runs(ids) : null]);
+    const m = D.metrics || {};
+    if (m.verification) {
+      const v = m.verification;
+      const w = m.waiting || {};
+      const rndTxt = `${m.review_rounds || 0} (${m.first_pass || 0} 1st, ${m.repeats || 0} rep)`;
+      const verTxt =
+        `${v.checks_passed || 0}/${v.checks_total || 0} passed · ` +
+        `${v.cache_hits || 0} hits (saved ${v.time_saved_label || "0s"})`;
+      const waitTxt =
+        `${w.units_waiting || 0} units · ${(w.awaiting_gates || []).length} gates · ` +
+        `${(w.quota_waits || []).length} quota`;
+      add(body, h3("Shipment focus"), kv([
+        ["Accepted", `${m.accepted_clean || 0} clean · ${m.accepted_deferred || 0} deferred`],
+        ["Review rounds", rndTxt],
+        ["Open blockers", String(m.open_blockers || 0)],
+        ["Deferrals", `${m.auto_deferrals || 0} auto · ${m.owner_deferrals || 0} owner`],
+        ["Reopened", String(m.reopened || 0)],
+        ["Verification", verTxt],
+        ["Waiting", waitTxt],
+      ]));
+    }
     add(body, h3("Reviews"), reviewsBlock(ids), h3("Checks"), checksBlock(Object.keys(D.checks)));
     return true;
   }

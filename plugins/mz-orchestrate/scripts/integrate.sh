@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The git side of an orchestration run: the integration worktree, unit merges, the scope check, checkpoint probes and cleanup.
+{ set +x; } 2>/dev/null
 set -euo pipefail
+script_dir=$(cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat >&2 <<'EOF'
@@ -27,7 +29,8 @@ cmd=$1
 shift
 
 fail() {
-  echo "integrate.sh: $*" >&2
+  { set +x; } 2>/dev/null
+  printf 'integrate.sh: %s\n' "$*" | python3 "$script_dir/execution_redact.py" >&2
   exit 1
 }
 

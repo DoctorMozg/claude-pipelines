@@ -18,6 +18,7 @@ from execution_checks import (
     retry_check,
     run_check,
 )
+from execution_redact import redact_text
 from execution_retry import (
     RetrySnapshot,
     current_grant,
@@ -282,14 +283,15 @@ def supervise_check(store: Store, name: str, descriptor: int) -> None:
         run_check(store, request, lease=(descriptor, identity))
     except (ExecutionError, OSError, RuntimeError) as error:
         code = error.code if isinstance(error, ExecutionError) else 2
-        logging.error("durable check %s failed: %s", name, error)
+        message = redact_text(str(error))
+        logging.error("durable check %s failed: %s", name, message)
         with store.edit() as state:
             entry = obj(obj(state["check_jobs"])[name])
             entry.pop("request")
             entry.update(
                 {
                     "status": "complete",
-                    "result": {"id": name, "error": str(error)},
+                    "result": {"id": name, "error": message},
                     "code": code,
                     "finished_at": time(),
                 }
