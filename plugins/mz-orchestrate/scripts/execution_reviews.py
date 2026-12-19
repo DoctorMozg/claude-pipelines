@@ -232,23 +232,26 @@ def record_merge(store: Store, name: str, receipt: RetryMerge) -> Object:
             from execution_reconcile import has_adaptive_features, reconcile_unit
 
             if has_adaptive_features(dag, state):
-                rec_raw = state.get("reconcile")
-                if isinstance(rec_raw, dict):
-                    rec_units_raw = rec_raw.get("units")
-                    if isinstance(rec_units_raw, dict):
-                        u_rec_raw = rec_units_raw.get(name)
-                        if (
-                            isinstance(u_rec_raw, dict)
-                            and u_rec_raw.get("needs_pre_merge_check") is True
-                        ):
-                            raise ExecutionError(
-                                f"unit {name} requires passing pre_integration reconcile"
-                                " before record-merge",
-                                1,
-                            )
-                pre_check = reconcile_unit(
-                    store, dag, state, unit, stage="pre_integration", worktree=worktree
-                )
+                records_by_unit = obj(obj(state.get("reconcile", {})).get("units", {}))
+                pre_check = obj(records_by_unit.get(name, {}))
+                if pre_check.get("needs_pre_merge_check") is True:
+                    raise ExecutionError(
+                        f"unit {name} requires passing pre_integration reconcile"
+                        " before record-merge",
+                        1,
+                    )
+                # The candidate may intentionally change the interface it consumed from its parent.
+                if not (
+                    pre_check.get("checked_stage") == "pre_integration"
+                    and pre_check.get("can_integrate") is True
+                    and pre_check.get("candidate_head") == unit.get("head_commit")
+                    and pre_check.get("spec_digest") == unit_digest(unit)
+                    and pre_check.get("checked_revision")
+                    == git(worktree, "rev-parse", f"{commit}^1")
+                ):
+                    pre_check = reconcile_unit(
+                        store, dag, state, unit, stage="pre_integration", worktree=worktree
+                    )
                 if pre_check.get("can_integrate") is not True:
                     store.save_locked(state)
                     raise ExecutionError(

@@ -2325,3 +2325,96 @@ def test_completed_protected_retry_does_not_take_a_later_units_grant(
     assert str(later.claim()["launch"]) != launch
     recorded = cast(Object, run.run(*first.receipt_args(launch, commit)[:-3]))
     assert recorded["review_attempts"] == cast(Object, receipt)["review_attempts"]
+
+
+@pytest.mark.parametrize("parent_changed", [False, True])
+def test_ordered_contract_edit_uses_pre_merge_evidence(
+    execution: Execution, parent_changed: bool
+) -> None:
+    run = execution
+    run.merge("U1_Base")
+    run.review(run.group())
+    unit = run.unit("U2_Extend", "U1_Base")
+    unit["owns"] = ["src/U1_Base/billing.py"]
+    path = run.repo / unit["owns"][0]
+    path.write_text("def invoice(amount: int) -> int:\n    return amount\n")
+    run.git("add", unit["owns"][0])
+    run.git("commit", "-qm", "billing contract")
+    unit["base_commit"] = run.git("rev-parse", "HEAD")
+    candidate = run.root / "candidate"
+    run.git("worktree", "add", "-qb", "U2_Extend", str(candidate))
+    (candidate / unit["owns"][0]).write_text(
+        "def invoice(amount: int, currency: str = 'USD') -> int:\n    return amount\n"
+    )
+    run.git("commit", "-qam", "extend contract", cwd=candidate)
+    unit["head_commit"] = run.git("rev-parse", "HEAD", cwd=candidate)
+    unit["status"] = "done"
+    cast(Object, unit)["assumptions"] = [
+        {
+            "id": "A1",
+            "dependency": "U1_Base",
+            "subject": "invoice",
+            "expected": "def invoice(amount: int) -> int",
+            "evidence_paths": [unit["owns"][0]],
+            "kind": "api",
+        }
+    ]
+    run.write_dag()
+    check = cast(
+        Object,
+        run.run(
+            "reconcile",
+            "--stage",
+            "pre_integration",
+            "--unit",
+            "U2_Extend",
+            "--worktree",
+            run.repo,
+            "--candidate-worktree",
+            candidate,
+        ),
+    )
+    assert check["can_integrate"] is True
+    if parent_changed:
+        run.git("commit", "--allow-empty", "-qm", "advance integration")
+    run.git("merge", "--no-ff", "U2_Extend", "-m", "merge U2_Extend")
+    unit["status"] = "merged"
+    run.write_dag()
+    if parent_changed:
+        run.run(
+            "record-merge",
+            "--unit",
+            "U2_Extend",
+            "--worktree",
+            run.repo,
+            "--commit",
+            "HEAD",
+            code=1,
+        )
+        assert "pre-integration check failed" in run.stderr
+        return
+    recorded = cast(
+        Object,
+        run.run("record-merge", "--unit", "U2_Extend", "--worktree", run.repo, "--commit", "HEAD"),
+    )
+    assert recorded["merge_commit"] == run.git("rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("checkpoint", [False, True])
+def test_unreviewed_wave_keeps_dependency_depth(execution: Execution, checkpoint: bool) -> None:
+    run = execution
+    run.merge("U1_Base")
+    second = run.unit("U2_Extend", "U1_Base")
+    third = run.unit("U3_Client", "U2_Extend")
+    second["verify"] = third["verify"] = "pytest -q"
+    cast(Object, second)["planning_tier"] = "finalized" if checkpoint else "partial"
+    cast(Object, third)["planning_tier"] = "preliminary"
+    run.write_dag()
+    if checkpoint:
+        run.run("wave-checkpoint", "--worktree", run.repo)
+    else:
+        run.run("rolling-wave-init")
+    units = json.loads(run.dag.read_text())["units"]
+    assert units[2]["planning_tier"] == "preliminary"
+    if not checkpoint:
+        assert units[1]["planning_tier"] == "partial"

@@ -77,8 +77,7 @@ def _open_dependency_depths(
     open_units = [
         u
         for uid, u in units_map.items()
-        if uid not in satisfied_ids
-        and str(u.get("status") or "pending") not in {"merged", "skipped"}
+        if uid not in satisfied_ids and str(u.get("status") or "pending") != "skipped"
     ]
     open_ids = {text(u.get("id")) for u in open_units}
     depths: dict[str, int] = {}
@@ -723,8 +722,7 @@ def wave_checkpoint_command(
                     d
                     for d in strings(u.get("depends_on", []))
                     if d not in satisfied
-                    and str(units_map.get(d, {}).get("status") or "pending")
-                    not in {"merged", "skipped"}
+                    and str(units_map.get(d, {}).get("status") or "pending") != "skipped"
                 ]
                 if any(effective_tiers.get(d) != "finalized" for d in open_deps):
                     continue
