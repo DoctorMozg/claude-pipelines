@@ -107,23 +107,24 @@ def file_hash(path: Path) -> str:
 
 
 def unit_digest(unit: Object) -> str:
-    return digest(
-        {
-            key: unit.get(key)
-            for key in (
-                "id",
-                "kind",
-                "repo",
-                "skill",
-                "spec",
-                "owns",
-                "verify",
-                "depends_on",
-                "risk",
-                "shipment",
-            )
-        }
-    )
+    payload: Object = {
+        key: unit.get(key)
+        for key in (
+            "id",
+            "kind",
+            "repo",
+            "skill",
+            "spec",
+            "owns",
+            "verify",
+            "depends_on",
+            "risk",
+            "shipment",
+        )
+    }
+    if unit.get("invariants") is not None:
+        payload["invariants"] = unit["invariants"]
+    return digest(payload)
 
 
 @dataclass

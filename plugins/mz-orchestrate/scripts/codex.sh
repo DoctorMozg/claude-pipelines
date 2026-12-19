@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs one unit on Codex: builds the unit's worktree and brief, runs its skill with `codex exec`,
 # then runs verify, commits the owned paths and prints the ORCH-RESULT itself.
+{ set +x; } 2>/dev/null
 set -euo pipefail
 
 usage() {
@@ -114,8 +115,17 @@ mkdir -p "$out"
 
 report_path=none report_text=none decisions_text=none
 
+redact_stream() {
+  python3 "$script_dir/execution_redact.py"
+}
+
+redact_files() {
+  python3 "$script_dir/execution_redact.py" --in-place "$@"
+}
+
 # status verify head-commit files notes; the worktree is reported only once it exists.
 result() {
+  { set +x; } 2>/dev/null
   local where=none
   [ -d "$wt" ] && where=$wt
   {
@@ -125,7 +135,7 @@ result() {
     printf 'head-commit: %s\nverify: %s\nfiles: %s\nreport: %s\n' "$3" "$2" "$4" "$report_path"
     printf -- '--- notes ---\n%s\n--- report ---\n%s\n' "${5:-none}" "$report_text"
     printf -- '--- decisions ---\n%s\nEND ORCH-RESULT\n' "$decisions_text"
-  } | tee "$out/result.txt"
+  } | redact_stream | tee "$out/result.txt"
   exit 0
 }
 
@@ -175,7 +185,20 @@ approved-unit-v1)
   if ! jq -e --arg unit "$unit" --arg repo "$repo" --arg base "$base" \
     --arg spec "$spec" --arg verify "$verify" --arg owns "$owns" --arg skill "$skill" \
     --arg helper "$script_dir/execution.py" \
-    '.schema_version == 1 and .procedure_version == "v1" and .approved == true
+    'def nonempty_str: type == "string" and test("\\S");
+     def valid_inv_item:
+       type == "object"
+       and (.id | nonempty_str)
+       and (.category | IN("state", "recovery", "resource", "concurrency", "contract", "security", "data_integrity", "workflow"))
+       and (.invariant | nonempty_str)
+       and (.adjacent_case | nonempty_str)
+       and (.control | nonempty_str)
+       and ((has("test_target") | not) or .test_target == null or (.test_target | nonempty_str));
+     def valid_risk_fields:
+       ((has("risk_level") | not) or .risk_level == null or (.risk_level | IN("low", "moderate", "high")) or (.risk_level | type == "boolean"))
+       and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)));
+     .schema_version == 1 and .procedure_version == "v1" and .approved == true
+     and valid_risk_fields
      and .unit_id == $unit and .helper_path == $helper
      and (.source_plan | type == "string" and length > 0)
      and (.tooling | type == "string" and length > 0)
@@ -196,7 +219,7 @@ approved-unit-v1)
     [ -r "$input" ] || result REFUSED not-run none "" "missing approved input: $input"
   done
   if ! jq -e --arg unit "$unit" --slurpfile dag "$dag_path" \
-    'def binding: {id,kind,repo,skill,spec,owns,verify,depends_on,base_commit};
+    'def binding: {id,kind,repo,skill,spec,owns,verify,depends_on,base_commit,invariants:(.invariants // null)};
      [.units[] | select(.id == $unit) | binding] ==
      [$dag[0].units[] | select(.id == $unit) | binding]' "$contract" >/dev/null; then
     result REFUSED not-run none "" "execution contract is stale against current DAG"
@@ -213,6 +236,7 @@ if [ "$mode" = finish ]; then
     result FAILED not-run none "" "branch $branch does not contain base-commit $base"
   code=0
   cp "$last_message" "$out/last.txt"
+  redact_files "$out/last.txt"
   : >"$out/stderr.log"
 else
   if [ -n "$retry_launch" ]; then
@@ -222,8 +246,10 @@ else
   fi
   if ! "${sandbox[@]}" git -C "$repo" worktree add -q --detach "$wt" "$base" >"$out/git.log" 2>&1 ||
     ! "${sandbox[@]}" git -C "$wt" checkout -q -B "$branch" >>"$out/git.log" 2>&1; then
+    redact_files "$out/git.log"
     result FAILED not-run none "" "worktree: $(cat "$out/git.log")"
   fi
+  redact_files "$out/git.log"
 
   mkdir -p "$wt/.mz/orchestrate"
   unit_md >"$wt/.mz/orchestrate/unit.md"
@@ -234,6 +260,7 @@ else
   code=0
   "${sandbox[@]}" codex exec -C "$wt" -s workspace-write --json -o "$out/last.txt" "${extra[@]}" "$prompt" \
     </dev/null >"$out/events.jsonl" 2>"$out/stderr.log" || code=$?
+  redact_files "$out/last.txt" "$out/events.jsonl" "$out/stderr.log"
 fi
 
 final=$(cat "$out/last.txt" 2>/dev/null || true)
@@ -283,8 +310,10 @@ commit_owned() {
       notes=$(printf 'no changes\n%s' "$notes")
     fi
   elif ! "${sandbox[@]}" git -C "$wt" commit -q -m "orch $unit: $title" >"$out/commit.log" 2>&1; then
+    redact_files "$out/commit.log"
     result FAILED "$verified" none "" "commit: $(cat "$out/commit.log")"
   fi
+  [ ! -f "$out/commit.log" ] || redact_files "$out/commit.log"
 }
 
 verified=not-run
@@ -316,7 +345,9 @@ elif [ -n "$verify" ]; then
       check --request "$request" >"$out/verify-receipt.json" && verified=pass
     [ "$verified" = pass ] || result FAILED fail none "" "verify failed; see $out/verify-receipt.json"
   else
-    (cd "$wt" && bash -c "$verify") >"$out/verify.log" 2>&1 && verified=pass
+    verify_code=0
+    (cd "$wt" && bash -c "$verify") 2>&1 | redact_stream >"$out/verify.log" || verify_code=$?
+    [ "$verify_code" -eq 0 ] && verified=pass
   fi
 fi
 if [ "$profile" = approved-unit-v1 ]; then

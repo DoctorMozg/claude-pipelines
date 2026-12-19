@@ -13,6 +13,7 @@ from pathlib import Path
 from time import monotonic, time
 from typing import cast
 
+from execution_redact import redact_bytes, redact_text
 from execution_retry import (
     RetryCheck,
     RetrySnapshot,
@@ -296,27 +297,86 @@ def run_check(
     repo = receipt_repo(store, worktree)
     if lease is not None and lease[1] != before:
         raise ExecutionError("durable check inputs changed before execution", 3)
+    miss_reason = "no_prior_receipt"
     with store.edit() as state:
         previous = obj(state["checks"]).get(name)
         check_id_available(state, name, retry)
         if isinstance(previous, dict) and previous.get("retry_launch") is not None:
             raise ExecutionError("protected check receipt IDs are immutable", 3)
-        if (
-            lease is None
-            and context is not None
-            and isinstance(previous, dict)
-            and previous.get("fingerprint") == before
-            and previous.get("cacheable") is True
-            and previous.get("exit_code") == 0
-        ):
+        if retry is not None:
+            miss_reason = "protected_verification"
+        elif lease is not None:
+            miss_reason = "durable_job_execution"
+        elif request.get("cache_context") is None:
+            miss_reason = "no_cache_context"
+        elif context is None:
+            miss_reason = "incomplete_cache_context"
+        elif not isinstance(previous, dict):
+            miss_reason = "no_prior_receipt"
+        elif previous.get("exit_code") != 0:
+            miss_reason = "prior_failed"
+        elif previous.get("cacheable") is not True:
+            miss_reason = "prior_not_cacheable"
+        elif previous.get("fingerprint") != before:
+            miss_reason = "fingerprint_changed"
+        else:
             try:
                 valid = file_hash(Path(text(previous.get("log")))) == previous.get("log_sha256")
             except ExecutionError:
                 valid = False
-            if valid:
-                return {key: value for key, value in previous.items() if key != "command"} | {
-                    "reused": True
-                }, 0
+            if not valid:
+                miss_reason = "log_missing_or_corrupt"
+            else:
+                dur_val = previous.get("duration_seconds")
+                saved_sec = (
+                    float(dur_val)
+                    if isinstance(dur_val, int | float) and not isinstance(dur_val, bool)
+                    else 0.0
+                )
+                prev_reuses_val = previous.get("reuse_count", 0)
+                prev_reuses = (
+                    prev_reuses_val
+                    if isinstance(prev_reuses_val, int) and not isinstance(prev_reuses_val, bool)
+                    else 0
+                )
+                prev_saved_val = previous.get("time_saved_seconds", 0.0)
+                prev_saved = (
+                    float(prev_saved_val)
+                    if isinstance(prev_saved_val, int | float)
+                    and not isinstance(prev_saved_val, bool)
+                    else 0.0
+                )
+                now_ts = time()
+                updated_prev = dict(previous)
+                updated_prev.update(
+                    {
+                        "reused": True,
+                        "reuse_count": prev_reuses + 1,
+                        "time_saved_seconds": prev_saved + saved_sec,
+                        "cache_decision": "hit",
+                        "cache_reason": "exact_fingerprint_match",
+                        "last_reused_at": now_ts,
+                    }
+                )
+                obj(state["checks"])[name] = updated_prev
+                raw_decisions = state.get("cache_decisions")
+                decisions_list: list[Json] = (
+                    list(raw_decisions) if isinstance(raw_decisions, list) else []
+                )
+                decisions_list.append(
+                    {
+                        "id": name,
+                        "worktree": str(worktree),
+                        "repo": repo,
+                        "decision": "hit",
+                        "reason": "exact_fingerprint_match",
+                        "time_saved_seconds": saved_sec,
+                        "fingerprint": before,
+                        "recorded_at": now_ts,
+                    }
+                )
+                state["cache_decisions"] = decisions_list
+                return {key: value for key, value in updated_prev.items() if key != "command"}, 0
     descriptor, log_name = tempfile.mkstemp(prefix="check-", suffix=".log", dir=directory)
     log = Path(log_name)
     timed_out = False
@@ -325,6 +385,7 @@ def run_check(
     )
     osv_error: str | None = None
     with os.fdopen(descriptor, "wb") as output, ExitStack() as cleanup:
+        raw_output = cleanup.enter_context(tempfile.TemporaryFile(dir=directory))
         if retry is not None:
             with store.edit() as state:
                 job = obj(obj(state["check_jobs"])[name])
@@ -342,7 +403,7 @@ def run_check(
             invocation,
             cwd=check_root,
             env=check_env,
-            stdout=output,
+            stdout=raw_output,
             stderr=subprocess.STDOUT,
             start_new_session=True,
             pass_fds=() if lease is None or retry is not None else (lease[0],),
@@ -355,15 +416,20 @@ def run_check(
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             exit_code = 124
-            output.write(b"\nexecution: command timed out\n")
+            raw_output.write(b"\nexecution: command timed out\n")
         if osv_tree is not None:
             try:
                 verify_osv_tree(check_root, osv_tree)
             except (ExecutionError, OSError) as error:
-                osv_error = str(error)
-                output.write(f"\nexecution: {osv_error}\n".encode())
+                osv_error = redact_text(str(error))
+                raw_output.write(f"\nexecution: {osv_error}\n".encode())
         duration = monotonic() - started
         finished_at = time()
+        raw_output.flush()
+        raw_output.seek(0)
+        output.write(redact_bytes(raw_output.read()))
+        output.flush()
+        os.fsync(output.fileno())
     fingerprint_error: str | None = None
     try:
         after: str | None = fingerprint(
@@ -374,12 +440,12 @@ def run_check(
         )
     except (ExecutionError, OSError, RuntimeError) as error:
         after = None
-        fingerprint_error = str(error)[:1500]
+        fingerprint_error = redact_text(str(error))[:1500]
         logging.error("check input fingerprint unavailable after execution: %s", fingerprint_error)
     with log.open("rb") as output_bytes:
         output_bytes.seek(max(0, log.stat().st_size - 65536))
         tail = [
-            line[:1000]
+            redact_text(line)[:1000]
             for line in output_bytes.read(65536).decode(errors="replace").splitlines()[-20:]
         ]
     receipt: Object = {
@@ -388,7 +454,7 @@ def run_check(
         "repo": repo,
         "duration_seconds": duration,
         "finished_at": finished_at,
-        "command": command,
+        "command": redact_text(command),
         "fingerprint": before,
         "after_fingerprint": after,
         "fingerprint_error": fingerprint_error,
@@ -400,6 +466,15 @@ def run_check(
         "tail": cast(list[Json], tail),
         "reused": False,
     }
+    if retry is None:
+        receipt.update(
+            {
+                "reuse_count": 0,
+                "time_saved_seconds": 0.0,
+                "cache_decision": "miss",
+                "cache_reason": miss_reason,
+            }
+        )
     if retry is not None:
         receipt.update(
             {
@@ -443,6 +518,23 @@ def run_check(
                 )
                 grant["candidate_check"] = name
         checks[name] = receipt
+        raw_decisions = state.get("cache_decisions")
+        decisions_list = list(raw_decisions) if isinstance(raw_decisions, list) else []
+        decisions_list.append(
+            {
+                "id": name,
+                "worktree": str(worktree),
+                "repo": repo,
+                "decision": "miss",
+                "reason": miss_reason,
+                "time_saved_seconds": 0.0,
+                "duration_seconds": duration,
+                "fingerprint": before,
+                "cacheable": receipt["cacheable"],
+                "recorded_at": finished_at,
+            }
+        )
+        state["cache_decisions"] = decisions_list
         if lease is not None:
             job = obj(obj(state["check_jobs"])[name])
             job.pop("request")

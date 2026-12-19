@@ -9,7 +9,10 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
+
+from execution_redact import redact_text
+from execution_reviews import classify_group_record
 
 log = logging.getLogger("dag_view")
 
@@ -66,6 +69,10 @@ class Findings(TypedDict):
 class GroupInfo(TypedDict):
     id: str
     status: str
+    disposition: str
+    raw_verdict: str | None
+    superseded: bool
+    deferred_count: int
     cls: str
     shipment: str
     units: list[str]
@@ -85,6 +92,9 @@ class CheckInfo(TypedDict):
     exit_code: int | None
     timed_out: bool
     reused: bool
+    reuse_count: int
+    cache_reason: str | None
+    time_saved: str | None
     duration: str | None
     command: str
     tail: list[str]
@@ -199,7 +209,7 @@ class FileStore:
         if resolved is None:
             return ""
         with resolved.open("rb") as source:
-            return source.read(cap).decode("utf-8", errors="replace")
+            return redact_text(source.read(cap).decode("utf-8", errors="replace"))
 
     def ref(self, path: Path, tail: bool = False) -> FileRef | None:
         resolved = self.inside(path)
@@ -229,7 +239,11 @@ class FileStore:
             if tail and size > TEXT_CAP:
                 source.seek(size - TEXT_CAP)
             raw = source.read(TEXT_CAP)
-        text = "(binary file)" if b"\0" in raw[:8192] else raw.decode("utf-8", errors="replace")
+        text = (
+            "(binary file)"
+            if b"\0" in raw[:8192]
+            else redact_text(raw.decode("utf-8", errors="replace"))
+        )
         payload: Sidecar = {
             "name": path.name,
             "text": text,
@@ -289,17 +303,31 @@ class RunDetails:
 
     @staticmethod
     def submitted(group: Obj) -> Obj | None:
-        """The passing evidence, or the submission a failed or unavailable review rejected."""
-        for key in ("evidence", "failed_evidence"):
+        """Passing evidence, or the submission a failed, unavailable or superseded review kept."""
+        for key in ("evidence", "failed_evidence", "superseded_evidence"):
             value = group.get(key)
             if isinstance(value, dict):
                 return value
+        history = group.get("evidence_history")
+        if isinstance(history, list):
+            for entry in reversed(history):
+                if isinstance(entry, dict) and isinstance(entry.get("evidence"), dict):
+                    return cast(Obj, entry["evidence"])
         return None
 
     def group_paths(self, name: str, group: Obj) -> list[Path]:
         paths: list[Path] = []
-        evidence = self.submitted(group)
-        if evidence is not None:
+        candidates: list[Obj] = []
+        for key in ("evidence", "failed_evidence", "superseded_evidence"):
+            val = group.get(key)
+            if isinstance(val, dict):
+                candidates.append(val)
+        history = group.get("evidence_history")
+        if isinstance(history, list):
+            for entry in history:
+                if isinstance(entry, dict) and isinstance(entry.get("evidence"), dict):
+                    candidates.append(entry["evidence"])
+        for evidence in candidates:
             for artifact in evidence.get("artifacts") or []:
                 if isinstance(artifact, dict) and isinstance(artifact.get("path"), str):
                     paths.append(Path(artifact["path"]))
@@ -326,11 +354,22 @@ class RunDetails:
             if findings["verdict"] is None and evidence is not None:
                 verdict = evidence.get("verdict")
                 findings["verdict"] = verdict if isinstance(verdict, str) else None
-            status = str(group.get("status") or "pending")
+            classified = classify_group_record(group)
+            status = classified["status"]
+            deferred_list = evidence.get("deferred") if isinstance(evidence, dict) else None
+            deferred_count = len(deferred_list) if isinstance(deferred_list, list) else 0
             alerts = group.get("size_alerts")
             result[name] = {
                 "id": name,
                 "status": status,
+                "disposition": str(classified["disposition"]),
+                "raw_verdict": (
+                    str(classified["raw_verdict"])
+                    if classified["raw_verdict"] is not None
+                    else None
+                ),
+                "superseded": bool(classified["superseded"]),
+                "deferred_count": deferred_count,
                 "cls": GROUP_STATUS_CLASS.get(status, "st-pending"),
                 "shipment": str(group.get("shipment") or ""),
                 "units": strings(group.get("units")),
@@ -363,16 +402,26 @@ class RunDetails:
             timed_out = check.get("timed_out") is True
             ok = code == 0 and not timed_out
             log_path = check.get("log")
+            raw_reuse = check.get("reuse_count", 0)
+            reuse_count = (
+                raw_reuse if isinstance(raw_reuse, int) and not isinstance(raw_reuse, bool) else 0
+            )
+            raw_reason = check.get("cache_reason")
             result[name] = {
                 "id": name,
                 "ok": ok,
                 "exit_code": code if isinstance(code, int) else None,
                 "timed_out": timed_out,
                 "reused": check.get("reused") is True,
+                "reuse_count": reuse_count,
+                "cache_reason": str(raw_reason) if isinstance(raw_reason, str) else None,
+                "time_saved": fmt_seconds(check.get("time_saved_seconds")),
                 "duration": fmt_seconds(check.get("duration_seconds")),
-                "command": str(check.get("command") or ""),
+                "command": redact_text(str(check.get("command") or "")),
                 # A passing check's tail is in its log sidecar; only failures are worth the bytes.
-                "tail": [] if ok else strings(check.get("tail"))[-TAIL_LINES:],
+                "tail": []
+                if ok
+                else [redact_text(line) for line in strings(check.get("tail"))[-TAIL_LINES:]],
                 "log": self.store.ref(Path(log_path), tail=True)
                 if isinstance(log_path, str)
                 else None,

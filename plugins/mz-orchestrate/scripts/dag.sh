@@ -21,7 +21,7 @@ usage: dag.sh <dag.json> lint [peers.json]
        dag.sh <dag.json> ship-list [status]
        dag.sh <dag.json> render
        dag.sh <dag.json> verification [execution.json]
-       dag.sh <dag.json> summary <unit-deadline-minutes> <max-workers>
+       dag.sh <dag.json> summary <unit-deadline-minutes> <max-workers> [execution.json [state.md]]
 EOF
   exit 2
 }
@@ -199,6 +199,28 @@ lint() {
             else empty end),
            (if ($u.estimate_minutes | type) == "number" and $u.estimate_minutes > 0 then empty
             else "\($id): estimate_minutes must be a positive number" end),
+           (if ($u | has("risk")) and $u.risk != null and (($u.risk | type) != "boolean") and (($u.risk | IN("low", "moderate", "high")) | not)
+            then "\($id): risk must be low, moderate, high or a boolean" else empty end),
+           (if ($u | has("invariants")) and $u.invariants != null then
+              (if ($u.invariants | type) != "array" then "\($id): invariants must be an array"
+               elif $u.kind != "change" and ($u.invariants | length) > 0 then "\($id): invariants are only for change units"
+               else
+                 ($u.invariants | to_entries[] | .key as $k | .value as $inv
+                  | if ($inv | type) != "object" then "\($id): invariants[\($k)] must be an object"
+                    else
+                      (if (($inv.id | type) == "string" and ($inv.id | test("\\S"))) then empty else "\($id): invariants[\($k)] needs a non-empty id" end),
+                      (if ($inv.category | IN("state", "recovery", "resource", "concurrency", "contract", "security", "data_integrity", "workflow")) then empty
+                       else "\($id): invariants[\($k)] category must be state, recovery, resource, concurrency, contract, security, data_integrity or workflow" end),
+                      (if (($inv.invariant | type) == "string" and ($inv.invariant | test("\\S"))) then empty else "\($id): invariants[\($k)] needs a non-empty invariant" end),
+                      (if (($inv.adjacent_case | type) == "string" and ($inv.adjacent_case | test("\\S"))) then empty else "\($id): invariants[\($k)] needs a non-empty adjacent_case" end),
+                      (if (($inv.control | type) == "string" and ($inv.control | test("\\S"))) then empty else "\($id): invariants[\($k)] needs a non-empty control" end),
+                      (if ($inv | has("test_target")) and $inv.test_target != null and ((($inv.test_target | type) != "string") or (($inv.test_target | test("\\S")) | not))
+                       then "\($id): invariants[\($k)] test_target must be a non-empty string" else empty end)
+                    end),
+                 ([$u.invariants[] | select(type == "object" and (.id | type) == "string") | .id]
+                  | group_by(.) | map(select(length > 1) | .[0]) | .[] | "\($id): duplicate invariants id \(.)")
+               end)
+            else empty end),
            (($u.depends_on // [])[] | select(IN($ids[]) | not) | "\($id): depends on unknown unit \(.)"),
            (($u.depends_on // [])[] | select(. == $id) | "\($id): depends on itself"),
            (($u.backend // "auto") as $b
@@ -589,12 +611,14 @@ verification)
   ;;
 summary)
   # One line for every status post: what is left, in units, dependency waves and time.
-  [ $# -eq 2 ] || usage
+  case $# in 2 | 3 | 4) ;; *) usage ;; esac
   [[ $1 =~ ^[1-9][0-9]*$ && $2 =~ ^[1-9][0-9]*$ ]] || {
     echo "dag.sh: summary needs the unit deadline in minutes and the worker count, both whole numbers" >&2
     exit 2
   }
-  jq -r --argjson fallback "$(($1 * 60))" --argjson slots "$2" '
+  exec_file=${3:-}
+  state_md=${4:-}
+  base_line=$(jq -r --argjson fallback "$(($1 * 60))" --argjson slots "$2" '
     def st: .status // "pending";
     def hm: (. / 60 | floor) as $m
       | if $m < 60 then "\($m)m" else "\($m / 60 | floor)h\($m % 60 | tostring | if length < 2 then "0" + . else . end)m" end;
@@ -608,26 +632,32 @@ summary)
             else go(reduce $free[] as $u ($lv; .[$u.id] = 1 + ([($u.depends_on // [])[] | $lv[.] // 0] | max // 0)))
             end;
         go({});
+    def sched($open; $lv; $left; $now; $fixed):
+      def udur: if $fixed != null then $fixed
+        else ((.estimate_minutes | if type == "number" and . > 0 then . * 60 | floor else null end) // $fallback) end;
+      ([range(1; $left + 1) as $w | [$open[] | select($lv[.id] == $w)]
+        | ([.[] | select(.exclusive != true) | udur]) as $par
+        | ([.[] | select(.exclusive == true) | udur] | add // 0) as $alone
+        | (((($par | length) + $slots - 1) / $slots | floor) * ($par | max // 0)) + $alone] | add // 0) as $tot
+      | [$open[] | select(st == "running") | udur as $d | {d: $d, rest: ([$d - ($now - (.started_at // $now)), 0] | max)}] as $run
+      | (if ($run | length) == 0 then 0 else ([$run[].d] | max) - ([$run[].rest] | max) end) as $sp
+      | [$tot - $sp, 0] | max;
     (now | floor) as $now
     | .units as $all
     | (.shipments // []) as $ships
     | [$all[] | select(st | IN("pending", "running"))] as $open
     | waves($open) as $lv
     | ([$lv[]] | max // 0) as $left
-    | [$all[] | select(st | IN("done", "merged")) | select(.started_at and .ended_at) | .ended_at - .started_at] as $took
+    | ([$all[] | select(st | IN("done", "merged")) | select(.started_at and .ended_at) | .ended_at - .started_at] | sort) as $took
     | (if ($took | length) > 0 then ($took | add / length | floor) else null end) as $avg
-    # Measured time wins; with no finished unit to measure, a unit takes its own estimate, then the deadline.
-    | def dur: if $avg != null then $avg
-        else ((.estimate_minutes | if type == "number" and . > 0 then . * 60 | floor else null end) // $fallback) end;
-      # Each wave takes as many rounds as the worker slots need, each as long as its slowest unit; an exclusive unit runs alone.
-      ([range(1; $left + 1) as $w | [$open[] | select($lv[.id] == $w)]
-        | ([.[] | select(.exclusive != true) | dur]) as $par
-        | ([.[] | select(.exclusive == true) | dur] | add // 0) as $alone
-        | (((($par | length) + $slots - 1) / $slots | floor) * ($par | max // 0)) + $alone] | add // 0) as $total
-    # The first round is already under way: take off what the running units have spent of it.
-    | [$open[] | select(st == "running") | dur as $d | {d: $d, rest: ([$d - ($now - (.started_at // $now)), 0] | max)}] as $run
-    | (if ($run | length) == 0 then 0 else ([$run[].d] | max) - ([$run[].rest] | max) end) as $spent
-    | ([$total - $spent, 0] | max) as $eta
+    | sched($open; $lv; $left; $now; $avg) as $eta
+    | (if $left > 0 and ($took | length) >= 2 and ($took[0] < $took[-1]) then
+         ($took[((($took | length) - 1) * 0.25 | floor)]) as $ld
+         | ($took[((($took | length) - 1) * 0.75 | ceil)]) as $hd
+         | sched($open; $lv; $left; $now; $ld) as $leta
+         | sched($open; $lv; $left; $now; $hd) as $heta
+         | if ($leta | hm) != ($heta | hm) then "\($leta | hm)-\($heta | hm)" else ($eta | hm) end
+       else ($eta | hm) end) as $eta_label
     | ([$all[] | select(st | IN("done", "merged"))] | length) as $done
     | ([$all[] | select(st == "running")] | length) as $running
     | ([$all[] | select(st == "pending")] | length) as $waiting
@@ -635,13 +665,25 @@ summary)
     | "Run: \($done) of \($all | length) units done, \($running) running, \($waiting) waiting"
       + (if $off == "" then "" else ", \($off)" end)
       + (if $left == 0 then "; nothing left to run"
-         else "; \($left) wave\(if $left == 1 then "" else "s" end) left, about \($eta | hm) to go ("
+         else "; \($left) wave\(if $left == 1 then "" else "s" end) left, about \($eta_label) to go ("
            + (if ($took | length) > 0 then "a unit has taken \($avg | hm) on average over \($took | length)"
               elif ([$open[] | select((.estimate_minutes | type) != "number")] | length) == 0 then "no unit has finished yet, so the estimates"
               else "no unit has finished yet, so the estimates, \($fallback | hm) for a unit without one" end)
            + ")" end)
       + (if ($ships | length) == 0 then ""
-         else " | Shipments: \($ships | length), " + ($ships | map(st) | group_by(.) | map("\(length) \(.[0])") | join(", ")) end)' "$dag"
+         else " | Shipments: \($ships | length), " + ($ships | map(st) | group_by(.) | map("\(length) \(.[0])") | join(", ")) end)' "$dag")
+  if [ -n "$exec_file" ] && [ -f "$exec_file" ]; then
+    script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+    m_args=(python3 "$script_dir/execution.py" --dag "$dag" --state "$exec_file" metrics --deadline "$1" --workers "$2")
+    [ -n "$state_md" ] && [ -f "$state_md" ] && m_args+=(--state-md "$state_md")
+    if focus=$("${m_args[@]}" 2>/dev/null | jq -er '.text_summary // empty' 2>/dev/null) && [ -n "$focus" ]; then
+      printf '%s | %s\n' "$base_line" "$focus"
+    else
+      printf '%s\n' "$base_line"
+    fi
+  else
+    printf '%s\n' "$base_line"
+  fi
   ;;
 *)
   usage
