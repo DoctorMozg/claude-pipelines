@@ -17,6 +17,7 @@ from urllib.parse import quote, urlparse
 
 from dag_view_assets import APP, CSS, FONTS, THEME_RESTORE, THEME_TOGGLE
 from dag_view_details import LEVEL, SEVERITY_SOURCE, FileRef, FileStore, MergeInfo, RunDetails
+from execution_metrics import compute_eta_summary, compute_progress_metrics
 
 log = logging.getLogger("dag_view")
 
@@ -264,69 +265,26 @@ class Dag:
 class Timing:
     spent_seconds: int
     eta_seconds: int
+    eta_label: str
     left_waves: int
     basis: str
 
     @classmethod
     def compute(cls, dag: Dag, deadline_minutes: int, workers: int, now: int) -> Timing:
         """Mirror of `dag.sh summary`: measured durations of finished units win over estimates."""
-        units = dag.units
-        open_units = [u for u in units if dag.status(u) in OPEN_STATUSES]
-        left = max(dag.waves.values(), default=0)
-        took = [
-            u["ended_at"] - u["started_at"]
-            for u in units
-            if dag.status(u) in FINISHED_STATUSES
-            and isinstance(u.get("started_at"), int | float)
-            and isinstance(u.get("ended_at"), int | float)
-        ]
-        average = int(sum(took) / len(took)) if took else None
-        fallback = deadline_minutes * 60
-
-        def duration(unit: Obj) -> int:
-            if average is not None:
-                return average
-            estimate = unit.get("estimate_minutes")
-            if (
-                isinstance(estimate, int | float)
-                and not isinstance(estimate, bool)
-                and estimate > 0
-            ):
-                return int(estimate * 60)
-            return fallback
-
-        total = 0
-        for wave in range(1, left + 1):
-            members = [u for u in open_units if dag.waves.get(u["id"]) == wave]
-            parallel = [duration(u) for u in members if u.get("exclusive") is not True]
-            alone = sum(duration(u) for u in members if u.get("exclusive") is True)
-            rounds = (len(parallel) + workers - 1) // workers
-            total += rounds * max(parallel, default=0) + alone
-
-        running = [u for u in open_units if dag.status(u) == "running"]
-        spent_in_round = 0
-        if running:
-            durations = [duration(u) for u in running]
-            rests = [
-                max(d - (now - int(u.get("started_at") or now)), 0)
-                for d, u in zip(durations, running, strict=True)
-            ]
-            spent_in_round = max(durations) - max(rests)
-        eta = max(total - spent_in_round, 0)
-
-        spent = 0
-        for unit in units:
-            started, ended = unit.get("started_at"), unit.get("ended_at")
-            if isinstance(started, int | float) and isinstance(ended, int | float):
-                spent += max(int(ended - started), 0)
-            elif isinstance(started, int | float) and dag.status(unit) == "running":
-                spent += max(now - int(started), 0)
-
-        if took:
-            basis = f"a unit has taken {fmt_hm(average or 0)} on average over {len(took)}"
-        else:
-            basis = "no unit has finished yet, so the estimates"
-        return cls(spent, eta, left, basis)
+        info = compute_eta_summary(
+            dag.units,
+            deadline_minutes=deadline_minutes,
+            workers=workers,
+            now=now,
+        )
+        return cls(
+            spent_seconds=int(info["spent_seconds"]),
+            eta_seconds=int(info["point_seconds"]),
+            eta_label=str(info["label"]),
+            left_waves=int(info["left_waves"]),
+            basis=str(info["basis"]),
+        )
 
 
 def clip(text: str, px: float, char_w: float) -> str:
@@ -715,13 +673,20 @@ class GraphView:
 
 class PageRenderer:
     def __init__(
-        self, dag: Dag, details: RunDetails, state: Obj, timing: Timing, files_dir: str
+        self,
+        dag: Dag,
+        details: RunDetails,
+        state: Obj,
+        timing: Timing,
+        files_dir: str,
+        metrics: Obj | None = None,
     ) -> None:
         self.dag = dag
         self.details = details
         self.state = state
         self.timing = timing
         self.files_dir = files_dir
+        self.metrics = metrics or {}
 
     def progress(self, items: list[Obj], known: tuple[str, ...]) -> str:
         counts = count_by(items)
@@ -767,6 +732,38 @@ class PageRenderer:
             f'<span class="sub">{esc(checks)}; open for every run</span></button>'
         )
 
+    def focus_stat(self) -> str:
+        if not self.details.execution or not self.metrics:
+            return ""
+        m = self.metrics
+        clean = m.get("accepted_clean", 0)
+        deferred = m.get("accepted_deferred", 0)
+        rounds = m.get("review_rounds", 0)
+        fp = m.get("first_pass", 0)
+        rep = m.get("repeats", 0)
+        blk = m.get("open_blockers", 0)
+        auto_d = m.get("auto_deferrals", 0)
+        own_d = m.get("owner_deferrals", 0)
+        reop = m.get("reopened", 0)
+        v_raw = m.get("verification")
+        w_raw = m.get("waiting")
+        v: Obj = v_raw if isinstance(v_raw, dict) else {}
+        w: Obj = w_raw if isinstance(w_raw, dict) else {}
+        saved = v.get("time_saved_label", "0s")
+        hits = v.get("cache_hits", 0)
+        w_units = w.get("units_waiting", 0)
+        gates_raw = w.get("awaiting_gates")
+        w_gates = len(gates_raw) if isinstance(gates_raw, list) else 0
+        return (
+            '<div class="stat"><span class="k">Shipment focus</span>'
+            f"<b>{clean} clean · {deferred} deferred</b>"
+            f'<span class="sub">{rounds} rounds ({fp} first-pass, {rep} repeats) · '
+            f"{blk} blockers</span>"
+            f'<span class="sub">{auto_d} auto / {own_d} owner deferred · {reop} reopened</span>'
+            f'<span class="sub">cache {hits} hits (saved {esc(saved)}) · '
+            f"waiting {w_units}u / {w_gates}g</span></div>"
+        )
+
     def header(self) -> str:
         dag, t = self.dag, self.timing
         units, ships = dag.units, dag.shipments
@@ -784,7 +781,7 @@ class PageRenderer:
         position = (
             f"wave {current} of {total_waves}" if current else f"all {total_waves} waves complete"
         )
-        left = "nothing left to run" if t.left_waves == 0 else f"about {fmt_hm(t.eta_seconds)}"
+        left = "nothing left to run" if t.left_waves == 0 else f"about {t.eta_label}"
         remaining = f"{t.left_waves} wave{'' if t.left_waves == 1 else 's'} left"
         settled = sum(1 for u in units if dag.status(u) in SETTLED_STATUSES)
         shipped = sum(1 for s in ships if dag.status(s) in ("merged", "landed"))
@@ -804,6 +801,7 @@ class PageRenderer:
             f'<div class="stat"><span class="k">Shipments</span><b>{shipped} of {len(ships)}</b>'
             f"{self.progress(ships, SHIP_STATUSES)}</div>"
             f"{self.review_stat()}"
+            f"{self.focus_stat()}"
             "</div>"
         )
 
@@ -930,6 +928,7 @@ class PageRenderer:
             "waves": waves,
             "groups": details.groups,
             "checks": details.checks,
+            "metrics": self.metrics,
             "severity": SEVERITY_SOURCE,
             "levels": LEVEL,
         }
@@ -1015,11 +1014,30 @@ def build_page(request: PageRequest) -> str:
     """Render the page; file texts go to `<out stem>.files/` beside it, loaded on demand."""
     dag = Dag.load(request.dag)
     execution = read_execution(request.execution)
-    timing = Timing.compute(dag, request.unit_deadline, request.workers, int(time.time()))
+    now_ts = int(time.time())
+    timing = Timing.compute(dag, request.unit_deadline, request.workers, now_ts)
+    state_text = (
+        request.state.read_text(encoding="utf-8")
+        if request.state is not None and request.state.is_file()
+        else ""
+    )
+    metrics = cast(
+        Obj,
+        compute_progress_metrics(
+            dag.raw,
+            execution,
+            state_text=state_text,
+            deadline_minutes=request.unit_deadline,
+            workers=request.workers,
+            now=now_ts,
+        ),
+    )
     folder = request.out.parent / f"{request.out.stem}.files"
     store = FileStore(request.dag.parent, folder)
     details = RunDetails(dag.units, dag.shipments, execution, store)
-    page = PageRenderer(dag, details, read_state(request.state), timing, quote(folder.name))
+    page = PageRenderer(
+        dag, details, read_state(request.state), timing, quote(folder.name), metrics=metrics
+    )
     html_page = page.render()
     store.prune()
     return html_page

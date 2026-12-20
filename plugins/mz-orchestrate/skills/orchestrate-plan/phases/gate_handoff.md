@@ -45,6 +45,7 @@ Delivery: `<delivery>`. <for `pr`: each shipment is pushed and gets a pull reque
 - owns: <owns>
 - verify: `<verify>`
 - verification coverage: <targeted, full, or unknown and the reason for each pending change>
+- risk / invariants: <risk level when set, and each invariant row's `id (category): invariant | adjacent_case | control` when present; omit when low/unset with no invariants>
 - depends on: <depends_on, or none>
 
 <spec>

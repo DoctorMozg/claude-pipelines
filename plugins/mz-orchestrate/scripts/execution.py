@@ -9,7 +9,16 @@ from pathlib import Path
 
 from execution_checks import RETRY_FIELDS, compact_result, run_check
 from execution_final import final_review_scope
+from execution_findings import findings_sync_command, upsert_findings_command
 from execution_jobs import check_job, retry_status, supervise_check, wait_retry_check
+from execution_metrics import compute_progress_metrics, metrics_command
+from execution_providers import (
+    consolidate_gates_command,
+    provider_fallback_authorize,
+    provider_fallback_resolve,
+)
+from execution_redact import redact_text
+from execution_repairs import repair_status_command
 from execution_retry import (
     RetryMerge,
     retry_authorize,
@@ -37,6 +46,7 @@ from execution_state import (
     phase_save,
     read_json,
 )
+from execution_triage import triage_command
 
 
 def parser() -> argparse.ArgumentParser:
@@ -105,8 +115,26 @@ def parser() -> argparse.ArgumentParser:
         check = commands.add_parser(name)
         check.add_argument("--request", type=Path, required=True)
         check.add_argument("--compact", action="store_true")
-    for name in ("phase-save", "final-review-scope"):
+    for name in (
+        "phase-save",
+        "final-review-scope",
+        "triage",
+        "findings-upsert",
+        "provider-fallback-authorize",
+        "provider-fallback-resolve",
+        "gate-consolidate",
+    ):
         commands.add_parser(name).add_argument("--request", type=Path, required=True)
+    sync = commands.add_parser("findings-sync")
+    sync.add_argument("--task-dir", type=Path)
+    sync.add_argument("--project-root", type=Path)
+    rep_status = commands.add_parser("repair-status")
+    rep_status.add_argument("--unit")
+    rep_status.add_argument("--shipment")
+    metrics_p = commands.add_parser("metrics")
+    metrics_p.add_argument("--deadline", type=int, default=45)
+    metrics_p.add_argument("--workers", type=int, default=5)
+    metrics_p.add_argument("--state-md", type=Path)
     supervisor = commands.add_parser("check-supervise")
     supervisor.add_argument("--id", required=True)
     supervisor.add_argument("--lease-fd", type=int, required=True)
@@ -213,21 +241,49 @@ def main() -> int:
             return 0
         elif args.command == "final-review-scope":
             output = final_review_scope(store, read_json(args.request))
+        elif args.command == "triage":
+            output = triage_command(store, read_json(args.request))
+        elif args.command == "findings-upsert":
+            output = upsert_findings_command(store, read_json(args.request))
+        elif args.command == "findings-sync":
+            output = findings_sync_command(
+                store, task_dir=args.task_dir, project_root=args.project_root
+            )
+        elif args.command == "repair-status":
+            output = repair_status_command(store, unit=args.unit, shipment=args.shipment)
+        elif args.command == "provider-fallback-authorize":
+            output = provider_fallback_authorize(store, read_json(args.request))
+        elif args.command == "provider-fallback-resolve":
+            output = provider_fallback_resolve(store, read_json(args.request))
+        elif args.command == "gate-consolidate":
+            output = consolidate_gates_command(store, read_json(args.request))
+        elif args.command == "metrics":
+            output = metrics_command(
+                store,
+                deadline_minutes=args.deadline,
+                workers=args.workers,
+                state_md=args.state_md,
+            )
         elif args.command == "phase-save":
             output = phase_save(store, read_json(args.request))
         elif args.command == "phase-resume":
             output = phase_resume(store, args.unit, args.phase, args.worktree)
         else:
-            state = store.read()
-            output = {key: len(obj(state[key])) for key in ("merges", "groups", "checks", "phases")}
+            dag_obj = store.dag()
+            state = store.read(dag_obj)
+            counts: Json = {
+                key: len(obj(state[key])) for key in ("merges", "groups", "checks", "phases")
+            }
+            output = obj(counts) | {"metrics": compute_progress_metrics(dag_obj, state)}
         if getattr(args, "compact", False):
             output = compact_result(obj(output), code)
         print(json.dumps(output, sort_keys=True))
         return code
     except (ExecutionError, OSError, RuntimeError) as error:
         code = error.code if isinstance(error, ExecutionError) else 2
-        logging.error("execution %s: %s", args.command, error)
-        print(json.dumps({"error": str(error), "exit_code": code}))
+        message = redact_text(str(error))
+        logging.error("execution %s: %s", args.command, message)
+        print(json.dumps({"error": message, "exit_code": code}))
         return code
 
 

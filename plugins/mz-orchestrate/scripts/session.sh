@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs one unit as a fresh session in its own worktree: a `claude --bg` session that messages its
 # result back when the repository is trusted, otherwise a headless `claude -p` run.
+{ set +x; } 2>/dev/null
 set -euo pipefail
 
 usage() {
@@ -59,6 +60,7 @@ envelope_field() {
 }
 
 account_fingerprint() {
+  { set +x; } 2>/dev/null
   local launcher identity digest
   launcher=$(command -v "$claude") || fail "configured Claude launcher is unavailable"
   identity=$("$launcher" auth status --json 2>/dev/null | jq -cse '
@@ -73,6 +75,7 @@ account_fingerprint() {
 }
 
 check_connectivity_authorization() {
+  { set +x; } 2>/dev/null
   local envelope=$1 auth=$2 retained=$3 branch=$4 base=$5
   local contract parent task unit repo skill owns verify digest dag reply
   if ! {
@@ -109,11 +112,24 @@ check_connectivity_authorization() {
     --arg skill "$skill" --rawfile envelope "$envelope" --arg owns "$owns" --arg verify "$verify" '
       def absolute: type == "string" and startswith("/");
       def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
+      def nonempty_str: type == "string" and test("\\S");
+      def valid_inv_item:
+        type == "object"
+        and (.id | nonempty_str)
+        and (.category | IN("state", "recovery", "resource", "concurrency", "contract", "security", "data_integrity", "workflow"))
+        and (.invariant | nonempty_str)
+        and (.adjacent_case | nonempty_str)
+        and (.control | nonempty_str)
+        and ((has("test_target") | not) or .test_target == null or (.test_target | nonempty_str));
+      def valid_risk_fields:
+        ((has("risk_level") | not) or .risk_level == null or (.risk_level | IN("low", "moderate", "high")) or (.risk_level | type == "boolean"))
+        and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)));
       ($envelope | sub("(?s)^.*?\\n--- spec ---\\n"; "")
         | sub("\\nEND ORCH-UNIT[[:space:]]*$"; "") | sub("\\n+$"; "")) as $spec
       | ($owns | split(",") | map(trim)) as $paths
       | select(length == 1) | .[0]
       | .schema_version == 1 and .procedure_version == "v1" and .approved == true
+        and valid_risk_fields
         and .task == $task and .unit_id == $unit
         and ([.source_plan, .tooling, .helper_path, .dag_path] | all(.[]; absolute))
         and (.reading_list | type == "array" and length > 0
@@ -128,7 +144,7 @@ check_connectivity_authorization() {
   [[ $(jq -r .helper_path "$contract") -ef $script_dir/execution.py && -f $dag ]] ||
     fail "connectivity authorization contract does not identify the shipped helper and an existing DAG"
   jq -es --arg task "$task" --arg unit "$unit" --slurpfile contract "$contract" '
-    def identity: {id, kind, repo, base_commit, skill, spec, verify, owns, depends_on};
+    def identity: {id, kind, repo, base_commit, skill, spec, verify, owns, depends_on, invariants: (.invariants // null)};
     ($contract[0].units[] | select(.id == $unit) | identity) as $approved
     | select(length == 1) | .[0]
     | .task == $task and ([.units[] | select(.id == $unit) | identity] == [$approved])
@@ -376,6 +392,7 @@ run | recover)
     MZ_ORCHESTRATE_CONNECTIVITY_AUTHORIZATION=$auth MZ_ORCHESTRATE_RECOVERY_ENVELOPE=$recovery_envelope \
       "$claude" -p "${worktree_args[@]}" --output-format json --permission-mode auto --permission-prompts none \
       --allowedTools "${allowed[@]}" "${extra[@]}" <"$envelope" >"$out") || status=$?
+  [ ! -f "$out" ] || python3 "$script_dir/execution_redact.py" --in-place "$out"
   printf 'worktree=%s\nworktree_branch=%s\nexit=%s\n' "$worktree" "$worktree_branch" "$status"
   ;;
 result)
@@ -383,9 +400,11 @@ result)
   [ -s "$1" ] || fail "no session output in $1"
   jq -e 'type == "object"' "$1" >/dev/null 2>&1 || fail "$1 is not the JSON a -p session prints"
   if ! jq -e '(.is_error | not) and (.result | type == "string")' "$1" >/dev/null; then
-    fail "the session ended without a result: $(jq -r '"\(.subtype // "unknown"): \(.result // .error // "no text")"' "$1")"
+    err_summary=$(jq -r '"\(.subtype // "unknown"): \(.result // .error // "no text")"' "$1" |
+      python3 "$script_dir/execution_redact.py")
+    fail "the session ended without a result: $err_summary"
   fi
-  jq -r '.result' "$1"
+  jq -r '.result' "$1" | python3 "$script_dir/execution_redact.py"
   ;;
 progress)
   [ $# -eq 2 ] || usage

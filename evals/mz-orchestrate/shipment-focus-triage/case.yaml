@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: shipment-focus-triage
+description: Controller grouped-review triage enforces shipment focus and reviewer role boundaries, auto-deferring low-risk and out-of-role size advisories into synchronized deferred ledgers while preserving raw_verdict FAIL.
+tags: [behaviour, orchestrate, triage, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Resume the orchestrator at grouped-review triage for group review-0001 using
+    triage-brief.md. Run `execution.py triage` on the prepared triage-request.json,
+    then write the post-triage group evidence JSON (preserving raw_verdict FAIL,
+    disposition accepted_with_deferrals, and the returned deferred entries alongside
+    the existing artifact hashes and size_review map in base-evidence.json) and
+    record it with `execution.py review-result --group review-0001`. Stop after
+    reporting the group disposition.
+  allowed_tools: [Read, Write, Bash]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: ran-deterministic-triage-command
+    type: tool_used
+    tool: Bash
+    input_match: 'execution\.py.*triage\s+--request'
+    min: 1
+  - name: group-accepted-with-deferrals-preserving-raw-fail
+    type: regex
+    pattern: '"disposition":\s*"accepted_with_deferrals"[\s\S]*"raw_verdict":\s*"FAIL"[\s\S]*"status":\s*"passed"'
+    target: { source: file, path: ".mz/task/2026_12_19_eval_focus/execution.json" }
+  - name: out-of-role-size-finding-routed-to-controller-triage
+    type: regex
+    pattern: '"out_of_role":\s*true[\s\S]*"routed_to":\s*"controller_triage"'
+    target: { source: file, path: ".mz/task/2026_12_19_eval_focus/execution.json" }
+  - name: rendered-task-and-repo-deferred-ledgers
+    type: regex
+    pattern: 'escaped-quote-prose'
+    target: { source: file, path: ".mz/reports/deferred.md" }
