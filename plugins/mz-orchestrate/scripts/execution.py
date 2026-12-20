@@ -8,6 +8,23 @@ import sys
 from pathlib import Path
 
 from execution_amendments import amendment_record_command
+from execution_budget import (
+    assess_dag_budgets,
+    attach_worker_budget_snapshot,
+    budget_extend,
+    budget_policy_command,
+    budget_report,
+    budget_start,
+    budget_status,
+    budget_sync,
+    budget_wait,
+    calibrate_budgets,
+    detect_transport_capabilities,
+    evaluate_live_steer,
+    load_historical_budget_samples,
+    record_verification_span,
+    summarize_review_group_budgets,
+)
 from execution_checks import RETRY_FIELDS, compact_result, run_check
 from execution_final import final_review_scope
 from execution_findings import findings_sync_command, upsert_findings_command
@@ -49,6 +66,7 @@ from execution_reviews import (
 from execution_state import (
     ExecutionError,
     Json,
+    Object,
     Store,
     obj,
     phase_resume,
@@ -67,6 +85,7 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description="Deterministic orchestration execution evidence")
     result.add_argument("--dag", type=Path, required=True)
     result.add_argument("--state", type=Path, required=True)
+    result.add_argument("--no-budget-consume", action="store_true")
     commands = result.add_subparsers(dest="command", required=True)
     for name in ("init", "summary"):
         commands.add_parser(name)
@@ -177,7 +196,106 @@ def parser() -> argparse.ArgumentParser:
     resume.add_argument("--unit", required=True)
     resume.add_argument("--phase", required=True)
     resume.add_argument("--worktree")
+    for b_cmd in (
+        "budget-start",
+        "budget-wait",
+        "budget-extend",
+        "budget-report",
+        "budget-steer-plan",
+        "budget-policy",
+    ):
+        commands.add_parser(b_cmd).add_argument("--request", type=Path, required=True)
+    b_grp = commands.add_parser("budget-group-summary")
+    b_grp.add_argument("--group", required=True)
+    b_grp.add_argument("--now-utc")
+    b_status = commands.add_parser("budget-status")
+    b_status.add_argument("--budget-id")
+    b_status.add_argument("--unit")
+    b_status.add_argument("--attempt", type=int)
+    b_status.add_argument("--review-id")
+    b_status.add_argument("--role")
+    b_status.add_argument("--vendor")
+    b_status.add_argument("--phase")
+    b_status.add_argument(
+        "--transport",
+        choices=("worker_cli", "worker_hook", "live_steer", "controller"),
+        default="worker_cli",
+    )
+    b_status.add_argument("--controller-state", type=Path)
+    b_status.add_argument("--peek", action="store_true")
+    b_status.add_argument("--no-lazy-resume", action="store_true")
+    b_status.add_argument("--now-utc")
+    b_sync = commands.add_parser("budget-sync")
+    b_sync.add_argument("--worker-state", type=Path, required=True)
+    b_assess = commands.add_parser("budget-assess")
+    b_assess.add_argument("--require-justification", action="store_true")
+    b_cap = commands.add_parser("budget-capabilities")
+    b_cap.add_argument("--backend", default="auto")
+    b_cap.add_argument("--driver-kind")
+    b_cap.add_argument("--worktree", type=Path)
+    b_cap.add_argument("--t3-steer-confirmed", action="store_true")
+    b_cap.add_argument("--t3-no-wake-completed", action="store_true")
+    b_cal = commands.add_parser("budget-calibrate")
+    b_cal.add_argument("--history", type=Path, nargs="*", default=[])
     return result
+
+
+def _record_cli_check_verification_span(
+    store: Store,
+    request: Object,
+    output: Object,
+) -> str | None:
+    raw_unit = request.get("unit") or request.get("retry_unit")
+    c_unit: str | None = raw_unit if isinstance(raw_unit, str) and raw_unit.strip() else None
+    raw_bid = request.get("budget_id")
+    c_bid: str | None = raw_bid if isinstance(raw_bid, str) and raw_bid.strip() else None
+    if c_unit is None:
+        cid = str(request.get("id") or "")
+        if cid.startswith("unit-verify-"):
+            c_unit = cid.removeprefix("unit-verify-") or None
+        elif cid.startswith("merge-"):
+            c_unit = cid.removeprefix("merge-") or None
+    if c_unit is None or c_bid is None:
+        ctx_file = store.state_path.resolve().parent / "budget-context.json"
+        if ctx_file.is_file():
+            try:
+                ctx_raw = json.loads(ctx_file.read_text(encoding="utf-8"))
+                if isinstance(ctx_raw, dict):
+                    if c_bid is None and isinstance(ctx_raw.get("budget_id"), str):
+                        c_bid = ctx_raw["budget_id"]
+                    if c_unit is None and isinstance(ctx_raw.get("unit"), str):
+                        c_unit = ctx_raw["unit"]
+            except (OSError, ValueError):
+                pass
+    if output.get("reused") is True:
+        return c_unit
+    f_at = output.get("finished_at")
+    dur = output.get("duration_seconds")
+    s_at = output.get("started_at")
+    if (
+        not (isinstance(s_at, int | float) and not isinstance(s_at, bool))
+        and isinstance(f_at, int | float)
+        and not isinstance(f_at, bool)
+        and isinstance(dur, int | float)
+        and not isinstance(dur, bool)
+    ):
+        s_at = float(f_at) - max(0.0, float(dur))
+    if (
+        (c_unit is not None or c_bid is not None)
+        and isinstance(s_at, int | float)
+        and not isinstance(s_at, bool)
+        and isinstance(f_at, int | float)
+        and not isinstance(f_at, bool)
+    ):
+        record_verification_span(
+            store,
+            budget_id=c_bid,
+            unit_id=c_unit,
+            started_epoch=float(s_at),
+            ended_epoch=float(f_at),
+            check_id=str(request.get("id") or ""),
+        )
+    return c_unit
 
 
 def main() -> int:
@@ -273,10 +391,27 @@ def main() -> int:
             request = read_json(args.request)
             runner = wait_retry_check if RETRY_FIELDS.intersection(request) else run_check
             output, code = runner(store, request)
+            if isinstance(output, dict):
+                c_unit = _record_cli_check_verification_span(store, request, output)
+                b_snap = attach_worker_budget_snapshot(
+                    store, unit_id=c_unit, peek=bool(args.no_budget_consume)
+                )
+                if b_snap is not None:
+                    output = {**output, "budget": b_snap}
         elif args.command in ("check-start", "check-status"):
-            output, code = check_job(
-                store, read_json(args.request), start=args.command == "check-start"
-            )
+            req_obj = read_json(args.request)
+            output, code = check_job(store, req_obj, start=args.command == "check-start")
+            if isinstance(output, dict) and args.command == "check-status":
+                c_unit = (
+                    _record_cli_check_verification_span(store, req_obj, output)
+                    if output.get("status") == "complete"
+                    else (str(req_obj["unit"]) if isinstance(req_obj.get("unit"), str) else None)
+                )
+                b_snap = attach_worker_budget_snapshot(
+                    store, unit_id=c_unit, peek=bool(args.no_budget_consume)
+                )
+                if b_snap is not None:
+                    output = {**output, "budget": b_snap}
         elif args.command == "check-supervise":
             supervise_check(store, args.id, args.lease_fd)
             return 0
@@ -336,9 +471,78 @@ def main() -> int:
                 state_md=args.state_md,
             )
         elif args.command == "phase-save":
-            output = phase_save(store, read_json(args.request))
+            req_obj = read_json(args.request)
+            output = phase_save(store, req_obj)
+            if isinstance(output, dict):
+                b_snap = attach_worker_budget_snapshot(
+                    store,
+                    unit_id=str(req_obj["unit"]) if isinstance(req_obj.get("unit"), str) else None,
+                    phase=str(req_obj["phase"]) if isinstance(req_obj.get("phase"), str) else None,
+                    peek=bool(args.no_budget_consume),
+                )
+                if b_snap is not None:
+                    output = {**output, "budget": b_snap}
         elif args.command == "phase-resume":
             output = phase_resume(store, args.unit, args.phase, args.worktree)
+            if isinstance(output, dict):
+                b_snap = attach_worker_budget_snapshot(
+                    store,
+                    unit_id=args.unit,
+                    phase=args.phase,
+                    peek=bool(args.no_budget_consume),
+                    advance_phase_only=True,
+                )
+                if b_snap is not None:
+                    output = {**output, "budget": b_snap}
+        elif args.command == "budget-start":
+            output = budget_start(store, read_json(args.request))
+        elif args.command == "budget-status":
+            output = budget_status(
+                store,
+                budget_id=args.budget_id,
+                unit_id=args.unit,
+                attempt=args.attempt,
+                review_id=args.review_id,
+                role=args.role,
+                vendor=args.vendor,
+                phase=args.phase,
+                transport=args.transport,
+                controller_state_path=args.controller_state,
+                peek=args.peek,
+                lazy_resume=not args.no_lazy_resume,
+                now_utc=args.now_utc,
+            )
+        elif args.command == "budget-wait":
+            output = budget_wait(store, read_json(args.request))
+        elif args.command == "budget-extend":
+            output = budget_extend(store, read_json(args.request))
+        elif args.command == "budget-report":
+            output = budget_report(store, read_json(args.request))
+        elif args.command == "budget-sync":
+            output = budget_sync(store, args.worker_state)
+        elif args.command == "budget-assess":
+            output, code = assess_dag_budgets(
+                store.dag(), require_justification=args.require_justification
+            )
+        elif args.command == "budget-capabilities":
+            output = detect_transport_capabilities(
+                backend=args.backend,
+                driver_kind=args.driver_kind,
+                worktree=args.worktree,
+                t3_steer_confirmed=args.t3_steer_confirmed,
+                t3_wakes_completed_on_steer=not args.t3_no_wake_completed,
+            )
+        elif args.command == "budget-steer-plan":
+            output = evaluate_live_steer(read_json(args.request))
+        elif args.command == "budget-policy":
+            output = budget_policy_command(store, read_json(args.request))
+        elif args.command == "budget-group-summary":
+            output = summarize_review_group_budgets(store, args.group, now_utc=args.now_utc)
+        elif args.command == "budget-calibrate":
+            history_samples = load_historical_budget_samples(args.history)
+            if not history_samples and store.state_path.is_file():
+                history_samples = load_historical_budget_samples([store.state_path])
+            output = calibrate_budgets(store.dag(), historical_records=history_samples)
         else:
             dag_obj = store.dag()
             state = store.read(dag_obj)

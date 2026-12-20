@@ -485,6 +485,13 @@ def _build_antigravity_script_specs(package: PackageInventory) -> tuple[ScriptSp
 
 
 def _antigravity_hook_event_mappings(package_name: str) -> tuple[HookEventMapping, ...]:
+    if package_name == "mz-base":
+        return (
+            HookEventMapping(
+                source_event=HookEvent.POST_TOOL_USE,
+                target_event=HookEvent.PRE_INVOCATION,
+            ),
+        )
     if package_name == "mz-memory":
         return (
             HookEventMapping(

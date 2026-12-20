@@ -400,9 +400,16 @@ class Store:
         state = read_json(self.state_path) if self.state_path.exists() else self.initial(dag)
         if state.get("schema_version") != 1:
             raise ExecutionError("unsupported execution sidecar schema")
-        if state.get("dag_path") != str(self.dag_path.resolve()) or state.get("task") != dag.get(
-            "task"
-        ):
+        resolved_dag = self.dag_path.resolve()
+        local_snapshot = self.state_path.resolve().parent / "dag.snapshot.json"
+        stored_dag = state.get("dag_path")
+        same_task = state.get("task") == dag.get("task")
+        dag_matches = stored_dag == str(resolved_dag) or (
+            same_task
+            and local_snapshot.is_file()
+            and (resolved_dag == local_snapshot or stored_dag == str(local_snapshot))
+        )
+        if not dag_matches or not same_task:
             raise ExecutionError("execution sidecar belongs to a different DAG")
         for key in ("merges", "groups", "checks", "phases"):
             obj(state.get(key), key)

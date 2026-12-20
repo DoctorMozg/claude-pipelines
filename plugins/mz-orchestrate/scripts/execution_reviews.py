@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
+from execution_budget import summarize_review_group_budgets_from_state
 from execution_findings import maybe_sync_finding_artifacts, record_user_deferrals
 from execution_repairs import (
     record_invalid_evidence,
@@ -752,9 +753,22 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
             group_valid(store.units(), state, group)
             evidence_valid(group, evidence)
             return group
+        budget_summary = summarize_review_group_budgets_from_state(
+            state, name, state_path=store.state_path
+        )
+        has_budget_entries = int(cast(int, budget_summary["reviewer_count"])) > 0
+        if has_budget_entries:
+            group["review_budgets"] = budget_summary
         try:
             group_valid(store.units(), state, group)
             evidence_valid(group, evidence)
+            if has_budget_entries and budget_summary.get("all_coverage_complete") is False:
+                inc_raw = budget_summary.get("incomplete_coverage_reviewers")
+                inc_list = [str(x) for x in inc_raw] if isinstance(inc_raw, list) else []
+                raise ExecutionError(
+                    f"incomplete reviewer coverage under time budget: {', '.join(inc_list)}",
+                    4,
+                )
         except ExecutionError as failure:
             error = failure
             _archive_prior_failure(group, "prior_failed")

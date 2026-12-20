@@ -200,6 +200,26 @@ lint() {
             else empty end),
            (if ($u.estimate_minutes | type) == "number" and $u.estimate_minutes > 0 then empty
             else "\($id): estimate_minutes must be a positive number" end),
+           (if ($u | has("estimate_justification")) and $u.estimate_justification != null
+               and ((($u.estimate_justification | type) != "string") or (($u.estimate_justification | test("\\S")) | not))
+            then "\($id): estimate_justification must be a non-empty string" else empty end),
+           (if ($u | has("budget_breakdown")) and $u.budget_breakdown != null then
+              (if ($u.budget_breakdown | type) != "object"
+               then "\($id): budget_breakdown must be an object"
+               elif (($u.budget_breakdown | keys) - ["implementation_minutes", "verification_minutes"] | length) > 0
+               then "\($id): budget_breakdown may only contain implementation_minutes and verification_minutes"
+               else
+                 (if (($u.budget_breakdown.implementation_minutes | type) == "number" and $u.budget_breakdown.implementation_minutes > 0) then empty
+                  else "\($id): budget_breakdown.implementation_minutes must be a positive number" end),
+                 (if (($u.budget_breakdown.verification_minutes | type) == "number" and $u.budget_breakdown.verification_minutes >= 0) then empty
+                  else "\($id): budget_breakdown.verification_minutes must be a non-negative number" end),
+                 (if (($u.estimate_minutes | type) == "number")
+                     and (($u.budget_breakdown.implementation_minutes | type) == "number")
+                     and (($u.budget_breakdown.verification_minutes | type) == "number")
+                     and (((($u.budget_breakdown.implementation_minutes + $u.budget_breakdown.verification_minutes) - $u.estimate_minutes) | fabs) > 0.000001)
+                  then "\($id): budget_breakdown sum must equal estimate_minutes" else empty end)
+               end)
+            else empty end),
            (if ($u | has("risk")) and $u.risk != null and (($u.risk | type) != "boolean") and (($u.risk | IN("low", "moderate", "high")) | not)
             then "\($id): risk must be low, moderate, high or a boolean" else empty end),
            (if ($u | has("invariants")) and $u.invariants != null then

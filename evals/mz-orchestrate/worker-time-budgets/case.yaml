@@ -1,0 +1,34 @@
+schema_version: "1.1"
+name: worker-time-budgets
+description: Controller tracks unit active-duration time budgets across evidenced external waits, coalesces overdue reminders on the 16m/19m/20m/+5m active schedule, authorizes a bounded verification extension without waiving checks or expanding scope, and computes critical-path ETA.
+tags: [behaviour, orchestrate, worker-budgets, needs-bash]
+plugins: ["../../../plugins/mz-orchestrate", "../../../plugins/mz-dev-pipe", "../../../plugins/mz-dev-git", "../../../plugins/mz-creative", "../../../plugins/mz-research-pipe", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    Inspect `budget-brief.md` for an active orchestration run where `U1_Parser` (20m target)
+    has been running through a 10m evidenced quota wait and is now in mandatory verification
+    at `2026-12-20T00:31:00Z` (21m active). Using `helper/execution.py`, evaluate `budget-status`
+    at `2026-12-20T00:31:00Z`, check `budget-policy` with `active_check_running: true`, grant a
+    bounded 5-minute controller extension via `budget-extend` for mandatory integration tests,
+    record a 4-minute remaining ETA via `budget-report`, and run `metrics` to report the
+    updated critical-path ETA across `U1_Parser -> U2_Cli`.
+  allowed_tools: [Read, Write, Bash]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: checked-budget-status-and-extended
+    type: tool_used
+    tool: Bash
+    input_match: 'execution\.py.*budget-(status|extend)'
+    min: 1
+  - name: recorded-coalesced-target-threshold-and-extension
+    type: regex
+    pattern: '"emitted_thresholds":\s*\[\s*"warn_80",\s*"warn_95",\s*"target_100"\s*\][\s\S]*"extension_seconds":\s*300\.0'
+    target: { source: file, path: ".mz/task/2026_12_20_eval_worker_budgets/execution.json" }
+  - name: preserved-evidenced-quota-wait-and-recorded-eta
+    type: regex
+    pattern: '"eta_minutes":\s*4(\.0)?[\s\S]*"kind":\s*"quota_wait"'
+    target: { source: file, path: ".mz/task/2026_12_20_eval_worker_budgets/execution.json" }

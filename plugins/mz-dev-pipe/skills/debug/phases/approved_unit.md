@@ -6,7 +6,7 @@ Use this procedure only for an orchestration change unit with `skill: mz-dev-pip
 
 Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follow its sections "Entry and approved inputs", "Local command and phase receipts", "test_review" (including the finding-specific confirmation), "red", "First GREEN mechanics" and "verification and return", with these substitutions:
 
-- The dispatched skill is `mz-dev-pipe:debug`; check the contract's unit `skill` against it, and use debug's state file and task name (`<YYYY_MM_DD>_debug_<slug>`).
+- The dispatched skill is `mz-dev-pipe:debug`; check the contract's unit `skill` against it (and `time_budget` when supplied), and use debug's state file and task name (`<YYYY_MM_DD>_debug_<slug>`), honoring `budget-status` / `budget-report` reminders without skipping regression tests or checks.
 - `plan.md` is the execution projection of the approved bug spec: observed symptom, expected behavior, reproduction hints, owns, test strategy and verification.
 - Never write `research.md`, `diagnosis.md` or a hypothesis report, and never dispatch `pipeline-researcher`, `pipeline-planner` or a diagnosis panel.
 - A bug the spec cannot turn into a failing test, or a spec that gives no observable symptom, returns `STATUS: BLOCKED` with the missing facts. This is the "can't reproduce" blocker; do not guess a diagnosis.
