@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from execution_amendments import AMENDMENT_REASONS
+from execution_budget import compute_budget_rollup_and_critical_path
 from execution_redact import redact_text
 from execution_reviews import classify_group_record
 from execution_state import Json, Object, Store
@@ -769,6 +770,12 @@ def compute_progress_metrics(
         groups=groups,
         unit_round_counts=unit_round_counts,
     )
+    budgets_info, budget_line = compute_budget_rollup_and_critical_path(
+        dag,
+        exec_map,
+        workers=workers,
+        now_epoch=float(now_epoch),
+    )
 
     saved_str = fmt_compact_seconds(time_saved)
     focus_line = (
@@ -781,6 +788,8 @@ def compute_progress_metrics(
     )
     if drift_line:
         focus_line = f"{focus_line} | {drift_line}"
+    if budget_line:
+        focus_line = f"{focus_line} | {budget_line}"
 
     return {
         "accepted_clean": accepted_clean,
@@ -819,6 +828,7 @@ def compute_progress_metrics(
             "basis": str(eta_info["basis"]),
         },
         "adaptive": adaptive_info,
+        "budgets": budgets_info,
         "text_summary": focus_line,
     }
 

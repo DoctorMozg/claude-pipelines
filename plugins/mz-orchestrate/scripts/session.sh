@@ -77,7 +77,7 @@ account_fingerprint() {
 check_connectivity_authorization() {
   { set +x; } 2>/dev/null
   local envelope=$1 auth=$2 retained=$3 branch=$4 base=$5
-  local contract parent task unit repo skill owns verify digest dag reply
+  local contract parent task unit repo skill owns verify digest dag reply budget_minutes budget_id
   if ! {
     contract=$(envelope_field "$envelope" execution-contract) &&
     task=$(envelope_field "$envelope" task) &&
@@ -85,7 +85,9 @@ check_connectivity_authorization() {
     repo=$(envelope_field "$envelope" repo) &&
     skill=$(envelope_field "$envelope" skill) &&
     owns=$(envelope_field "$envelope" owns) &&
-    verify=$(envelope_field "$envelope" verify)
+    verify=$(envelope_field "$envelope" verify) &&
+    budget_minutes=$(envelope_field "$envelope" budget-minutes optional) &&
+    budget_id=$(envelope_field "$envelope" budget-id optional)
   }; then
     fail "incomplete connectivity authorization envelope"
   fi
@@ -109,7 +111,8 @@ check_connectivity_authorization() {
         and (.account_fingerprint | type == "string" and test("^[a-f0-9]{64}$"))
     ' "$auth" >/dev/null 2>&1 || fail "connectivity authorization does not match the retained unit"
   jq -es --arg task "$task" --arg unit "$unit" --arg repo "$repo" --arg base "$base" \
-    --arg skill "$skill" --rawfile envelope "$envelope" --arg owns "$owns" --arg verify "$verify" '
+    --arg skill "$skill" --rawfile envelope "$envelope" --arg owns "$owns" --arg verify "$verify" \
+    --arg bmin "$budget_minutes" --arg bid "$budget_id" '
       def absolute: type == "string" and startswith("/");
       def trim: sub("^\\s+"; "") | sub("\\s+$"; "");
       def nonempty_str: type == "string" and test("\\S");
@@ -136,6 +139,13 @@ check_connectivity_authorization() {
       def valid_risk_fields($u):
         ((has("risk_level") | not) or .risk_level == null or (.risk_level | IN("low", "moderate", "high")) or (.risk_level | type == "boolean"))
         and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)))
+        and ((has("time_budget") | not) or .time_budget == null or (
+          (.time_budget | type == "object")
+          and (.time_budget.target_minutes | (type == "number" and . > 0))
+          and (if $bmin != "" then (($bmin | tonumber?) != null and ($bmin | tonumber) > 0 and .time_budget.target_minutes == ($bmin | tonumber)) else (.time_budget.target_minutes == $u.estimate_minutes) end)
+          and ((.time_budget.budget_id // null) == null or ((.time_budget.budget_id | nonempty_str) and ($bid == "" or .time_budget.budget_id == $bid)))
+          and (if .time_budget.target_minutes == $u.estimate_minutes then ((.time_budget.budget_breakdown // null) == ($u.budget_breakdown // null)) else ((.time_budget.budget_breakdown // null) == null or ((.time_budget.budget_breakdown | type == "object") and ((.time_budget.budget_breakdown.implementation_minutes // 0) + (.time_budget.budget_breakdown.verification_minutes // 0) == .time_budget.target_minutes))) end)
+        ))
         and ((has("assumptions") | not) or (
           ((.assumptions // null) == ($u.assumptions // null))
           and (.assumptions == null or (.assumptions | valid_assumption_list($u.depends_on // [])))
@@ -307,7 +317,7 @@ recovery-entry)
   [[ ! -L $worktree/.mz && ! -L $worktree/.mz/orchestrate && ! -L $state && ! -L $state.lock ]] ||
     fail "recovery phase evidence paths must stay in the retained worktree"
   for phase in test_author test_review red implementation local_verification verification; do
-    if python3 "$script_dir/execution.py" --dag "$dag" --state "$state" \
+    if python3 "$script_dir/execution.py" --no-budget-consume --dag "$dag" --state "$state" \
       phase-resume --unit "$unit" --phase "$phase" --worktree "$worktree" >/dev/null; then
       continue
     else
@@ -444,6 +454,17 @@ progress)
     echo "last_commit: none"
   else
     echo "last_commit: $(git -C "$worktree" log -1 --format='%h %s')"
+  fi
+  if [ -f "$worktree/.mz/orchestrate/budget-context.json" ]; then
+    b_dag=$(jq -r '.dag_path // empty' "$worktree/.mz/orchestrate/budget-context.json" 2>/dev/null || true)
+    b_st=$(jq -r '.state_path // empty' "$worktree/.mz/orchestrate/budget-context.json" 2>/dev/null || true)
+    b_id=$(jq -r '.budget_id // empty' "$worktree/.mz/orchestrate/budget-context.json" 2>/dev/null || true)
+    if [ -n "$b_dag" ] && [ -n "$b_st" ] && [ -n "$b_id" ] && [ -f "$b_dag" ] && [ -f "$b_st" ]; then
+      if b_json=$(python3 "$script_dir/execution.py" --dag "$b_dag" --state "$b_st" \
+        budget-status --budget-id "$b_id" --peek 2>/dev/null); then
+        echo "budget: $(jq -r '"\(.durations.active_seconds)s/\(.effective_target_seconds)s (\(.status))"' <<<"$b_json" 2>/dev/null || echo unknown)"
+      fi
+    fi
   fi
   ;;
 forget)

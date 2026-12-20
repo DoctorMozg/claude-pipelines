@@ -568,6 +568,18 @@ APP = r"""
       ["Head commit", u.head, "mono"],
       ["Note", u.note],
     ]));
+    if (u.budget) {
+      const b = u.budget;
+      add(body, h3("Time budget"), kv([
+        ["Status", b.status],
+        ["Target", b.target],
+        ["Durations", b.durations],
+        ["Evidenced waits", b.waits],
+        ["Extensions", b.extensions],
+        ["Worker reminders", b.deliveries],
+        ["Worker ETA", b.eta],
+      ]));
+    }
     if (u.merge) {
       const m = u.merge;
       add(body, h3("Merge"), kv([
@@ -663,6 +675,55 @@ APP = r"""
         ["Amendments", String(am.total)],
         ["Advisories", advs],
       ]));
+    }
+    const bg = m.budgets || {};
+    if (bg.instrumented) {
+      const bt = bg.totals || {};
+      const cp = bg.critical_path || {};
+      const ch = bt.deliveries_by_channel || {};
+      const chTxt =
+        Object.keys(ch)
+          .sort()
+          .map((k) => `${k}:${ch[k]}`)
+          .join(", ") || "none";
+      const cpUnits = (cp.path_units || []).length ? unitChips(cp.path_units) : "none";
+      const revMap = bg.reviews || {};
+      const revKeys = Object.keys(revMap).sort();
+      const revStatusTxt =
+        `${bt.review_active_count || 0} active · ${bt.review_paused_count || 0} paused · ` +
+        `${bt.review_completed_count || 0} completed · ${bt.review_overdue_count || 0} overdue`;
+      const unitOvdTxt =
+        (bt.overdue_count || 0) > 0
+          ? `${bt.overdue_count} overdue`
+          : (bt.completed_overrun_count || 0) > 0
+            ? `0 overdue (${bt.completed_overrun_count} completed overrun)`
+            : "0 overdue";
+      add(body, h3("Time budgets & critical-path ETA"), kv([
+        ["Critical-path ETA", cp.eta_label || "0m"],
+        ["Critical path", cpUnits],
+        [
+          "Unit status",
+          `${bt.active_count || 0} active · ${bt.paused_count || 0} paused · ${unitOvdTxt}`,
+        ],
+        ["Review budgets", revKeys.length ? revStatusTxt : "none"],
+        ["Extensions granted", String(bt.extensions_granted_count || 0)],
+        ["Worker deliveries", `${bt.deliveries_total || 0} (${chTxt})`],
+      ]));
+      if (revKeys.length) {
+        const revRows = revKeys.map((rk) => {
+          const rb = revMap[rk] || {};
+          const actM = Math.round(((rb.active_seconds || 0) / 60) * 10) / 10;
+          const tgtM = Math.round(((rb.effective_target_seconds || 0) / 60) * 10) / 10;
+          const covTxt =
+            rb.coverage_complete === true
+              ? "coverage ok"
+              : rb.coverage_complete === false
+                ? "coverage incomplete"
+                : "coverage pending";
+          return [rk, `${rb.status || "active"} · ${actM}m/${tgtM}m · ${covTxt}`];
+        });
+        add(body, h3("Reviewer budget entries"), kv(revRows));
+      }
     }
     add(body, h3("Reviews"), reviewsBlock(ids), h3("Checks"), checksBlock(Object.keys(D.checks)));
     return true;

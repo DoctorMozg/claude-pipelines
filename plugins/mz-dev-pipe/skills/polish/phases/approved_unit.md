@@ -6,7 +6,7 @@ Use this procedure only for an orchestration change unit with `skill: mz-dev-pip
 
 Read `<PLUGIN_ROOT>/skills/build/phases/approved_unit.md` completely, then follow its sections "Entry and approved inputs", "Local command and phase receipts" and "verification and return", with these substitutions:
 
-- The dispatched skill is `mz-dev-pipe:polish`; check the contract's unit `skill` against it, and use polish's state file and task name (`<YYYY_MM_DD>_polish_<slug>`).
+- The dispatched skill is `mz-dev-pipe:polish`; check the contract's unit `skill` against it (and `time_budget` when supplied), and use polish's state file and task name (`<YYYY_MM_DD>_polish_<slug>`), honoring `budget-status` / `budget-report` reminders without waiving required baseline checks.
 - Criteria come from the approved spec and are kinds `check`, `cleanup` or `residue`, as polish defines them. `plan.md` projects the spec's criteria, scope, owns and verification.
 - Polish lean writes no new tests. A behavioral criterion that no existing test covers returns `STATUS: BLOCKED` naming it, since it belongs to a build or debug unit. There is no `test_author` or `test_review` receipt.
 - Never dispatch `pipeline-researcher`, `pipeline-planner` or the question-review agents, and never present the assessment approval gate.

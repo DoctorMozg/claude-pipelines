@@ -446,6 +446,14 @@ def _adapt_script(
         )
     elif relative == "plugins/mz-knowledge/scripts/frontmatter-normalize.sh":
         rendered = _adapt_frontmatter_hook(rendered)
+    elif relative == "plugins/mz-base/scripts/worker-budget-hook.sh":
+        rendered = rendered.replace(
+            "emit_noop() {",
+            'export PLUGIN_ROOT="${PLUGIN_ROOT:-'
+            '$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"\n\n'
+            "emit_noop() {",
+            1,
+        )
     return rendered
 
 

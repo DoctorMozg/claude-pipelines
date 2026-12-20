@@ -116,8 +116,8 @@ def test_full_repo_render_and_agy_validate(tmp_path: Path) -> None:
     )
     assert "disable-model-invocation: true" in workspace_init
     assert "@AGENTS.md" not in workspace_init
-    # Native root hooks.json generated for all 3 hook plugins.
-    for hook_plugin in ("mz-memory", "mz-knowledge", "mz-handoff"):
+    # Native root hooks.json generated for all 4 hook plugins.
+    for hook_plugin in ("mz-base", "mz-memory", "mz-knowledge", "mz-handoff"):
         hooks = json.loads((tmp_path / hook_plugin / "hooks.json").read_text(encoding="utf-8"))
         assert hook_plugin in hooks
     assert (

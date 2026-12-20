@@ -56,10 +56,11 @@ Read `<PLUGIN_ROOT>/shared/review-isolation.md` before reviewer dispatch. Qualif
 
 Set `Phase: review` and `review_round: 1`.
 
-1. Dispatch `orchestrate-dag-reviewer` (model: **sonnet**, as pinned):
+1. Dispatch `orchestrate-dag-reviewer` (model: **sonnet**, as pinned), recording its separate `5`-minute review budget (`EXEC budget-start` with `review_id: "dag-review-<n>"`, `role: "dag_review"`, `target_minutes: 5`):
 
    ```text
    Review the compiled DAG, round <n>.
+   Time budget: 5m active (single warning at 4m, target 5m, then every 5 active minutes overdue; report exact reviewed vs unreviewed coverage).
 
    Schema: <SKILL_DIR>/references/dag-schema.md
    Source plan: <TASK_DIR>/source_plan.md
@@ -86,7 +87,7 @@ In automatic mode, resolve material compiler questions and recurring review obje
 
 **This orchestrator** (not a subagent) handles this gate. Present the selector only in manual interactive runs.
 
-Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
+Run `dag.sh <TASK_DIR>/dag.json verification` to find exact commands shared by pending change units in the same repo, and run `python3 "<PLUGIN_ROOT>/scripts/execution.py" --dag "<TASK_DIR>/dag.json" --state "<TASK_DIR>/execution.json" budget-assess --require-justification` (plus `budget-calibrate --history <prior execution.json paths>` when comparable historical sidecars exist in the project) to check unit sizing bands (`10`–`25`m preferred, `>25`m split-assessed, `>40`m justified, `>60`m split recommended unless atomic or expensive mandatory verification) and distinguish historical median/p80 observed active durations from planned targets. Pass an available local execution sidecar as the optional next argument, including one from a previous run in the same repo. Label a matching duration as an observed runtime. Classify each pending change's verification from the source plan and repository tooling as targeted, full, or unknown, with the coverage or reason. Treat command repetition as a prompt to check scope. When a safe narrower command is supported, surface it as a proposed revision for approval and preserve every required check.
 
 Under `host: t3`, read `<SKILL_DIR>/phases/providers.md` first and follow it: it settles which provider runs workers, reviews and merges, and adds its `Providers:` line to the gate.
 

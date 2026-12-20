@@ -345,6 +345,7 @@ class UnitData(TypedDict):
     freshness: str | None
     spec_revisions: int
     serialized_behind: list[str]
+    budget: Obj | None
 
 
 class ShipData(TypedDict):
@@ -517,6 +518,7 @@ class GraphView:
         meta = self.units_meta.get(str(unit["id"]))
         tier = str(unit.get("planning_tier") or "finalized")
         freshness = meta["freshness"] if meta is not None else None
+        u_budget = meta["budget"] if meta is not None else None
         badge_label = ""
         if status not in ("merged", "skipped") and freshness in (
             "needs_refresh",
@@ -528,6 +530,12 @@ class GraphView:
             ]
         elif tier in ("partial", "preliminary"):
             badge_label = "prelim" if tier == "preliminary" else "partial"
+        elif (
+            status not in ("merged", "skipped")
+            and isinstance(u_budget, dict)
+            and u_budget.get("badge") in ("overdue", "paused")
+        ):
+            badge_label = str(u_budget["badge"])
         elif kind in ("review", "context"):
             badge_label = kind
         tag = ""
@@ -557,6 +565,8 @@ class GraphView:
             tip += f" ({tier})"
         if freshness and freshness != "current":
             tip += f" [freshness: {freshness}]"
+        if isinstance(u_budget, dict) and u_budget.get("status"):
+            tip += f" [budget: {u_budget['status']}]"
         cls_name = f"node {status_class(status, UNIT_STATUSES)}{extra_cls}"
         return (
             f'<g class="{cls_name}" data-k="u:{esc(unit["id"])}" '
@@ -836,6 +846,53 @@ class PageRenderer:
             f"advisor{'y' if adv_cnt == 1 else 'ies'}</span></div>"
         )
 
+    def budget_stat(self) -> str:
+        b_raw = self.metrics.get("budgets")
+        b: Obj = b_raw if isinstance(b_raw, dict) else {}
+        if not b.get("instrumented"):
+            return ""
+        tot_raw = b.get("totals")
+        tot: Obj = tot_raw if isinstance(tot_raw, dict) else {}
+        crit_raw = b.get("critical_path")
+        crit: Obj = crit_raw if isinstance(crit_raw, dict) else {}
+        act_c = int(tot.get("active_count", 0) or 0)
+        pau_c = int(tot.get("paused_count", 0) or 0)
+        ovd_c = int(tot.get("overdue_count", 0) or 0)
+        comp_ovd_c = int(tot.get("completed_overrun_count", 0) or 0)
+        act_over_s = float(tot.get("active_overrun_seconds") or 0.0)
+        comp_over_s = float(tot.get("completed_overrun_seconds") or 0.0)
+        over_s = float(tot.get("total_overrun_seconds") or 0.0)
+        if ovd_c > 0:
+            ovd_txt = f"{ovd_c} overdue (+{esc(fmt_hm(act_over_s or over_s))})"
+            if comp_ovd_c > 0 and comp_over_s > 0:
+                ovd_txt += f" · {comp_ovd_c} done (+{esc(fmt_hm(comp_over_s))})"
+        elif comp_ovd_c > 0 or over_s > 0:
+            done_lbl = f"{comp_ovd_c} done " if comp_ovd_c > 0 else "done "
+            ovd_txt = f"0 overdue ({done_lbl}+{esc(fmt_hm(comp_over_s or over_s))})"
+        else:
+            ovd_txt = "0 overdue"
+        wait_s = float(tot.get("total_wait_seconds") or 0.0)
+        ext_s = float(tot.get("total_extension_seconds") or 0.0)
+        ext_c = tot.get("extensions_granted_count", 0)
+        deliv_tot = tot.get("deliveries_total", 0)
+        ch_raw = tot.get("deliveries_by_channel")
+        ch_map: Obj = ch_raw if isinstance(ch_raw, dict) else {}
+        ch_txt = ", ".join(f"{k}:{v}" for k, v in sorted(ch_map.items())) if ch_map else "none"
+        crit_lbl = str(crit.get("eta_label") or "0m")
+        path_raw = crit.get("path_units")
+        path_list = [str(p) for p in path_raw] if isinstance(path_raw, list) else []
+        path_txt = " → ".join(path_list) if path_list else "none"
+        return (
+            '<button class="stat" type="button" data-k="r:">'
+            '<span class="k">Time budgets</span>'
+            f"<b>crit-ETA {esc(crit_lbl)}</b>"
+            f'<span class="sub">{act_c} active · {pau_c} paused · {ovd_txt}</span>'
+            f'<span class="sub">waits {esc(fmt_hm(wait_s))} · '
+            f"extensions +{esc(fmt_hm(ext_s))} ({ext_c})</span>"
+            f'<span class="sub">deliveries {deliv_tot} ({esc(ch_txt)}) · '
+            f"path {esc(path_txt)}</span></button>"
+        )
+
     def header(self) -> str:
         dag, t = self.dag, self.timing
         units, ships = dag.units, dag.shipments
@@ -875,6 +932,7 @@ class PageRenderer:
             f"{self.review_stat()}"
             f"{self.focus_stat()}"
             f"{self.adaptive_stat()}"
+            f"{self.budget_stat()}"
             "</div>"
         )
 
@@ -926,6 +984,56 @@ class PageRenderer:
         )
         revs_raw = u_hist.get("revisions")
         spec_revisions = len(revs_raw) if isinstance(revs_raw, list) else 0
+        b_all = self.metrics.get("budgets")
+        b_units = b_all.get("units") if isinstance(b_all, dict) else None
+        ub: Obj | None = (
+            b_units.get(uid)
+            if isinstance(b_units, dict) and isinstance(b_units.get(uid), dict)
+            else None
+        )
+        unit_budget_panel: Obj | None = None
+        if ub is not None:
+            ub_st = str(ub.get("status") or "active")
+            is_ovd = bool(ub.get("is_overdue"))
+            over_s = float(ub.get("overrun_seconds") or 0.0)
+            rem_s = float(ub.get("remaining_seconds") or 0.0)
+            act_s = float(ub.get("active_seconds") or 0.0)
+            wall_s = float(ub.get("wall_seconds") or 0.0)
+            wait_s = float(ub.get("wait_seconds") or 0.0)
+            ver_s = float(ub.get("verification_seconds") or 0.0)
+            base_s = float(ub.get("base_target_seconds") or 0.0)
+            ext_s = float(ub.get("extension_seconds") or 0.0)
+            eff_s = float(ub.get("effective_target_seconds") or 0.0)
+            ext_cnt = int(ub.get("extensions_count") or 0)
+            ch_map = ub.get("deliveries_by_channel")
+            ch_str = (
+                ", ".join(f"{k}:{v}" for k, v in sorted(ch_map.items()))
+                if isinstance(ch_map, dict) and ch_map
+                else "none"
+            )
+            w_eta = ub.get("worker_eta_seconds")
+            st_display = (
+                f"{ub_st} (overdue +{fmt_span(over_s)})"
+                if is_ovd
+                else f"{ub_st} ({fmt_span(rem_s)} remaining)"
+            )
+            badge = "paused" if ub_st == "paused" else ("overdue" if is_ovd else "")
+            unit_budget_panel = {
+                "badge": badge,
+                "status": st_display,
+                "target": (
+                    f"{fmt_hm(eff_s)} (base {fmt_hm(base_s)} + ext {fmt_hm(ext_s)})"
+                    if ext_s > 0
+                    else fmt_hm(base_s)
+                ),
+                "durations": (
+                    f"active {fmt_span(act_s)} · wall {fmt_span(wall_s)} · verify {fmt_span(ver_s)}"
+                ),
+                "waits": f"{fmt_span(wait_s)} excluded" if wait_s > 0 else "0s",
+                "extensions": f"+{fmt_hm(ext_s)} ({ext_cnt})" if ext_cnt > 0 else "none",
+                "deliveries": f"{ub.get('reminders_delivered', 0)} ({ch_str})",
+                "eta": fmt_span(float(w_eta)) if isinstance(w_eta, int | float) else "",
+            }
         return {
             "title": str(unit.get("title") or ""),
             "status": status,
@@ -954,6 +1062,7 @@ class PageRenderer:
             "freshness": freshness,
             "spec_revisions": spec_revisions,
             "serialized_behind": serialized,
+            "budget": unit_budget_panel,
         }
 
     def ship_data(self, ship: Obj) -> ShipData:

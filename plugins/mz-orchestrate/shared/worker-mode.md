@@ -14,6 +14,9 @@ The path, absolute or relative to the project root, points to a markdown file th
 - skill: <plugin>:<skill>
 - owns: <glob>, <glob>
 - verify: <command>
+- budget-minutes: <positive active-time target in minutes, when supplied>
+- budget-breakdown: <implementation=<m>m,verification=<m>m, when supplied>
+- budget-id: <unit:<id>:attempt:<n>, when supplied>
 - execution-profile: <approved-unit-v1, when supplied>
 - execution-contract: <absolute approved execution contract path, when supplied>
 
@@ -58,9 +61,15 @@ When the brief names a tooling artifact (a `tooling: <absolute path>` line in th
 
 Every subagent dispatched in worker mode gets this instruction in its prompt: write the full report to the named file, and reply with `STATUS`, the artifact path and at most 10 lines. Read the file only when the skill needs detail from it. This keeps the unit runner's context small across many dispatches; it applies to each agent the skill dispatches, whichever skill or profile is running.
 
-## Deadline
+## Deadline and time budgets
 
-The envelope's `deadline` is when the orchestrator checks in, not a time budget. Never skip a phase or an agent to meet it. Past it, keep going and keep `state.md` current: the orchestrator reads `Phase` and `what_remains` there to tell a unit that is still working from one that is stuck.
+The envelope's `deadline` is when the orchestrator checks in (the 45-minute liveness watchdog), whereas `budget-minutes` is the unit's **advisory active-time soft target** (excluding evidenced waits such as quota or approval gates). Neither authorizes stopping productive mandatory work just because a target is overdue, skipping a required phase, reviewer or check, or expanding `owns` scope.
+
+Startup targets arrive in the Turn-1 dispatch prompt/brief (and re-inject via `SessionStart` on `/clear`, `/compact`, or pre-initialized `codex.sh` worktrees, since fresh Claude Code, T3 and Antigravity sessions fire `SessionStart` before Turn 1 runs `budget-start`). Ongoing reminders run automatically through `mz-base` lifecycle hooks (`PostToolUse` in Claude Code and Codex, including read-only `Read`/`Grep`/`Glob` calls; `PreInvocation` in Antigravity) and through worktree-scoped `<worktree>/.mz/orchestrate/budget-context.json` (plus `<worktree>/.mz/orchestrate/review-budgets.json` for concurrent reviewers and `controller-budget.snapshot.json` for sandboxed checkouts) and `EXEC budget-status` at phase and command boundaries, with zero extra model calls and zero tool-permission expansion:
+
+- Hook resolution stops at the `.git` worktree boundary, binds unit budgets to the owning worker session while ignoring subagents (so child writers and blind reviewers never consume or see parent unit reminders), and disambiguates concurrent reviewers by bound session/agent identity, prompt/transcript `budget_id`, or unique review role (falling back to a safe no-op when a host omits caller identity or cannot disambiguate identical unbound roles). Hooks evaluate at tool/invocation boundaries rather than interrupting a single running command mid-execution, coalescing any thresholds crossed during a long command into one message as soon as it returns.
+- Standard budgets notify at **80%**, **95%** and **100% target** (for example, `16m`, `19m` and `20m` on a `20m` target), then **every 5 active minutes overdue** (`25m`, `30m`, `35m`, …) indefinitely until completed or paused on an evidenced wait. Short review budgets (`<= 6m`) emit a single pre-target warning (`4m` on `5m`, `2m` on `3m`), then target and every 5 active minutes overdue. Missed thresholds coalesce into one message without duplicates across restarts or transports.
+- At **80%** and **95%**, prioritize core acceptance criteria and redirect optional refactors or polish to follow-ups. At **target** (and when overdue), continue productive mandatory work and required verification, report current phase, remaining mandatory work and an explicit remaining ETA via `EXEC budget-report` (or `what_remains` in `state.md`), and stop with `STATUS: BLOCKED` only if genuinely stalled without progress.
 
 ## Gates
 

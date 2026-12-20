@@ -752,7 +752,17 @@ def _adapt_script(spec: AntigravityPackageSpec, source_path: Path, contents: str
         return _ANTIGRAVITY_PRE_INVOCATION_JOURNAL
 
     rendered = _adapt_contents(spec, source_path, contents)
-    if relative == "plugins/mz-memory/scripts/memory-inject.sh":
+    if relative == "plugins/mz-base/scripts/worker-budget-hook.sh":
+        rendered = _replace_required(
+            source_path,
+            rendered,
+            "emit_noop() {",
+            'export PLUGIN_ROOT="${PLUGIN_ROOT:-'
+            '$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"\n'
+            'export MZ_BUDGET_HOOK_FORMAT="antigravity"\n\n'
+            "emit_noop() {",
+        )
+    elif relative == "plugins/mz-memory/scripts/memory-inject.sh":
         rendered = _adapt_memory_inject(source_path, rendered)
     elif relative == "plugins/mz-memory/scripts/memory-prompt-inject.sh":
         rendered = _adapt_memory_prompt_inject(source_path, rendered)
