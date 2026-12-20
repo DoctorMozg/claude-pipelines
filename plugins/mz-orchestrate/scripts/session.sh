@@ -121,33 +121,51 @@ check_connectivity_authorization() {
         and (.adjacent_case | nonempty_str)
         and (.control | nonempty_str)
         and ((has("test_target") | not) or .test_target == null or (.test_target | nonempty_str));
-      def valid_risk_fields:
+      def valid_assumption_item:
+        type == "object"
+        and (.id | nonempty_str)
+        and (.dependency | nonempty_str)
+        and (.subject | nonempty_str)
+        and (.expected | nonempty_str)
+        and ((has("kind") | not) or .kind == null or (.kind | IN("contract", "api", "interface", "symbol", "schema", "error_semantics", "storage", "registry", "file", "config", "behavior")))
+        and (.evidence_paths | type == "array" and length > 0 and all(.[]; nonempty_str and (startswith("/") | not) and (test("(^|/)\\.\\.(/|$)") | not)));
+      def valid_assumption_list($deps):
+        (type == "array")
+        and all(.[]; valid_assumption_item and (.dependency != $unit) and (.dependency | IN($deps[])))
+        and (([.[].id] | length) == ([.[].id] | unique | length));
+      def valid_risk_fields($u):
         ((has("risk_level") | not) or .risk_level == null or (.risk_level | IN("low", "moderate", "high")) or (.risk_level | type == "boolean"))
-        and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)));
+        and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)))
+        and ((has("assumptions") | not) or (
+          ((.assumptions // null) == ($u.assumptions // null))
+          and (.assumptions == null or (.assumptions | valid_assumption_list($u.depends_on // [])))
+        ));
       ($envelope | sub("(?s)^.*?\\n--- spec ---\\n"; "")
         | sub("\\nEND ORCH-UNIT[[:space:]]*$"; "") | sub("\\n+$"; "")) as $spec
       | ($owns | split(",") | map(trim)) as $paths
       | select(length == 1) | .[0]
       | .schema_version == 1 and .procedure_version == "v1" and .approved == true
-        and valid_risk_fields
         and .task == $task and .unit_id == $unit
         and ([.source_plan, .tooling, .helper_path, .dag_path] | all(.[]; absolute))
         and (.reading_list | type == "array" and length > 0
           and all(.[]; type == "string" and test("\\S")))
         and (.test_strategy | type == "string" and test("\\S"))
         and (.units | type == "array" and ([.[] | select(.id == $unit)] | length == 1))
-        and any(.units[]; .id == $unit and .kind == "change" and .repo == $repo
-          and .base_commit == $base and .skill == $skill and (.spec | sub("\\n+$"; "")) == $spec
-          and .verify == $verify and .owns == $paths and (.depends_on | type == "array"))
+        and (([.units[] | select(.id == $unit)][0]) as $sel |
+          valid_risk_fields($sel)
+          and ($sel | .id == $unit and .kind == "change" and .repo == $repo
+            and .base_commit == $base and .skill == $skill and (.spec | sub("\\n+$"; "")) == $spec
+            and .verify == $verify and .owns == $paths and (.depends_on | type == "array")
+            and ((.assumptions == null) or (.assumptions | valid_assumption_list(.depends_on // [])))))
     ' "$contract" >/dev/null 2>&1 || fail "connectivity authorization requires the complete matching approved contract"
   dag=$(jq -r .dag_path "$contract")
   [[ $(jq -r .helper_path "$contract") -ef $script_dir/execution.py && -f $dag ]] ||
     fail "connectivity authorization contract does not identify the shipped helper and an existing DAG"
   jq -es --arg task "$task" --arg unit "$unit" --slurpfile contract "$contract" '
-    def identity: {id, kind, repo, base_commit, skill, spec, verify, owns, depends_on, invariants: (.invariants // null)};
-    ($contract[0].units[] | select(.id == $unit) | identity) as $approved
+    def identity: {id, kind, repo, base_commit, skill, spec, verify, owns, depends_on, invariants: (.invariants // null), assumptions: (.assumptions // null)};
+    ($contract[0].units[] | select(.id == $unit) | select((.planning_tier // "finalized") == "finalized") | identity) as $approved
     | select(length == 1) | .[0]
-    | .task == $task and ([.units[] | select(.id == $unit) | identity] == [$approved])
+    | .task == $task and ([.units[] | select(.id == $unit) | select((.planning_tier // "finalized") == "finalized") | identity] == [$approved])
   ' "$dag" >/dev/null 2>&1 || fail "connectivity authorization contract does not match the current DAG unit"
 }
 

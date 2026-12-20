@@ -7,6 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
+from execution_amendments import amendment_record_command
 from execution_checks import RETRY_FIELDS, compact_result, run_check
 from execution_final import final_review_scope
 from execution_findings import findings_sync_command, upsert_findings_command
@@ -16,6 +17,14 @@ from execution_providers import (
     consolidate_gates_command,
     provider_fallback_authorize,
     provider_fallback_resolve,
+)
+from execution_reconcile import (
+    RECONCILE_STAGES,
+    controlled_refresh,
+    design_assertions_command,
+    reconcile_command,
+    reconcile_resolve_command,
+    validate_ownership_command,
 )
 from execution_redact import redact_text
 from execution_repairs import repair_status_command
@@ -32,7 +41,7 @@ from execution_retry import (
 from execution_reviews import (
     group_create,
     group_review_isolation,
-    ready,
+    ready_command,
     record_merge,
     review_defer,
     review_result,
@@ -47,6 +56,11 @@ from execution_state import (
     read_json,
 )
 from execution_triage import triage_command
+from execution_waves import (
+    reconcile_replay_command,
+    rolling_wave_init_command,
+    wave_checkpoint_command,
+)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -56,7 +70,11 @@ def parser() -> argparse.ArgumentParser:
     commands = result.add_subparsers(dest="command", required=True)
     for name in ("init", "summary"):
         commands.add_parser(name)
-    commands.add_parser("ready").add_argument("--retry-unit")
+    ready_p = commands.add_parser("ready")
+    ready_p.add_argument("--retry-unit")
+    ready_p.add_argument("--include-held", action="store_true")
+    ready_p.add_argument("--auto-refresh", action="store_true")
+    ready_p.add_argument("--worktree", type=Path)
     merge = commands.add_parser("record-merge")
     merge.add_argument("--unit", required=True)
     merge.add_argument("--worktree", type=Path, required=True)
@@ -123,8 +141,25 @@ def parser() -> argparse.ArgumentParser:
         "provider-fallback-authorize",
         "provider-fallback-resolve",
         "gate-consolidate",
+        "amendment-record",
+        "reconcile-refresh",
+        "reconcile-resolve",
+        "design-assertions",
     ):
         commands.add_parser(name).add_argument("--request", type=Path, required=True)
+    rec_p = commands.add_parser("reconcile")
+    rec_p.add_argument("--stage", choices=RECONCILE_STAGES, default="dispatch")
+    rec_p.add_argument("--unit")
+    rec_p.add_argument("--worktree", type=Path)
+    rec_p.add_argument("--candidate-worktree", type=Path)
+    rec_p.add_argument("--auto-refresh", action="store_true")
+    commands.add_parser("validate-ownership")
+    commands.add_parser("rolling-wave-init")
+    commands.add_parser("reconcile-replay")
+    wckpt = commands.add_parser("wave-checkpoint")
+    wckpt.add_argument("--shipment")
+    wckpt.add_argument("--worktree", type=Path)
+    wckpt.add_argument("--no-auto-refresh", action="store_true")
     sync = commands.add_parser("findings-sync")
     sync.add_argument("--task-dir", type=Path)
     sync.add_argument("--project-root", type=Path)
@@ -160,7 +195,13 @@ def main() -> int:
                     "group_review_isolation": group_review_isolation(),
                 }
         elif args.command == "ready":
-            output = ready(store, retry_unit=args.retry_unit)
+            output = ready_command(
+                store,
+                retry_unit=args.retry_unit,
+                include_held=args.include_held,
+                auto_refresh=args.auto_refresh,
+                worktree=args.worktree,
+            )
         elif args.command == "record-merge":
             output = record_merge(
                 store,
@@ -257,6 +298,36 @@ def main() -> int:
             output = provider_fallback_resolve(store, read_json(args.request))
         elif args.command == "gate-consolidate":
             output = consolidate_gates_command(store, read_json(args.request))
+        elif args.command == "amendment-record":
+            output = amendment_record_command(store, read_json(args.request))
+        elif args.command == "reconcile-refresh":
+            output = controlled_refresh(store, read_json(args.request))
+        elif args.command == "reconcile-resolve":
+            output = reconcile_resolve_command(store, read_json(args.request))
+        elif args.command == "design-assertions":
+            output = design_assertions_command(store, read_json(args.request))
+        elif args.command == "reconcile":
+            output = reconcile_command(
+                store,
+                stage=args.stage,
+                unit_id=args.unit,
+                worktree=args.worktree,
+                candidate_worktree=args.candidate_worktree,
+                auto_refresh=args.auto_refresh,
+            )
+        elif args.command == "validate-ownership":
+            output, code = validate_ownership_command(store)
+        elif args.command == "rolling-wave-init":
+            output = rolling_wave_init_command(store)
+        elif args.command == "reconcile-replay":
+            output = reconcile_replay_command(store)
+        elif args.command == "wave-checkpoint":
+            output = wave_checkpoint_command(
+                store,
+                shipment=args.shipment,
+                worktree=args.worktree,
+                auto_refresh=not args.no_auto_refresh,
+            )
         elif args.command == "metrics":
             output = metrics_command(
                 store,

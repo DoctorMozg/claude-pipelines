@@ -18,6 +18,20 @@ Object = dict[str, Json]
 TEST_PHASES = ("test_author", "test_review", "red")
 PHASES = (*TEST_PHASES, "implementation", "local_verification", "verification")
 PROCEDURE = "v1"
+ASSUMPTION_KINDS = (
+    "contract",
+    "api",
+    "interface",
+    "symbol",
+    "schema",
+    "error_semantics",
+    "storage",
+    "registry",
+    "file",
+    "config",
+    "behavior",
+)
+PLANNING_TIERS = ("finalized", "partial", "preliminary")
 
 
 class ExecutionError(Exception):
@@ -124,7 +138,216 @@ def unit_digest(unit: Object) -> str:
     }
     if unit.get("invariants") is not None:
         payload["invariants"] = unit["invariants"]
+    if unit.get("assumptions") is not None:
+        payload["assumptions"] = unit["assumptions"]
     return digest(payload)
+
+
+def unit_depths(dag: Object) -> dict[str, int]:
+    raw_units = dag.get("units")
+    if not isinstance(raw_units, list):
+        return {}
+    units = [obj(u, "unit") for u in raw_units if isinstance(u, dict)]
+    depths: dict[str, int] = {text(u.get("id"), "unit.id"): 0 for u in units}
+    for _ in range(len(units)):
+        changed = False
+        for u in units:
+            uid = text(u.get("id"), "unit.id")
+            raw_deps = u.get("depends_on")
+            deps = [str(d) for d in raw_deps] if isinstance(raw_deps, list) else []
+            for dep in deps:
+                if dep in depths and depths[dep] + 1 > depths[uid]:
+                    depths[uid] = depths[dep] + 1
+                    changed = True
+        if not changed:
+            break
+    return depths
+
+
+def validate_evidence_paths(value: Json, label: str = "evidence_paths") -> list[str]:
+    paths = strings(value, label)
+    if not paths:
+        raise ExecutionError(f"{label} must be a non-empty array of relative paths")
+    cleaned: list[str] = []
+    for raw in paths:
+        item = raw.strip()
+        if not item or "\0" in item or item.startswith("/") or ".." in Path(item).parts:
+            raise ExecutionError(
+                f"{label} entry {raw!r} must be a non-empty relative path without '..'"
+            )
+        cleaned.append(item)
+    return cleaned
+
+
+def validate_unit_assumptions(dag: Object, unit: Object) -> list[Object]:
+    raw = unit.get("assumptions")
+    if raw is None:
+        return []
+    uid = text(unit.get("id"), "unit.id")
+    if not isinstance(raw, list):
+        raise ExecutionError(f"{uid}: assumptions must be an array")
+    raw_units = dag.get("units")
+    all_ids = (
+        {text(obj(item).get("id")) for item in raw_units if isinstance(item, dict)}
+        if isinstance(raw_units, list)
+        else {uid}
+    )
+    declared_deps = set(strings(unit.get("depends_on", []), f"{uid}.depends_on"))
+    seen_ids: set[str] = set()
+    validated: list[Object] = []
+    for index, entry in enumerate(raw):
+        item = obj(entry, f"{uid}.assumptions[{index}]")
+        aid = text(item.get("id"), f"{uid}.assumptions[{index}].id").strip()
+        if not aid:
+            raise ExecutionError(f"{uid}: assumptions[{index}] needs a non-empty id")
+        if aid in seen_ids:
+            raise ExecutionError(f"{uid}: duplicate assumptions id {aid}")
+        seen_ids.add(aid)
+        dep = text(item.get("dependency"), f"{uid}.assumptions[{index}].dependency").strip()
+        if dep == uid:
+            raise ExecutionError(f"{uid}: assumption {aid} cannot depend on itself")
+        if dep not in all_ids:
+            raise ExecutionError(f"{uid}: assumption {aid} references unknown unit {dep}")
+        if dep not in declared_deps:
+            raise ExecutionError(
+                f"{uid}: assumption {aid} dependency {dep} must be listed in depends_on"
+            )
+        subject = text(item.get("subject"), f"{uid}.assumptions[{index}].subject").strip()
+        expected = text(item.get("expected"), f"{uid}.assumptions[{index}].expected").strip()
+        if not subject or not expected:
+            raise ExecutionError(f"{uid}: assumption {aid} needs non-empty subject and expected")
+        ev_raw = item.get("evidence_paths") if "evidence_paths" in item else item.get("evidence")
+        ev_paths = validate_evidence_paths(ev_raw, f"{uid}.assumptions[{index}].evidence_paths")
+        record: Object = {
+            "id": aid,
+            "dependency": dep,
+            "subject": subject,
+            "expected": expected,
+            "evidence_paths": cast(list[Json], ev_paths),
+        }
+        kind = item.get("kind")
+        if kind is not None:
+            if not isinstance(kind, str) or kind not in ASSUMPTION_KINDS:
+                raise ExecutionError(
+                    f"{uid}: assumption {aid} kind must be one of {', '.join(ASSUMPTION_KINDS)}"
+                )
+            record["kind"] = kind
+        validated.append(record)
+    return validated
+
+
+def write_design_assertions(
+    path: Path,
+    *,
+    unit: Object,
+    dependency_id: Object,
+    assertions: list[Object],
+) -> Object:
+    uid = text(unit.get("id"), "unit.id")
+    spec_dig = unit_digest(unit)
+    dep_json = json.dumps(dependency_id, sort_keys=True, separators=(",", ":"))
+    lines = [
+        f"# Design assertions: {uid}",
+        "",
+        f"- spec_digest: {spec_dig}",
+        f"- dependency_identity_json: {dep_json}",
+        "",
+        "## Assertions",
+    ]
+    normalized: list[Json] = []
+    for index, item in enumerate(assertions):
+        aid = text(item.get("id"), f"assertions[{index}].id").strip()
+        ev = str(item.get("evidence") or "").strip()
+        exp = text(item.get("expected"), f"assertions[{index}].expected").strip()
+        lines.append(f"- {aid} [{ev}]: {exp}" if ev else f"- {aid}: {exp}")
+        normalized.append({"id": aid, "evidence": ev, "expected": exp})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {
+        "path": str(path),
+        "spec_digest": spec_dig,
+        "dependency_identity": dependency_id,
+        "assertions": normalized,
+        "stale": False,
+    }
+
+
+def read_design_assertions(
+    path: Path,
+    *,
+    store: Store | None = None,
+    unit: Object | None = None,
+) -> Object:
+    if not path.is_file():
+        return {
+            "exists": False,
+            "structured": False,
+            "path": str(path),
+            "spec_digest": None,
+            "dependency_identity": None,
+            "assertions": [],
+            "stale": False,
+        }
+    content = path.read_text(encoding="utf-8", errors="replace")
+    recorded_spec: str | None = None
+    recorded_dep: Object | None = None
+    has_spec_header = False
+    has_dep_header = False
+    assertions: list[Json] = []
+    in_assertions = False
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if line.startswith("- spec_digest:"):
+            has_spec_header = True
+            recorded_spec = line.removeprefix("- spec_digest:").strip() or None
+            continue
+        if line.startswith("- dependency_identity_json:"):
+            has_dep_header = True
+            raw_json = line.removeprefix("- dependency_identity_json:").strip()
+            try:
+                parsed = json.loads(raw_json)
+                if isinstance(parsed, dict):
+                    recorded_dep = cast(Object, parsed)
+            except ValueError:
+                recorded_dep = None
+            continue
+        if line.startswith("## "):
+            in_assertions = line.lower().startswith("## assertion")
+            continue
+        if in_assertions and line.startswith("- "):
+            body = line[2:].strip()
+            if ":" in body:
+                head, exp = body.split(":", 1)
+                head = head.strip()
+                ev = ""
+                if "[" in head and head.endswith("]"):
+                    aid_part, ev_part = head.split("[", 1)
+                    head = aid_part.strip()
+                    ev = ev_part[:-1].strip()
+                if head and exp.strip():
+                    assertions.append({"id": head, "evidence": ev, "expected": exp.strip()})
+    structured = has_spec_header or has_dep_header
+    stale = False
+    if structured and unit is not None:
+        if recorded_spec is None or recorded_spec != unit_digest(unit):
+            stale = True
+        elif store is not None:
+            try:
+                current_dep = dependency_identity(store, unit)
+            except ExecutionError:
+                stale = True
+            else:
+                if recorded_dep != current_dep:
+                    stale = True
+    return {
+        "exists": True,
+        "structured": structured,
+        "path": str(path),
+        "spec_digest": recorded_spec,
+        "dependency_identity": recorded_dep,
+        "assertions": assertions,
+        "stale": stale,
+    }
 
 
 @dataclass

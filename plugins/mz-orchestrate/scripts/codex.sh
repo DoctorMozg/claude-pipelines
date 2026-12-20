@@ -194,11 +194,26 @@ approved-unit-v1)
        and (.adjacent_case | nonempty_str)
        and (.control | nonempty_str)
        and ((has("test_target") | not) or .test_target == null or (.test_target | nonempty_str));
-     def valid_risk_fields:
+     def valid_assumption_item:
+       type == "object"
+       and (.id | nonempty_str)
+       and (.dependency | nonempty_str)
+       and (.subject | nonempty_str)
+       and (.expected | nonempty_str)
+       and ((has("kind") | not) or .kind == null or (.kind | IN("contract", "api", "interface", "symbol", "schema", "error_semantics", "storage", "registry", "file", "config", "behavior")))
+       and (.evidence_paths | type == "array" and length > 0 and all(.[]; nonempty_str and (startswith("/") | not) and (test("(^|/)\\.\\.(/|$)") | not)));
+     def valid_assumption_list($deps):
+       (type == "array")
+       and all(.[]; valid_assumption_item and (.dependency != $unit) and (.dependency | IN($deps[])))
+       and (([.[].id] | length) == ([.[].id] | unique | length));
+     def valid_risk_fields($u):
        ((has("risk_level") | not) or .risk_level == null or (.risk_level | IN("low", "moderate", "high")) or (.risk_level | type == "boolean"))
-       and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)));
+       and ((has("invariant_matrix") | not) or .invariant_matrix == null or ((.invariant_matrix | type == "array") and all(.invariant_matrix[]; valid_inv_item)))
+       and ((has("assumptions") | not) or (
+         ((.assumptions // null) == ($u.assumptions // null))
+         and (.assumptions == null or (.assumptions | valid_assumption_list($u.depends_on // [])))
+       ));
      .schema_version == 1 and .procedure_version == "v1" and .approved == true
-     and valid_risk_fields
      and .unit_id == $unit and .helper_path == $helper
      and (.source_plan | type == "string" and length > 0)
      and (.tooling | type == "string" and length > 0)
@@ -206,12 +221,15 @@ approved-unit-v1)
      and (.reading_list | type == "array")
      and (.test_strategy | type == "string" and length > 0)
      and ([.units[] | select(.id == $unit)] | length == 1)
-     and ([.units[] | select(.id == $unit)][0] |
-       .repo == $repo and .base_commit == $base and .spec == $spec
-       and .verify == $verify and (.verify | length > 0)
-       and .skill == $skill and .kind == "change"
-       and (.owns | type == "array" and length > 0)
-       and (.owns == ($owns | split(",") | map(gsub("^\\s+|\\s+$"; "")))))' "$contract" >/dev/null; then
+     and (([.units[] | select(.id == $unit)][0]) as $sel |
+       valid_risk_fields($sel)
+       and ($sel |
+         .repo == $repo and .base_commit == $base and .spec == $spec
+         and .verify == $verify and (.verify | length > 0)
+         and .skill == $skill and .kind == "change"
+         and ((.assumptions == null) or (.assumptions | valid_assumption_list(.depends_on // [])))
+         and (.owns | type == "array" and length > 0)
+         and (.owns == ($owns | split(",") | map(gsub("^\\s+|\\s+$"; ""))))))' "$contract" >/dev/null; then
     result REFUSED not-run none "" "approved execution identity does not match envelope"
   fi
   dag_path=$(jq -r .dag_path "$contract")
@@ -219,9 +237,10 @@ approved-unit-v1)
     [ -r "$input" ] || result REFUSED not-run none "" "missing approved input: $input"
   done
   if ! jq -e --arg unit "$unit" --slurpfile dag "$dag_path" \
-    'def binding: {id,kind,repo,skill,spec,owns,verify,depends_on,base_commit,invariants:(.invariants // null)};
-     [.units[] | select(.id == $unit) | binding] ==
-     [$dag[0].units[] | select(.id == $unit) | binding]' "$contract" >/dev/null; then
+    'def binding: {id,kind,repo,skill,spec,owns,verify,depends_on,base_commit,invariants:(.invariants // null),assumptions:(.assumptions // null)};
+     [.units[] | select(.id == $unit) | select((.planning_tier // "finalized") == "finalized") | binding] as $cb
+     | ($cb | length == 1) and ($cb ==
+     [$dag[0].units[] | select(.id == $unit) | select((.planning_tier // "finalized") == "finalized") | binding])' "$contract" >/dev/null; then
     result REFUSED not-run none "" "execution contract is stale against current DAG"
   fi
   ;;
