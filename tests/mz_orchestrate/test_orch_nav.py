@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -14,6 +15,11 @@ from tests.mz_orchestrate.test_execution import execution as execution_fixture
 execution = execution_fixture
 
 ORCH = Path(__file__).resolve().parents[2] / "plugins/mz-orchestrate/scripts/orch.py"
+_spec = importlib.util.spec_from_file_location("orch_nav", ORCH)
+assert _spec is not None
+assert _spec.loader is not None
+orch_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(orch_module)
 
 
 def orch(*args: str | Path) -> str:
@@ -63,6 +69,16 @@ class TestApi:
         out = orch("api", "ready")
         assert "--include-held" in out
         assert "dag.sh ready" in out
+
+    def test_every_command_has_a_purpose(self) -> None:
+        index = orch_module.ApiIndex()
+        missing = [(s, n) for s, n, _ in index.rows if not index.purpose(s, n)]
+        assert missing == []
+
+    def test_term_also_matches_purpose_text(self) -> None:
+        out = orch("api", "overdue")
+        assert "budget-status" in out
+        assert "lists overdue units" in out
 
     def test_unknown_term_says_so(self) -> None:
         assert "no command matches" in orch("api", "zzz-nothing")

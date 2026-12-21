@@ -23,6 +23,105 @@ SHELL_USAGE = re.compile(r"^(?:usage:)?\s*(?:dag|integrate)\.sh (?:<dag\.json> )
 DONE_SHIPMENTS = {"done", "verified", "open", "landed", "merged", "skipped"}
 FINISHED_UNITS = {"merged", "skipped"}
 
+# One line per command; test_orch_nav fails when a command has no entry here.
+PURPOSES = {
+    ("execution.py", "init"): "create or validate the run's execution.json",
+    ("execution.py", "summary"): "counts and metrics for the run",
+    (
+        "execution.py",
+        "ready",
+    ): "units ready to dispatch; --include-held adds held units and open gates",
+    ("execution.py", "record-merge"): "record a unit merge receipt and its repair accounting",
+    ("execution.py", "retry-preview"): "preview a protected retry of a failed unit",
+    ("execution.py", "retry-authorize"): "record the owner's one-use grant for a protected retry",
+    ("execution.py", "retry-claim"): "claim an authorized protected retry",
+    ("execution.py", "retry-worker"): "bind the worker that runs a protected retry",
+    ("execution.py", "retry-bind-job"): "bind a check job to a protected retry",
+    ("execution.py", "retry-status"): "state of a protected retry",
+    ("execution.py", "retry-seal"): "seal a finished protected retry",
+    ("execution.py", "retry-revoke"): "revoke an unused protected retry grant",
+    ("execution.py", "group"): "freeze a review cohort (fills repair_scope for repairs)",
+    (
+        "execution.py",
+        "review-result",
+    ): "record a group review verdict; enforces repair scope and family cap",
+    ("execution.py", "review-defer"): "defer findings of a group review",
+    (
+        "execution.py",
+        "check",
+    ): "run a verify command with content-fingerprint reuse, flake rerun and preflight",
+    ("execution.py", "check-start"): "start a durable check job",
+    ("execution.py", "check-status"): "status of a durable check job",
+    ("execution.py", "check-supervise"): "internal: supervise a durable check job",
+    ("execution.py", "phase-save"): "save a phase receipt",
+    ("execution.py", "phase-resume"): "validate phase receipts before resuming",
+    ("execution.py", "final-review-scope"): "scope of a shipment's final review",
+    ("execution.py", "triage"): "triage review findings into blocking and deferred",
+    ("execution.py", "findings-upsert"): "add or update findings in the ledger",
+    ("execution.py", "findings-sync"): "render deferred and settled findings files",
+    ("execution.py", "repair-status"): "repairs used and escalations per unit and family",
+    ("execution.py", "provider-fallback-authorize"): "record a provider or quota fallback approval",
+    ("execution.py", "provider-fallback-resolve"): "resolve which fallback applies now",
+    ("execution.py", "gate-consolidate"): "batch open gates of one shipment revision into one ask",
+    (
+        "execution.py",
+        "gate-policy",
+    ): "decide a gate automatically or ask; open and close pending gates",
+    ("execution.py", "amendment-record"): "record an approved scope or owns amendment",
+    ("execution.py", "reconcile"): "check unit assumptions against the code at a stage",
+    ("execution.py", "reconcile-refresh"): "refresh a unit whose assumptions drifted",
+    ("execution.py", "reconcile-resolve"): "record a manual assumption confirmation",
+    ("execution.py", "design-assertions"): "design assertions for a unit's review",
+    ("execution.py", "validate-ownership"): "check owns overlaps across units",
+    ("execution.py", "rolling-wave-init"): "start rolling-wave planning",
+    ("execution.py", "reconcile-replay"): "advise on drift after merges",
+    ("execution.py", "wave-checkpoint"): "promote the next wave's units to finalized",
+    ("execution.py", "metrics"): "structured run metrics",
+    ("execution.py", "budget-start"): "start a unit or reviewer time budget",
+    ("execution.py", "budget-wait"): "record an external wait inside a budget",
+    ("execution.py", "budget-extend"): "extend a budget within policy",
+    ("execution.py", "budget-report"): "report ETA or completion for a budget",
+    ("execution.py", "budget-steer-plan"): "plan steering messages for overdue workers",
+    ("execution.py", "budget-policy"): "decide whether an extension is allowed",
+    ("execution.py", "budget-group-summary"): "budget rollup for a review group",
+    ("execution.py", "budget-status"): "budget state; --overdue lists overdue units",
+    ("execution.py", "budget-sync"): "copy a worker's budget entries into the controller",
+    ("execution.py", "budget-assess"): "assess budgets at result time",
+    ("execution.py", "budget-capabilities"): "what the current host can do for budgets",
+    ("execution.py", "budget-calibrate"): "calibrate estimates from measured durations",
+    ("dag.sh", "lint"): "validate dag.json",
+    ("dag.sh", "ready"): "raw readiness from dag.json alone",
+    ("dag.sh", "list"): "units in a given status",
+    ("dag.sh", "fits"): "peers whose purpose fits a unit",
+    ("dag.sh", "strays"): "judge a unit's edits outside owns",
+    ("dag.sh", "add"): "add a unit and lint",
+    ("dag.sh", "refresh-unit"): "patch a unit's spec, owns or depends_on",
+    ("dag.sh", "snapshot"): "copy the DAG",
+    ("dag.sh", "apply-replan"): "install a reviewed re-planned DAG",
+    ("dag.sh", "mark"): "set a unit's status",
+    ("dag.sh", "skip"): "skip a unit and its dependents",
+    ("dag.sh", "requeue"): "requeue a unit",
+    ("dag.sh", "ship-mark"): "set a shipment's status",
+    ("dag.sh", "ship-list"): "shipments and their status",
+    ("dag.sh", "render"): "text view of the DAG",
+    ("dag.sh", "verification"): "verification state per unit",
+    ("dag.sh", "summary"): "progress and ETA line for status messages",
+    ("integrate.sh", "init"): "create a shipment integration worktree",
+    ("integrate.sh", "merge"): "stage a no-ff merge of a unit branch",
+    ("integrate.sh", "conclude"): "commit the staged merge",
+    ("integrate.sh", "land"): "fast-forward the start branch to the integration tip",
+    ("integrate.sh", "abort"): "abort a staged merge",
+    ("integrate.sh", "scope"): "changed files outside a unit's owns",
+    ("integrate.sh", "cleanup"): "remove a unit worktree and branch",
+    ("integrate.sh", "merges"): "merges since a commit",
+    ("integrate.sh", "probe"): "create a checkpoint worktree",
+    ("integrate.sh", "unprobe"): "remove a checkpoint worktree",
+    ("integrate.sh", "publish"): "publish unit refs to a remote",
+    ("integrate.sh", "fetch"): "fetch unit refs from a remote",
+    ("integrate.sh", "retract"): "delete published unit refs",
+    ("integrate.sh", "push"): "push a shipment branch",
+}
+
 
 class ApiIndex:
     """Commands of execution.py, dag.sh and integrate.sh as (script, name, summary) rows."""
@@ -69,18 +168,23 @@ class ApiIndex:
         out: list[str] = []
         for script in ("execution.py", "dag.sh", "integrate.sh"):
             lines = [
-                f"  {n:<22} {a}"
+                f"  {n:<22} {self.purpose(s, n)}\n  {'':<22} {a}".rstrip()
                 for s, n, a in self.rows
-                if s == script and needle in f"{n} {a}".lower()
+                if s == script and needle in f"{n} {a} {self.purpose(s, n)}".lower()
             ]
             if lines:
                 out += [f"{script}:", *lines]
         return "\n".join(out) or f"no command matches {term!r}"
 
+    @staticmethod
+    def purpose(script: str, name: str) -> str:
+        return PURPOSES.get((script, name), "")
+
     def _detail(self, script: str, name: str, summary: str) -> str:
+        head = f"{script} {name}: {self.purpose(script, name)}"
         if script == "execution.py":
-            return f"execution.py {name}\n{self.parsers[name].format_help()}"
-        return f"{script} {name} {summary}"
+            return f"{head}\n{self.parsers[name].format_help()}"
+        return f"{head}\n  {script} {name} {summary}"
 
 
 class Navigator:
