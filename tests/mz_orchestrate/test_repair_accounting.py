@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from tests.mz_orchestrate.test_execution import Execution, Json, Object
+from tests.mz_orchestrate.test_execution import Execution, Json, Object, Unit
 from tests.mz_orchestrate.test_execution import execution as execution_fixture
 
 execution = execution_fixture
@@ -252,3 +252,51 @@ def test_invalid_or_unavailable_evidence_is_tracked_separately_from_failed_revie
     assert status["failed_reviews"] == 0
     assert status["cumulative_repairs"] == 0
     assert status["escalations"] == []
+
+
+def _fail_review(execution: Execution, name: str, invariant: str) -> Object:
+    group = execution.group(name)
+    _triage_fail(execution, round_id=str(group["id"]), units=["A_Unit"], invariant_id=invariant)
+    return cast(Object, execution.review(group, code=1, verdict="FAIL"))
+
+
+def _capped_unit(execution: Execution) -> Unit:
+    unit = execution.merge("A_Unit")
+    _fail_review(execution, "g1", "INV-state-1")
+    execution.repair(unit)
+    _fail_review(execution, "g2", "INV-state-1")
+    execution.repair(unit)
+    return unit
+
+
+def test_family_cap_is_reported_on_the_second_failed_repair(execution: Execution) -> None:
+    _capped_unit(execution)
+    err = _fail_review(execution, "g3", "INV-state-1")
+    assert "repair_blocked: family_cap for INV-state-1" in str(err["error"])
+
+
+def test_capped_family_refuses_another_ordinary_repair(execution: Execution) -> None:
+    unit = _capped_unit(execution)
+    _fail_review(execution, "g3", "INV-state-1")
+    err = cast(Object, execution.repair(unit, code=1))
+    assert "repair_blocked: family_cap" in str(err["error"])
+    assert "INV-state-1" in str(err["error"])
+
+
+def test_capped_family_allows_an_explicit_approved_repair(execution: Execution) -> None:
+    unit = _capped_unit(execution)
+    _fail_review(execution, "g3", "INV-state-1")
+    execution.repair(unit, approved=True)
+    status = cast(Object, execution.run("repair-status", "--unit", "A_Unit"))
+    assert status["blocked_families"] == []
+
+
+def test_findings_outside_the_capped_family_follow_the_normal_budget(
+    execution: Execution,
+) -> None:
+    unit = _capped_unit(execution)
+    err = _fail_review(execution, "g3", "INV-other")
+    assert "family_cap" not in str(err["error"])
+    err = cast(Object, execution.repair(unit, code=1))
+    assert "family_cap" not in str(err["error"])
+    assert "review repairs" in str(err["error"])
