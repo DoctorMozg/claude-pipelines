@@ -524,6 +524,50 @@ def _extract_python_symbols(source: str) -> dict[str, dict[str, Any]]:
     return symbols
 
 
+_CONFIG_PAIR_RE = re.compile(r"^\s*[\"']?([\w.\-]+)[\"']?\s*[:=]\s*(\S.*?)\s*,?\s*$")
+
+
+def _config_value(raw: str) -> str:
+    return re.sub(r"\s+#.*$", "", raw).strip().strip("\"'")
+
+
+def _evaluate_config_assumption(base: Object, joined: str) -> Object:
+    """Compare a declared `key: value` against YAML/TOML/JSON-ish text, else ask once."""
+    declared = _CONFIG_PAIR_RE.match(text(base.get("expected")).strip())
+    observed: str | None = None
+    if declared:
+        key = declared.group(1).rsplit(".", 1)[-1]
+        for line in joined.splitlines():
+            found = _CONFIG_PAIR_RE.match(line)
+            if found and found.group(1) == key:
+                observed = _config_value(found.group(2))
+                break
+        if observed is not None and observed == _config_value(declared.group(2)):
+            return base | {
+                "matched": True,
+                "freshness": "current",
+                "reason": "",
+                "mismatch_code": "",
+                "observed": text(base.get("expected")),
+                "requires_semantic_review": False,
+            }
+    if declared and observed is not None:
+        code, shown = "config_value_changed", f"{declared.group(1)}: {observed}"
+    else:
+        # A resolution keyed on the evidence digest settles this without asking again.
+        code, shown = "config_manual_confirm", "no comparable key/value in the config evidence"
+    return base | {
+        "matched": False,
+        "freshness": "needs_check",
+        "reason": "manual_confirm"
+        if code == "config_manual_confirm"
+        else "upstream_contract_changed",
+        "mismatch_code": code,
+        "observed": shown[:400],
+        "requires_semantic_review": True,
+    }
+
+
 def _evaluate_single_assumption(
     unit: Object,
     assumption: Object,
@@ -591,6 +635,20 @@ def _evaluate_single_assumption(
             "evidence": evidence_hashes,
             "evidence_paths": cast(list[Json], ev_paths),
         }
+
+    if kind == "config":
+        return _evaluate_config_assumption(
+            {
+                "assumption_id": aid,
+                "dependency": dep,
+                "subject": subject,
+                "expected": expected,
+                "kind": kind,
+                "evidence": evidence_hashes,
+                "evidence_paths": cast(list[Json], ev_paths),
+            },
+            joined,
+        )
 
     # 2. AST symbol inspection for Python evidence
     sym = py_symbols.get(subject)
@@ -2788,6 +2846,9 @@ def filter_and_serialize_ready_candidates(
                     "hold_reason": "unfinalized_planning_tier",
                     "planning_tier": tier,
                     "action": "wave_checkpoint",
+                    # Candidates only exist once their own dependencies are merged and
+                    # reviewed, so the controller can promote the unit at once.
+                    "auto": True,
                 }
             )
             continue

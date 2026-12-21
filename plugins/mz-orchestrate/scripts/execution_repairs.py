@@ -6,6 +6,7 @@ from typing import cast
 from execution_redact import redact_text
 from execution_state import ExecutionError, Json, Object, Store, obj, strings, text
 
+FAMILY_REPAIR_CAP = 2
 FINAL_FIX_RE = re.compile(r"^FX\d+-\d+(?:_|$)")
 
 
@@ -222,6 +223,9 @@ def record_repair_merge(
             }
         )
         lineage["repair_events"] = events
+        # An approved or re-planned repair is the user's call; the next failure re-evaluates.
+        if approved or spec_changed:
+            lineage["blocked_families"] = cast(list[Json], [])
         _recompute_escalations(ship_bucket)
         return _recompute_escalations(lineage)
 
@@ -384,7 +388,31 @@ def _apply_review_failure_to_bucket(
                 "last_repairs_at_failure": cumulative_repairs,
             }
 
+    # Only the families failing in this review count; a clean round lifts the cap.
+    bucket["blocked_families"] = cast(
+        list[Json],
+        sorted(
+            inv
+            for inv in invariants
+            if _int_field(obj(inv_map.get(inv)), "failed_repairs") >= FAMILY_REPAIR_CAP
+        ),
+    )
     return _recompute_escalations(bucket)
+
+
+def blocked_families(state: Object, units: list[str]) -> list[str]:
+    """Finding families that already failed FAMILY_REPAIR_CAP repairs in the units' lineages."""
+    raw_acct = state.get("repair_accounting")
+    if not isinstance(raw_acct, dict):
+        return []
+    acct = obj(raw_acct)
+    lineages = obj(acct.get("lineages", {}))
+    found: list[str] = []
+    for unit_name in units:
+        rec = lineages.get(resolve_lineage_root(acct, unit_name))
+        if isinstance(rec, dict):
+            found = _unique_append(found, *strings(obj(rec).get("blocked_families", [])))
+    return found
 
 
 def record_review_failure(

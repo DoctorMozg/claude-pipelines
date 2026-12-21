@@ -1859,6 +1859,57 @@ def budget_status(
     return result
 
 
+def budget_overdue(
+    store: Store,
+    *,
+    now_utc: Json = None,
+    clock: BudgetClock | None = None,
+) -> Object:
+    """List running budgets past target from controller timestamps alone (read-only)."""
+    clk = _effective_clock(clock, now_utc)
+    dag = store.dag()
+    state = store.read(dag)
+    units_map = store.units(dag)
+    raw_budgets = state.get("budgets")
+    entries = (
+        obj(raw_budgets.get("entries"), "entries")
+        if isinstance(raw_budgets, dict) and isinstance(raw_budgets.get("entries"), dict)
+        else {}
+    )
+    overdue: list[Json] = []
+    for bid, raw in sorted(entries.items()):
+        entry = obj(raw, bid)
+        if entry.get("status") not in {"active", "paused"} or entry.get("completed_at_utc"):
+            continue
+        unit_id = entry.get("unit")
+        # A unit the controller already closed is not running, whatever the child reported.
+        if (
+            isinstance(unit_id, str)
+            and str(units_map.get(unit_id, {}).get("status") or "pending") != "running"
+        ):
+            continue
+        durations, _ = _compute_entry_durations(
+            store.state_path, bid, entry, clk, mutate_anchor=False
+        )
+        target = float(cast(float, entry["base_target_seconds"])) + _as_float(
+            entry.get("extension_seconds")
+        )
+        active = float(cast(float, durations["active_seconds"]))
+        if active > target:
+            overdue.append(
+                {
+                    "budget_id": bid,
+                    "unit": unit_id,
+                    "review_id": entry.get("review_id"),
+                    "role": entry.get("role"),
+                    "active_seconds": active,
+                    "effective_target_seconds": round(target, 3),
+                    "overrun_seconds": round(active - target, 3),
+                }
+            )
+    return {"overdue": overdue, "count": len(overdue)}
+
+
 def _evaluate_entry_status(
     state_path: Path,
     budget_id: str,

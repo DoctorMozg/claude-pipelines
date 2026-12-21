@@ -716,6 +716,7 @@ def compute_progress_metrics(
     checks_total = len(checks)
     checks_passed = 0
     checks_failed = 0
+    checks_flaky = 0
     verify_duration = 0.0
     fallback_saved = 0.0
     fallback_hits = 0
@@ -724,6 +725,7 @@ def compute_progress_metrics(
         ok = c.get("exit_code") == 0 and not timed_out
         if ok:
             checks_passed += 1
+            checks_flaky += c.get("flaky") is True
         else:
             checks_failed += 1
         dur = c.get("duration_seconds")
@@ -805,6 +807,7 @@ def compute_progress_metrics(
             "checks_total": checks_total,
             "checks_passed": checks_passed,
             "checks_failed": checks_failed,
+            "checks_flaky": checks_flaky,
             "duration_seconds": round(verify_duration, 3),
             "cache_hits": cache_hits,
             "cache_misses": cache_misses,

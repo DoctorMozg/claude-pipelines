@@ -50,7 +50,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - **REGISTRY**: `<PROJECT_ROOT>/.mz/orchestrate/peers.json`, present when sessions are attached.
 - **MAX_QUESTIONS**: 4 interview questions, one AskUserQuestion call. A goal that needs more is too vague to plan; ask the user to narrow it.
 - **MAX_RESEARCHERS**: 4 at once. One per repository or major area keeps each researcher's context small.
-- **MAX_REVIEW_ROUNDS**: 3 in manual mode. Automatic review follows the mode reference's progress rule.
+- **MAX_REVIEW_ROUNDS**: 2 in manual mode. Findings still open after round 2 go into the gate summary, and the /orchestrate compiler fixes them. Automatic review follows the mode reference's progress rule.
 
 ## Core Process
 
