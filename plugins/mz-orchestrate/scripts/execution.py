@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from execution_budget import (
     assess_dag_budgets,
     attach_worker_budget_snapshot,
     budget_extend,
+    budget_overdue,
     budget_policy_command,
     budget_report,
     budget_start,
@@ -28,6 +30,7 @@ from execution_budget import (
 from execution_checks import RETRY_FIELDS, compact_result, run_check
 from execution_final import final_review_scope
 from execution_findings import findings_sync_command, upsert_findings_command
+from execution_gates import gate_policy_command
 from execution_jobs import check_job, retry_status, supervise_check, wait_retry_check
 from execution_metrics import compute_progress_metrics, metrics_command
 from execution_providers import (
@@ -160,6 +163,7 @@ def parser() -> argparse.ArgumentParser:
         "provider-fallback-authorize",
         "provider-fallback-resolve",
         "gate-consolidate",
+        "gate-policy",
         "amendment-record",
         "reconcile-refresh",
         "reconcile-resolve",
@@ -225,6 +229,7 @@ def parser() -> argparse.ArgumentParser:
     b_status.add_argument("--peek", action="store_true")
     b_status.add_argument("--no-lazy-resume", action="store_true")
     b_status.add_argument("--now-utc")
+    b_status.add_argument("--overdue", action="store_true")
     b_sync = commands.add_parser("budget-sync")
     b_sync.add_argument("--worker-state", type=Path, required=True)
     b_assess = commands.add_parser("budget-assess")
@@ -300,6 +305,9 @@ def _record_cli_check_verification_span(
 
 def main() -> int:
     args = parser().parse_args()
+    if args.command in {"check", "check-start", "check-status", "check-supervise"}:
+        # Worker and integration checks must see the same file modes whatever the caller's umask.
+        os.umask(0o022)
     store = Store(args.dag.absolute(), args.state.absolute())
     try:
         store.read()
@@ -433,6 +441,8 @@ def main() -> int:
             output = provider_fallback_resolve(store, read_json(args.request))
         elif args.command == "gate-consolidate":
             output = consolidate_gates_command(store, read_json(args.request))
+        elif args.command == "gate-policy":
+            output = gate_policy_command(store, read_json(args.request))
         elif args.command == "amendment-record":
             output = amendment_record_command(store, read_json(args.request))
         elif args.command == "reconcile-refresh":
@@ -496,6 +506,8 @@ def main() -> int:
                     output = {**output, "budget": b_snap}
         elif args.command == "budget-start":
             output = budget_start(store, read_json(args.request))
+        elif args.command == "budget-status" and args.overdue:
+            output = budget_overdue(store, now_utc=args.now_utc)
         elif args.command == "budget-status":
             output = budget_status(
                 store,

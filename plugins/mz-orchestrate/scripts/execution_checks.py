@@ -4,14 +4,17 @@ import hashlib
 import logging
 import math
 import os
+import re
+import shutil
 import signal
 import stat
 import subprocess
 import tempfile
 from contextlib import ExitStack, suppress
+from fnmatch import fnmatchcase
 from pathlib import Path
 from time import monotonic, time
-from typing import cast
+from typing import IO, cast
 
 from execution_redact import redact_bytes, redact_text
 from execution_retry import (
@@ -39,6 +42,11 @@ from execution_state import (
 
 RETRY_FIELDS = {"retry_launch", "retry_unit", "retry_stage"}
 PROTECTED_FULL_CHECK_TIMEOUT = 7200
+# Only variables that can change a result key the cache; the rest of the environment is noise.
+ENVIRONMENT_NAMES = {"PATH", "VIRTUAL_ENV", "LANG"}
+ENVIRONMENT_PATTERNS = ("LC_*", "*_VERSION")
+LONG_CHECK_SECONDS = 600
+DEFAULT_MIN_FREE_GIB = 5
 
 
 def retry_check(request: Object, worktree: Path) -> RetryCheck | None:
@@ -81,11 +89,25 @@ def check_context(request: Object) -> Object | None:
         return None
     if any(not isinstance(path, str) or not Path(path).is_absolute() for path in extras):
         return None
+    declared = context.get("env", [])
+    if not isinstance(declared, list) or any(not isinstance(name, str) for name in declared):
+        return None
     return context
 
 
-def check_environment_digest() -> str:
-    return digest({key: value for key, value in os.environ.items()})
+def check_environment_digest(context: Object | None = None, *, strict: bool = False) -> str:
+    # Protected verification keeps hashing everything; ordinary checks hash the allowlist.
+    if strict:
+        return digest(dict(os.environ))
+    declared = set(strings(context.get("env", []))) if context is not None else set()
+    return digest(
+        {
+            key: value
+            for key, value in os.environ.items()
+            if key in ENVIRONMENT_NAMES | declared
+            or any(fnmatchcase(key, pattern) for pattern in ENVIRONMENT_PATTERNS)
+        }
+    )
 
 
 def fingerprint(
@@ -99,21 +121,15 @@ def fingerprint(
         "\0"
     )
     paths = sorted({name for name in names if name})
-    index_path = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index"))
+    protected = request.get("retry_launch") is not None
     info: Object = {
-        "worktree": str(worktree),
-        "git_dir": git(worktree, "rev-parse", "--absolute-git-dir"),
-        "common_dir": git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"),
-        "head": git(worktree, "rev-parse", "HEAD"),
-        "index": (
-            git(worktree, "ls-files", "--stage", "-z")
-            if request.get("retry_launch") is not None
-            else file_identity(index_path)
-        ),
-        "files": [file_identity(worktree / name) for name in paths],
+        "tree": git(worktree, "rev-parse", "HEAD^{tree}"),
+        "index": git(worktree, "ls-files", "--stage", "-z"),
+        "files": [file_identity(worktree / name, root=worktree) for name in paths],
         "command": request.get("command"),
+        "retry_failed": request.get("retry_failed"),
         "timeout_seconds": request.get("timeout_seconds"),
-        "environment_digest": environment_digest or check_environment_digest(),
+        "environment_digest": environment_digest or check_environment_digest(context),
         "cache_context": context,
         "extra_inputs": [
             file_identity(Path(path)) for path in strings(context.get("extra_inputs", []))
@@ -121,6 +137,14 @@ def fingerprint(
         if context is not None
         else [],
     }
+    if protected:
+        # Protected receipts stay bound to one checkout and commit; ordinary ones are content-only.
+        info["location"] = {
+            "worktree": str(worktree),
+            "git_dir": git(worktree, "rev-parse", "--absolute-git-dir"),
+            "common_dir": git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+            "head": git(worktree, "rev-parse", "HEAD"),
+        }
     return digest(info)
 
 
@@ -255,6 +279,154 @@ def prepare_osv_tree(worktree: Path, scratch: Path, tree: str) -> Path:
     return source
 
 
+def retry_failed_command(request: Object, retry: RetryCheck | None) -> str | None:
+    declared = request.get("retry_failed")
+    if declared is None:
+        return None
+    require(retry is None, "protected verification cannot declare retry_failed")
+    if not isinstance(declared, dict) or not isinstance(declared.get("command"), str):
+        raise ExecutionError(f"retry_failed must be an object with a command, got {declared!r}")
+    return text(declared["command"], "retry_failed.command")
+
+
+def preflight_floor_gib(request: Object, timeout: int | float) -> float | None:
+    floor = request.get("min_free_gib", DEFAULT_MIN_FREE_GIB)
+    if isinstance(floor, bool) or not isinstance(floor, (int, float)) or floor < 0:
+        raise ExecutionError(f"min_free_gib must be a non-negative number, got {floor!r}")
+    if timeout < LONG_CHECK_SECONDS and request.get("long") is not True:
+        return None
+    return floor
+
+
+def preflight_problem(floor_gib: float, command: str, worktree: Path) -> str | None:
+    free_gib = shutil.disk_usage(worktree).free / 2**30
+    if free_gib < floor_gib:
+        return f"preflight: {free_gib:.1f} GiB free on the worktree disk, need {floor_gib:g} GiB"
+    if not re.search(r"\bdocker\b", command):
+        return None
+    try:
+        info = subprocess.run(["docker", "info"], capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"preflight: docker info could not run: {error}"
+    if info.returncode:
+        return (
+            f"preflight: docker info exited {info.returncode}, the Docker daemon is not answering"
+        )
+    return None
+
+
+def run_command(
+    invocation: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str] | None,
+    output: IO[bytes],
+    timeout: int | float,
+    pass_fds: tuple[int, ...],
+) -> tuple[int, bool]:
+    process = subprocess.Popen(
+        invocation,
+        cwd=cwd,
+        env=env,
+        stdout=output,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        pass_fds=pass_fds,
+    )
+    try:
+        return process.wait(timeout=timeout), False
+    except subprocess.TimeoutExpired:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        output.seek(0, os.SEEK_END)
+        output.write(b"\nexecution: command timed out\n")
+        return 124, True
+
+
+def log_is_intact(receipt: Object) -> bool:
+    try:
+        return file_hash(Path(text(receipt.get("log")))) == receipt.get("log_sha256")
+    except ExecutionError:
+        return False
+
+
+def number(value: Json, default: float = 0.0) -> float:
+    return (
+        float(value) if isinstance(value, int | float) and not isinstance(value, bool) else default
+    )
+
+
+def find_reusable(
+    checks: Object, name: str, before: str
+) -> tuple[str, Object, str] | tuple[None, None, str]:
+    """Return (receipt id, receipt, reason) for a passing receipt with this fingerprint."""
+    previous = checks.get(name)
+    if not isinstance(previous, dict):
+        reason = "no_prior_receipt"
+    elif previous.get("exit_code") != 0:
+        reason = "prior_failed"
+    elif previous.get("cacheable") is not True:
+        reason = "prior_not_cacheable"
+    elif previous.get("fingerprint") != before:
+        reason = "fingerprint_changed"
+    elif not log_is_intact(previous):
+        reason = "log_missing_or_corrupt"
+    else:
+        return name, previous, "exact_fingerprint_match"
+    # Same content under another check ID (another worktree, or staged after candidate).
+    others = [
+        (other, receipt)
+        for other, receipt in checks.items()
+        if other != name
+        and isinstance(receipt, dict)
+        and receipt.get("retry_launch") is None
+        and receipt.get("exit_code") == 0
+        and receipt.get("cacheable") is True
+        and receipt.get("fingerprint") == before
+        and log_is_intact(receipt)
+    ]
+    if not others:
+        return None, None, reason
+    source, receipt = max(others, key=lambda item: number(obj(item[1]).get("finished_at")))
+    return source, obj(receipt), "content_fingerprint_match"
+
+
+def record_reuse(state: Object, name: str, source: str, reason: str, where: Object) -> Object:
+    checks = obj(state["checks"])
+    previous = obj(checks[source])
+    saved = number(previous.get("duration_seconds"))
+    now = time()
+    updated = dict(previous) | {
+        "reused": True,
+        "reuse_count": int(number(previous.get("reuse_count"))) + 1,
+        "time_saved_seconds": number(previous.get("time_saved_seconds")) + saved,
+        "cache_decision": "hit",
+        "cache_reason": reason,
+        "last_reused_at": now,
+    }
+    checks[source] = updated
+    reused = updated | where
+    if source != name:
+        # The copy answers for this check ID; its own counters start from this one reuse.
+        reused |= {"id": name, "reuse_count": 1, "time_saved_seconds": saved}
+    checks[name] = reused
+    raw_decisions = state.get("cache_decisions")
+    decisions: list[Json] = list(raw_decisions) if isinstance(raw_decisions, list) else []
+    decision: Object = {
+        "id": name,
+        "source_id": source,
+        "decision": "hit",
+        "reason": reason,
+        "time_saved_seconds": saved,
+        "fingerprint": updated.get("fingerprint"),
+        "recorded_at": now,
+    }
+    decisions.append(decision | where)
+    state["cache_decisions"] = decisions
+    return {key: value for key, value in reused.items() if key != "command"}
+
+
 def run_check(
     store: Store,
     request: Object,
@@ -269,6 +441,8 @@ def run_check(
     context = check_context(request)
     retry = retry_check(request, worktree)
     timeout = check_timeout(request, retry)
+    rerun_command = retry_failed_command(request, retry)
+    floor = preflight_floor_gib(request, timeout)
     retry_identity = None
     invocation = ["bash", "--noprofile", "--norc", "-c", command]
     if retry is not None:
@@ -291,7 +465,7 @@ def run_check(
         )
         invocation = isolated_retry_command(private_storage(store), invocation)
     directory = log_directory(store, worktree, context)
-    environment = check_environment_digest()
+    environment = check_environment_digest(context, strict=retry is not None)
     inputs = request if retry is None else request | {"timeout_seconds": timeout}
     before = fingerprint(worktree, inputs, context, environment_digest=environment)
     repo = receipt_repo(store, worktree)
@@ -311,75 +485,25 @@ def run_check(
             miss_reason = "no_cache_context"
         elif context is None:
             miss_reason = "incomplete_cache_context"
-        elif not isinstance(previous, dict):
-            miss_reason = "no_prior_receipt"
-        elif previous.get("exit_code") != 0:
-            miss_reason = "prior_failed"
-        elif previous.get("cacheable") is not True:
-            miss_reason = "prior_not_cacheable"
-        elif previous.get("fingerprint") != before:
-            miss_reason = "fingerprint_changed"
         else:
-            try:
-                valid = file_hash(Path(text(previous.get("log")))) == previous.get("log_sha256")
-            except ExecutionError:
-                valid = False
-            if not valid:
-                miss_reason = "log_missing_or_corrupt"
-            else:
-                dur_val = previous.get("duration_seconds")
-                saved_sec = (
-                    float(dur_val)
-                    if isinstance(dur_val, int | float) and not isinstance(dur_val, bool)
-                    else 0.0
+            source, _, miss_reason = find_reusable(obj(state["checks"]), name, before)
+            if source is not None:
+                where: Object = {"worktree": str(worktree), "repo": repo}
+                return record_reuse(state, name, source, miss_reason, where), 0
+    problem = preflight_problem(floor, command, worktree) if floor is not None else None
+    if problem is not None:
+        logging.error("check %s failed preflight: %s", name, problem)
+        failure: Object = {"id": name, "status": "preflight_failed", "message": problem}
+        if lease is not None:
+            with store.edit() as state:
+                job = obj(obj(state["check_jobs"])[name])
+                job.pop("request")
+                job.update(
+                    {"status": "complete", "result": failure, "code": 4, "finished_at": time()}
                 )
-                prev_reuses_val = previous.get("reuse_count", 0)
-                prev_reuses = (
-                    prev_reuses_val
-                    if isinstance(prev_reuses_val, int) and not isinstance(prev_reuses_val, bool)
-                    else 0
-                )
-                prev_saved_val = previous.get("time_saved_seconds", 0.0)
-                prev_saved = (
-                    float(prev_saved_val)
-                    if isinstance(prev_saved_val, int | float)
-                    and not isinstance(prev_saved_val, bool)
-                    else 0.0
-                )
-                now_ts = time()
-                updated_prev = dict(previous)
-                updated_prev.update(
-                    {
-                        "reused": True,
-                        "reuse_count": prev_reuses + 1,
-                        "time_saved_seconds": prev_saved + saved_sec,
-                        "cache_decision": "hit",
-                        "cache_reason": "exact_fingerprint_match",
-                        "last_reused_at": now_ts,
-                    }
-                )
-                obj(state["checks"])[name] = updated_prev
-                raw_decisions = state.get("cache_decisions")
-                decisions_list: list[Json] = (
-                    list(raw_decisions) if isinstance(raw_decisions, list) else []
-                )
-                decisions_list.append(
-                    {
-                        "id": name,
-                        "worktree": str(worktree),
-                        "repo": repo,
-                        "decision": "hit",
-                        "reason": "exact_fingerprint_match",
-                        "time_saved_seconds": saved_sec,
-                        "fingerprint": before,
-                        "recorded_at": now_ts,
-                    }
-                )
-                state["cache_decisions"] = decisions_list
-                return {key: value for key, value in updated_prev.items() if key != "command"}, 0
+        return failure, 4
     descriptor, log_name = tempfile.mkstemp(prefix="check-", suffix=".log", dir=directory)
     log = Path(log_name)
-    timed_out = False
     osv_tree = (
         text(retry_identity["tree"]) if retry_identity and retry and retry.stage == "osv" else None
     )
@@ -399,24 +523,29 @@ def run_check(
             )
             check_root = prepare_osv_tree(worktree, scratch, osv_tree)
             check_env = os.environ | {"UV_PROJECT_ENVIRONMENT": str(scratch / "venv")}
-        process = subprocess.Popen(
+        fds = () if lease is None or retry is not None else (lease[0],)
+        exit_code, timed_out = run_command(
             invocation,
             cwd=check_root,
             env=check_env,
-            stdout=raw_output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-            pass_fds=() if lease is None or retry is not None else (lease[0],),
+            output=raw_output,
+            timeout=timeout,
+            pass_fds=fds,
         )
-        try:
-            exit_code = process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            exit_code = 124
-            raw_output.write(b"\nexecution: command timed out\n")
+        first_exit_code: int | None = None
+        if rerun_command is not None and exit_code != 0 and not timed_out:
+            first_exit_code = exit_code
+            raw_output.seek(0, os.SEEK_END)
+            raw_output.write(b"\nexecution: rerunning failed tests\n")
+            raw_output.flush()
+            exit_code, timed_out = run_command(
+                ["bash", "--noprofile", "--norc", "-c", rerun_command],
+                cwd=check_root,
+                env=check_env,
+                output=raw_output,
+                timeout=timeout,
+                pass_fds=fds,
+            )
         if osv_tree is not None:
             try:
                 verify_osv_tree(check_root, osv_tree)
@@ -460,12 +589,19 @@ def run_check(
         "fingerprint_error": fingerprint_error,
         "exit_code": exit_code,
         "timed_out": timed_out,
-        "cacheable": context is not None and before == after and exit_code == 0,
+        "cacheable": context is not None
+        and before == after
+        and exit_code == 0
+        and first_exit_code is None,
         "log": str(log),
         "log_sha256": file_hash(log),
         "tail": cast(list[Json], tail),
         "reused": False,
     }
+    if first_exit_code is not None:
+        receipt["first_exit_code"] = first_exit_code
+        if exit_code == 0:
+            receipt["flaky"] = True
     if retry is None:
         receipt.update(
             {

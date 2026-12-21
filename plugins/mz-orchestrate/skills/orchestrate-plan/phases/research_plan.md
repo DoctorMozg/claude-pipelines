@@ -106,7 +106,7 @@ Before each dispatch, run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` after t
 
 1. `VERDICT: FAIL` with another permitted revision: resume the planner with SendMessage, or dispatch it again with the Step 4 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Lint again as in Step 4, add 1 to `review_round`, and repeat from 1. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode follows the mode reference's progress rule. When the same `Critical:` finding comes back a second time, use the compact advisor consult unless disabled.
 
-1. `VERDICT: FAIL` with no permitted revision: set `Status: blocked` and list the remaining `Critical:` findings and the next check in `what_remains`. Preserve the plan, DAG and review for correction.
+1. `VERDICT: FAIL` with no permitted revision: in manual mode, list the open `Critical:` findings in the gate summary and go to the plan gate; the `/orchestrate` compiler fixes them. Otherwise set `Status: blocked` and list them and the next check in `what_remains`. Preserve the plan, DAG and review for correction.
 
 When a finding is accepted and fixed, add a `- (review) WHEN … → … — WHY …` line under `## Lessons` in state for findings a later plan should avoid.
 

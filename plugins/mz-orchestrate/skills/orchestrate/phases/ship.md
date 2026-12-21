@@ -144,10 +144,14 @@ Under `pr`, a naturalized `pr.md` must exist for the current tip. Write `<SHIP>/
 
 **State**: before Surface 1, `what_remains: ["awaiting approval: shipment gate <s>"]`.
 
+Under `local` delivery, first run `EXEC gate-policy` (`kind: final_land`, `push: false`, with the fast-forward, checks and open-Critical facts): on `auto`, take the **Approve**, `local` path below without asking and log it as run.md Step 5 says. A `pr` shipment always asks. Open the gate with `EXEC gate-policy` `{"op": "open", ...}` and batch it with other open gates (`EXEC gate-consolidate`); put the deferred findings of this shipment in it, and start the message with a one-line summary.
+
 **Surface 1.** Emit as a chat message, through `mcp__t3-code__send_to_user` under `host: t3`, as `<PLUGIN_ROOT>/shared/approval-gate.md` says:
 
 ```text
 ## Shipment gate: <s>
+
+<one line: what ships, where, checks and open items>
 
 <verbatim contents of <SHIP>/gate.md>
 
@@ -182,6 +186,7 @@ Run once every shipment in `dag.sh DAG ship-list` is `open`, `landed`, `merged`,
 - **Deferred findings**: run `EXEC findings-sync` so `<TASK_DIR>/deferred.md`, `<PROJECT_ROOT>/.mz/reports/<task_name>_deferred.md`, `<PROJECT_ROOT>/.mz/reports/deferred.md` (repository-wide deferred ledger across runs) and `<TASK_DIR>/settled.md` reflect the final `findings` state in `execution.json`. Include every line of `<TASK_DIR>/deferred.md`, grouped by class, each with location, trigger, impact, who deferred it and why. `<PROJECT_ROOT>/.mz/reports/<task_name>_deferred.md` carries a one-line heading naming the run so it can be handed to `/build`, `/debug` or `/orchestrate-plan` as its own task. Write `None.` when nothing was deferred.
 - **Concerns**: what workers raised in `DONE_WITH_CONCERNS` results.
 - **Kept branches**: failed attempts whose branches and worktrees stay for inspection.
+- **Auto-decided gates**, when present: one line per `auto_decisions` entry in `execution.json` (and per automatic-mode decision): the gate kind, unit, the `rule` that decided it and its `reason`. Write `None.` otherwise.
 - **Automatic decisions**, when present: the mode, gate outcomes, revised scope, evidence and any unresolved blocker.
 
 Clean up only landed shipments, after all of them: `integrate.sh cleanup <repo> <worktree> <integration_branch> <start_branch>` when the tip is unchanged and the worktree is clean, otherwise keep it and say why. Worktrees of `open` shipments stay, because restack and feedback need them.

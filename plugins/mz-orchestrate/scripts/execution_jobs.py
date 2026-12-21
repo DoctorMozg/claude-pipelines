@@ -136,7 +136,7 @@ def check_job(store: Store, request: Object, *, start: bool) -> tuple[Object, in
         raise ExecutionError("check worktree must be a repository root")
     context = check_context(request)
     directory = log_directory(store, worktree, context)
-    current_environment = check_environment_digest()
+    current_environment = check_environment_digest(context, strict=retry is not None)
     lock_path = check_lock(directory, name)
     with lock_path.open("a") as lock:
         try:
@@ -189,7 +189,7 @@ def check_job(store: Store, request: Object, *, start: bool) -> tuple[Object, in
                     "log_sha256"
                 ):
                     raise ExecutionError("durable check log changed", 3)
-                return result | {"status": "complete"}, code
+                return {"status": "complete"} | result, code
         if not owned:
             return {"id": name, "status": "running"} | protected_job_fields(job), 0
         if not start:

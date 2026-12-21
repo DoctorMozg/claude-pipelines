@@ -191,7 +191,7 @@ def test_other_role_boundary_drift_and_retained_scoped_repair_design_skips(
     # Reject unknown role in review-result
     bad_role_ev = execution.evidence(
         g2,
-        roles=["code", "design", "style_police"],
+        roles=["code", "style_police"],
         size_reviewed=True,
     )
     bad_role_res = cast(

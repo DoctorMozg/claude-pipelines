@@ -298,6 +298,14 @@ def test_m4_and_m5_rolling_wave_blocks_preliminary_activates_parallel_and_promot
     ready_pre_ckpt = cast(list[Object], _run_exec_any(dag_path, state_path, "ready"))
     assert [str(u["id"]) for u in ready_pre_ckpt] == ["U4_Parallel_Export"]
 
+    # U2's only dependency is merged and reviewed, so the hold is auto-promotable; U3 is not listed.
+    pre_held = cast(
+        list[Object], _run_exec(dag_path, state_path, "ready", "--include-held")["held"]
+    )
+    assert [(h["unit"], h["action"], h["auto"]) for h in pre_held] == [
+        ("U2_Wave2_Service", "wave_checkpoint", True)
+    ]
+
     # 3. Bounded wave-checkpoint checks contracts, ownership, verification, ordering,
     #    refreshes U2's spec to compute_step_one, promotes U2 -> finalized and U3 -> partial,
     #    and emits a compact report!

@@ -240,6 +240,7 @@ class Execution:
             data["size_review"] = size_review
         if "repair_scope" in group:
             data["repair_scope"] = group["repair_scope"]
+            data["roles"] = ["code"]
         return self.request(f"{group['id']}-evidence", data | overrides)
 
     def review(self, group: Object, code: int = 0, **overrides: Json) -> Json:
@@ -744,9 +745,9 @@ def test_failed_group_repair_replaces_receipt_and_reviews_original_plus_fix(
         "paths": ["src/A_Unit/fix.txt", "src/A_Unit/value.txt"],
         "intervening_merges": affected,
     }
-    execution.review(repaired, code=3, repair_scope=None)
+    execution.review(repaired, code=3, repair_scope={"paths": ["elsewhere.py"]})
     assert ready_ids(execution) == []
-    execution.review(repaired)
+    execution.review(repaired, roles=["code"])
     assert ready_ids(execution) == ["B_Unit"]
 
 
@@ -1003,12 +1004,59 @@ class TestRepairReviewRoles:
         execution.review(group, roles=["code"], design_skipped="repair changed no interface")
         assert ready_ids(execution) == ["B_Unit"]
 
-    def test_repair_still_needs_design_review_without_a_skip_reason(
+    def test_repair_default_roles_are_code_only(self, execution: Execution) -> None:
+        group = self.repaired_group(execution)
+        execution.review(group, roles=["code"])
+        assert ready_ids(execution) == ["B_Unit"]
+
+    def test_repair_refuses_design_role_without_a_change_reason(self, execution: Execution) -> None:
+        group = self.repaired_group(execution)
+        execution.review(group, code=4, roles=["code", "design"])
+        assert ready_ids(execution) == []
+
+    def test_repair_with_interface_change_requires_design_and_reason(
         self, execution: Execution
     ) -> None:
         group = self.repaired_group(execution)
-        execution.review(group, code=4, roles=["code"], design_skipped=" ")
-        assert ready_ids(execution) == []
+        execution.review(group, code=4, roles=["code"], interface_changed=True)
+        execution.review(
+            group, code=4, roles=["code"], design_changed=True, design_reason="two\nlines"
+        )
+        execution.review(
+            group, roles=["code", "design"], interface_changed=True, design_reason="new arg"
+        )
+        assert ready_ids(execution) == ["B_Unit"]
+
+    def test_repair_evidence_without_repair_scope_takes_the_groups(
+        self, execution: Execution
+    ) -> None:
+        group = self.repaired_group(execution)
+        path = execution.evidence(group, roles=["code"])
+        data = json.loads(path.read_text())
+        del data["repair_scope"]
+        path.write_text(json.dumps(data))
+        execution.run("review-result", "--group", str(group["id"]), "--evidence", path)
+        assert ready_ids(execution) == ["B_Unit"]
+
+    def test_repair_review_refuses_paths_beyond_the_repair(self, execution: Execution) -> None:
+        group = self.repaired_group(execution)
+        out = cast(
+            Object,
+            execution.review(
+                group,
+                code=4,
+                roles=["code"],
+                reviewed_paths=["src/A_Unit/fix.txt", "src/B_Unit/other.py"],
+            ),
+        )
+        assert "src/B_Unit/other.py" in str(out["error"])
+        execution.review(
+            group,
+            roles=["code"],
+            reviewed_paths=["src/A_Unit/fix.txt", "src/B_Unit/other.py"],
+            affected_callers=["src/B_Unit/other.py"],
+        )
+        assert ready_ids(execution) == ["B_Unit"]
 
     def test_first_review_cannot_skip_design(self, execution: Execution) -> None:
         execution.merge("A_Unit")
