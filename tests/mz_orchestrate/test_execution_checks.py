@@ -196,6 +196,21 @@ def run_check(execution: Execution, request: Object, *, code: int = 0) -> Object
     return cast(Object, execution.run("check", "--request", path, code=code))
 
 
+@pytest.mark.parametrize("caller_umask", [0o002, 0o077])
+def test_check_runs_under_fixed_umask_whatever_the_caller_has(
+    execution: Execution, caller_umask: int
+) -> None:
+    request = check_request(execution, cacheable=False)
+    request["command"] = 'test "$(umask)" = 0022'
+    previous = os.umask(caller_umask)
+    try:
+        result = run_check(execution, request)
+    finally:
+        os.umask(previous)
+
+    assert result["exit_code"] == 0
+
+
 @pytest.mark.parametrize("exit_code", [0, 1])
 def test_compact_check_retains_full_log_and_repository_timing(
     execution: Execution, exit_code: int
