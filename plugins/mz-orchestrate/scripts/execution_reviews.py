@@ -12,6 +12,8 @@ from typing import Any, cast
 from execution_budget import summarize_review_group_budgets_from_state
 from execution_findings import maybe_sync_finding_artifacts, record_user_deferrals
 from execution_repairs import (
+    FAMILY_REPAIR_CAP,
+    blocked_families,
     record_invalid_evidence,
     record_repair_merge,
     record_review_failure,
@@ -322,6 +324,14 @@ def build_merge(state: Object, unit: Object, receipt: RetryMerge, *, protected: 
                 worktree, previous_commit, parent
             ):
                 raise ExecutionError("repair does not descend from the recorded merge", 3)
+            capped = blocked_families(state, [name])
+            if capped and not receipt.approved and unit_digest(unit) == existing.get("spec_digest"):
+                raise ExecutionError(
+                    f"repair_blocked: family_cap for {', '.join(capped)}; {name} already failed "
+                    f"{FAMILY_REPAIR_CAP} repairs of it. Take it to the out-of-plan gate: "
+                    "Defer the remaining variants or Re-plan the unit",
+                    1,
+                )
             attempts = [*attempts, commit]
             if receipt.approved:
                 approved_repairs += 1
@@ -648,7 +658,45 @@ def design_batch_valid(batch: Object, units: list[str], artifacts: set[Path]) ->
         raise ExecutionError("batched review is missing its code review artifact", 4)
 
 
+def repair_review_roles(group: Object, evidence: Object) -> set[str]:
+    """Roles a repair-group review must carry; a repair is checked by code review alone."""
+    # Size findings are checked through the size_review artifacts, not a role.
+    changed = evidence.get("interface_changed") is True or evidence.get("design_changed") is True
+    roles = set(strings(evidence.get("roles", [])))
+    if changed:
+        reason = evidence.get("design_reason")
+        if not isinstance(reason, str) or not reason.strip() or "\n" in reason.strip():
+            raise ExecutionError(
+                "interface_changed/design_changed needs a one-line design_reason", 4
+            )
+        return {"code", "design"}
+    if "design" in roles or "design_batch" in evidence:
+        raise ExecutionError(
+            "design review is refused on a repair group unless interface_changed or "
+            "design_changed is true with a design_reason",
+            4,
+        )
+    return {"code"}
+
+
+def repair_reviewed_paths_valid(group: Object, evidence: Object) -> None:
+    reviewed = evidence.get("reviewed_paths")
+    if reviewed is None:
+        return
+    allowed = set(strings(obj(group.get("repair_scope")).get("repair_paths", [])))
+    allowed |= set(strings(evidence.get("affected_callers", [])))
+    extra = sorted(set(strings(reviewed)) - allowed)
+    if extra:
+        raise ExecutionError(
+            f"repair review covers paths beyond the repair: {', '.join(extra)}; "
+            "review only repair_paths and named affected_callers",
+            4,
+        )
+
+
 def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
+    if group.get("repair_scope") is not None and "repair_scope" not in evidence:
+        evidence["repair_scope"] = group["repair_scope"]
     for key in ("base", "head", "units", "repair_scope"):
         if evidence.get(key) != group.get(key):
             raise ExecutionError(f"review evidence {key} does not match snapshot", 3)
@@ -661,18 +709,19 @@ def review_artifacts_valid(group: Object, evidence: Object) -> set[Path]:
         raise ExecutionError("required review isolation unavailable", 4)
     required = {"code", "design"}
     skipped = evidence.get("design_skipped")
-    if isinstance(skipped, str) and skipped.strip():
-        if evidence.get("interface_changed") is True or evidence.get("design_changed") is True:
-            raise ExecutionError(
-                "design review cannot be skipped when interface or design changed", 4
-            )
-        # A repair that changed no interface is checked by code review alone.
-        if group.get("repair_scope") is not None:
-            required = {"code"}
+    if (
+        isinstance(skipped, str)
+        and skipped.strip()
+        and (evidence.get("interface_changed") is True or evidence.get("design_changed") is True)
+    ):
+        raise ExecutionError("design review cannot be skipped when interface or design changed", 4)
     submitted_roles = strings(evidence.get("roles", []))
     unknown_roles = sorted(set(submitted_roles) - ALLOWED_GROUP_ROLES)
     if unknown_roles:
         raise ExecutionError(f"unsupported review role(s): {', '.join(unknown_roles)}", 4)
+    if group.get("repair_scope") is not None:
+        repair_reviewed_paths_valid(group, evidence)
+        required = repair_review_roles(group, evidence)
     if not required.issubset(submitted_roles) or set(strings(evidence.get("coverage", []))) != set(
         strings(group.get("units"))
     ):
@@ -807,6 +856,13 @@ def review_result(store: Store, name: str, evidence: Object) -> Object:
                     for unit in strings(group.get("units"))
                     for merge in [obj(merges.get(unit))]
                 )
+                capped = blocked_families(state, strings(group.get("units")))
+                if capped:
+                    group["repair_blocked"] = "family_cap"
+                    group["blocked_families"] = cast(list[Json], capped)
+                    failure = ExecutionError(
+                        f"{failure}; repair_blocked: family_cap for {', '.join(capped)}", 1
+                    )
                 esc_suffix = f"; escalations: {', '.join(escalations)}" if escalations else ""
                 error = ExecutionError(
                     f"{failure}; repairs left: {left} (0 means the out-of-plan gate){esc_suffix}",
