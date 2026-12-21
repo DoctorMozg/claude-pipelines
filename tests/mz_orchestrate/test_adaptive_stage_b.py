@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from tests.mz_orchestrate.test_execution import SCRIPT, Json, Object
 
 SCRIPTS_DIR = SCRIPT.parent
@@ -1137,3 +1139,44 @@ def test_m2_m3_stacked_shipment_parent_sync_dispatch_auto_refresh_and_transitive
     # Now U2_Api is ready in S2_Stacked_Api, and U3_Sdk was NOT transitively marked stale!
     ready_now = cast(list[Object], _run_exec_any(dag_path, state_path, "ready"))
     assert [str(u["id"]) for u in ready_now] == ["U2_Api"]
+
+
+def _config_assumption(expected: str, evidence: str) -> Object:
+    return {
+        "id": "A1",
+        "dependency": "U1",
+        "subject": "retries",
+        "expected": expected,
+        "kind": "config",
+        "evidence_paths": [evidence],
+    }
+
+
+@pytest.fixture
+def config_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
+    (tmp_path / "app.yaml").write_text("name: demo\nretries: 3  # per call\n")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("expected", "freshness", "code"),
+    [
+        ("retries = 3", "current", ""),
+        ("retries: 5", "needs_check", "config_value_changed"),
+        ("timeout: 9", "needs_check", "config_manual_confirm"),
+        ("retries should stay small", "needs_check", "config_manual_confirm"),
+    ],
+)
+def test_config_assumption_compares_declared_value_or_asks_for_confirmation(
+    config_worktree: Path, expected: str, freshness: str, code: str
+) -> None:
+    from execution_reconcile import _evaluate_single_assumption
+
+    result = _evaluate_single_assumption(
+        {"id": "U2"}, _config_assumption(expected, "app.yaml"), config_worktree
+    )
+
+    assert (result["freshness"], result["mismatch_code"]) == (freshness, code)
+    if code == "config_manual_confirm":
+        assert result["reason"] == "manual_confirm"

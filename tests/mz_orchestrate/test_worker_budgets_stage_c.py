@@ -564,3 +564,48 @@ def test_m10_reviewer_budget_coverage_gate_and_shipment_focus_preservation(
     assert rev_budgets["reviewer_count"] == 2
     assert rev_budgets["over_budget_reviewers"] == [f"review:{gid}:code:round:1"]
     assert ready_ids(execution) == ["B_Unit"]
+
+
+class TestControllerSideOverdue:
+    """Overdue flags come from the controller's own start time, without any child report."""
+
+    @pytest.fixture
+    def started(self, tmp_path: Path) -> tuple[Path, Store, eb.FakeClock]:
+        dag_path, _state, store = _make_dag(tmp_path)
+        clock = eb.FakeClock(utc_epoch=1_800_000_000.0, process_token="overdue-proc")
+        eb.budget_start(store, {"unit": "u-main"}, clock=clock)
+        return dag_path, store, clock
+
+    def test_running_unit_is_listed_only_after_its_target(
+        self, started: tuple[Path, Store, eb.FakeClock]
+    ) -> None:
+        _dag_path, store, clock = started
+        clock.advance(60.0)
+        assert eb.budget_overdue(store, clock=clock)["count"] == 0
+
+        clock.advance(40 * 60.0)
+        report = eb.budget_overdue(store, clock=clock)
+
+        assert report["count"] == 1
+        item = cast(list[dict[str, Any]], report["overdue"])[0]
+        assert item["unit"] == "u-main"
+        assert item["overrun_seconds"] > 0
+
+    def test_completed_budget_or_closed_unit_is_not_overdue(
+        self, started: tuple[Path, Store, eb.FakeClock]
+    ) -> None:
+        dag_path, store, clock = started
+        clock.advance(40 * 60.0)
+        dag = json.loads(dag_path.read_text(encoding="utf-8"))
+        dag["units"][0]["status"] = "done"
+        dag_path.write_text(json.dumps(dag), encoding="utf-8")
+
+        assert eb.budget_overdue(store, clock=clock)["count"] == 0
+
+    def test_cli_flag_reports_overdue(self, started: tuple[Path, Store, eb.FakeClock]) -> None:
+        dag_path, store, clock = started
+        late = eb.format_utc_timestamp(clock.utc_epoch() + 40 * 60.0)
+
+        out = _run_exec(dag_path, store.state_path, "budget-status", "--overdue", "--now-utc", late)
+
+        assert out["count"] == 1
