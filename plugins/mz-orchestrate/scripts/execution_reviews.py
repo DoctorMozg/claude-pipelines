@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from execution_budget import summarize_review_group_budgets_from_state
 from execution_findings import maybe_sync_finding_artifacts, record_user_deferrals
+from execution_gates import withheld_by_gates
 from execution_repairs import (
     FAMILY_REPAIR_CAP,
     blocked_families,
@@ -1123,13 +1124,27 @@ def ready_command(
                 if mutated:
                     store.save_locked(loaded_state)
 
+    gated = withheld_by_gates(loaded_state)
+    withheld = [name for name in map(_unit_id, filtered) if name in gated]
+    filtered = [unit for unit in filtered if _unit_id(unit) not in gated]
+    pending_gates = cast(list[Json], loaded_state.get("pending_gates") or [])
+    if withheld:
+        logging.warning(
+            "ready: %s wait behind %d pending gate(s)", ", ".join(withheld), len(pending_gates)
+        )
     if include_held:
         return {
             "ready": filtered,
             "held": cast(list[Json], held),
             "auto_refreshed": cast(list[Json], refreshed_ids),
+            "pending_gates": pending_gates,
+            "gated": cast(list[Json], withheld),
         }
     return filtered
+
+
+def _unit_id(unit: Json) -> str:
+    return str(obj(unit).get("id"))
 
 
 def _compute_ready_raw(

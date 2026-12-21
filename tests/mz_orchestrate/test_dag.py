@@ -427,6 +427,42 @@ class TestStrays:
         assert result.returncode == 3, result.stderr
         assert result.stdout.splitlines() == [f"gate: {reason}"]
 
+    def test_test_and_fixture_files_stand_past_the_caps(self, strays: Strays) -> None:
+        scope = "90\ttests/test_a.py\n40\ttests/fixtures/in.json\n5\tsrc/c/x.snap\n7\tREADME.md\n"
+        result = strays(scope)
+        assert result.returncode == 0, result.stderr
+        assert len(result.stdout.splitlines()) == 4
+
+    def test_the_caps_still_count_the_files_that_are_not_tests(self, strays: Strays) -> None:
+        result = strays("1\ttests/test_a.py\n1\ta\n1\tb\n1\tc\n")
+        assert result.stdout.splitlines() == ["gate: 3 files outside owns, more than 2"]
+
+    @pytest.mark.parametrize(
+        ("scope", "reason"),
+        [
+            ("-\ttests/fixtures/logo.png\n", "tests/fixtures/logo.png is binary"),
+            (
+                "3\ttests/fixtures/uv.lock\n",
+                "tests/fixtures/uv.lock is a lockfile or migration",
+            ),
+            (
+                "3\ttests/migrations/0002_add.py\n",
+                "tests/migrations/0002_add.py is a lockfile or migration",
+            ),
+            (
+                "3\tsrc/b/test_b.py\n",
+                "src/b/test_b.py is owned by B_Unit, which can run in parallel",
+            ),
+        ],
+        ids=["binary", "lockfile", "migration", "parallel-owner"],
+    )
+    def test_a_risky_test_path_still_goes_to_the_gate(
+        self, strays: Strays, scope: str, reason: str
+    ) -> None:
+        result = strays(scope)
+        assert result.returncode == 3, result.stderr
+        assert result.stdout.splitlines() == [f"gate: {reason}"]
+
     def test_a_skipped_parallel_owner_no_longer_blocks(self, run: Run, strays: Strays) -> None:
         run("skip", "B_Unit")
         assert strays("2\tsrc/b/x.py\n").returncode == 0

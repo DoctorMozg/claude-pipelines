@@ -72,7 +72,7 @@ Check the repair scope before every repair dispatch:
 
 - When the failed `review-result` reports `repair_blocked: family_cap`, the named finding family already failed two repairs. Do not dispatch a repair. Go to the out-of-plan gate with reason `family cap` and offer **Defer** (the remaining variants, with a named follow-up) or **Re-plan**, not **Retry**. Findings outside that family keep the normal budget. The helper refuses the repaired merge unless the spec changed or `--approved-repair` is passed.
 
-- Read the repairs left that the failed `review-result` reports. At 0, go to the out-of-plan gate with reason `repair budget spent` instead of dispatching; the helper refuses a third repaired merge unless the user picked Retry there. The gate lists the blocking findings so the user can pick **Defer** instead.
+- Read the repairs left that the failed `review-result` reports. At 0, run `EXEC gate-policy` (`kind: narrow_repair`): on `auto`, dispatch one extra repair and record its merge with `--approved-repair`. Otherwise go to the out-of-plan gate with reason `repair budget spent` instead of dispatching; the helper refuses a third repaired merge unless the user picked Retry there. The gate lists the blocking findings so the user can pick **Defer** instead.
 
 - After the repaired merge, read the new `size_alerts` from `record-merge`. A repair that raises a new alert goes to the out-of-plan gate with reason `repair grew the unit` and the alerts, before the group is reviewed again.
 

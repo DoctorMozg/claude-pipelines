@@ -30,6 +30,7 @@ from execution_budget import (
 from execution_checks import RETRY_FIELDS, compact_result, run_check
 from execution_final import final_review_scope
 from execution_findings import findings_sync_command, upsert_findings_command
+from execution_gates import gate_policy_command
 from execution_jobs import check_job, retry_status, supervise_check, wait_retry_check
 from execution_metrics import compute_progress_metrics, metrics_command
 from execution_providers import (
@@ -162,6 +163,7 @@ def parser() -> argparse.ArgumentParser:
         "provider-fallback-authorize",
         "provider-fallback-resolve",
         "gate-consolidate",
+        "gate-policy",
         "amendment-record",
         "reconcile-refresh",
         "reconcile-resolve",
@@ -439,6 +441,8 @@ def main() -> int:
             output = provider_fallback_resolve(store, read_json(args.request))
         elif args.command == "gate-consolidate":
             output = consolidate_gates_command(store, read_json(args.request))
+        elif args.command == "gate-policy":
+            output = gate_policy_command(store, read_json(args.request))
         elif args.command == "amendment-record":
             output = amendment_record_command(store, read_json(args.request))
         elif args.command == "reconcile-refresh":

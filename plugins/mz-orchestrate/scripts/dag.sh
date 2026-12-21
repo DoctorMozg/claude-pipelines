@@ -54,6 +54,10 @@ ship_keys='branch base_branch pr_number pr_url landed diff_lines note'
 # How far a unit may edit outside its owns without the owner's approval.
 STRAY_MAX_FILES=2
 STRAY_MAX_LINES=20
+# Test, fixture and snapshot files outside owns skip those caps. Keep both patterns equal to the ones in
+# execution_gates.py; a test compares them.
+STRAY_TEST_PATHS='(^|/)(tests?|__tests__|fixtures?|testdata|golden|snapshots|__snapshots__)/|(^|/)test_[^/]*$|_test\.[^/]*$|\.(test|spec)\.[^/]*$|\.(snap|golden)$|(^|/)conftest\.py$'
+STRAY_PROTECTED_PATHS='(^|/)(migrations?|alembic)/|(^|/)([^/]+\.lock|package-lock\.json|pnpm-lock\.yaml|go\.sum)$'
 
 # Shared jq definitions. A glob's literal prefix is everything before its first wildcard; two
 # globs may overlap when one prefix starts with the other, which errs toward reporting a clash.
@@ -386,24 +390,26 @@ fits)
   ;;
 strays)
   # Reads integrate.sh scope output on stdin and decides whether a unit's edits outside its owns stand.
-  # A small edit is accepted; exit 3 with one "gate: <reason>" line each sends the unit to the owner gate.
+  # A small edit is accepted, and test, fixture and snapshot files outside the caps too; exit 3 with one
+  # "gate: <reason>" line each sends the unit to the owner gate.
   [ $# -eq 1 ] || usage
   require_unit "$1"
   out=$(jq -nrR --arg id "$1" --argjson max_files "$STRAY_MAX_FILES" --argjson max_lines "$STRAY_MAX_LINES" \
-    --slurpfile d "$dag" "$lib"'
+    --slurpfile d "$dag" --arg test_paths "$STRAY_TEST_PATHS" --arg protected_paths "$STRAY_PROTECTED_PATHS" "$lib"'
     [inputs | select(length > 0) | capture("^(?<n>[0-9]+|-)\t(?<file>.+)$") // error("bad scope line: \(.)")] as $s
     | $d[0] as $g
     | ($g.units | map({key: .id, value: .}) | from_entries) as $by
     | ($g | deps) as $dd
     | $by[$id] as $u
+    | ([$s[] | select(.file | test($test_paths) | not)]) as $capped
     # A unit that runs before or after this one is ordered with it; any other change unit may run in parallel.
     | ([$g.units[] | select(.kind == "change" and .id != $id and .repo == $u.repo and (.status // "pending") != "skipped")
         | .id as $o | select(($o | IN(closure($dd; $id)[])) or ($id | IN(closure($dd; $o)[])) | not)]) as $parallel
     | ([$s[] | select(.n == "-") | "\(.file) is binary"]
-       + (if ($s | length) > $max_files then ["\($s | length) files outside owns, more than \($max_files)"] else [] end)
-       + ([$s[] | select(.n != "-") | .n | tonumber] | add // 0
+       + (if ($capped | length) > $max_files then ["\($capped | length) files outside owns, more than \($max_files)"] else [] end)
+       + ([$capped[] | select(.n != "-") | .n | tonumber] | add // 0
           | if . > $max_lines then ["\(.) changed lines outside owns, more than \($max_lines)"] else [] end)
-       + [$s[] | .file | select(test("(^|/)(migrations?|alembic)/|(^|/)([^/]+\\.lock|package-lock\\.json|pnpm-lock\\.yaml|go\\.sum)$"))
+       + [$s[] | .file | select(test($protected_paths))
           | "\(.) is a lockfile or migration"]
        + [$s[] | .file as $f | $parallel[] | .id as $o | owns_list[] | select(overlaps($f; .))
           | "\($f) is owned by \($o), which can run in parallel"]) as $why
