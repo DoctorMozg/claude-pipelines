@@ -13,7 +13,7 @@ from typing import cast
 
 import pytest
 
-from tests.mz_orchestrate.test_execution import SCRIPT, Execution, Object, ready_ids
+from tests.mz_orchestrate.test_execution import SCRIPT, Execution, Json, Object, ready_ids
 from tests.mz_orchestrate.test_execution import execution as execution_fixture
 
 execution = execution_fixture
@@ -267,7 +267,6 @@ def test_incomplete_cache_context_cannot_reuse(execution: Execution, context: Ob
         "toolchain",
         "extra",
         "command",
-        "head",
     ],
 )
 def test_changed_check_input_forces_execution(execution: Execution, mutation: str) -> None:
@@ -289,7 +288,7 @@ def test_changed_check_input_forces_execution(execution: Execution, mutation: st
     elif mutation == "index":
         execution.git("update-index", "--chmod=+x", "base.txt")
     elif mutation == "environment":
-        execution.env["EXECUTION_TEST_INPUT"] = "changed"
+        execution.env["EXECUTION_TEST_VERSION"] = "changed"
     elif mutation == "toolchain":
         request["cache_context"] = {
             "complete": True,
@@ -298,20 +297,87 @@ def test_changed_check_input_forces_execution(execution: Execution, mutation: st
         }
     elif mutation == "extra":
         extra.write_text("changed")
-    elif mutation == "command":
-        request["command"] = str(request["command"]) + "; printf different"
     else:
-        execution.git("commit", "--allow-empty", "-q", "-m", "new head")
+        request["command"] = str(request["command"]) + "; printf different"
     assert run_check(execution, request)["reused"] is False
     assert (execution.root / "executions").read_text().splitlines() == ["run", "run"]
 
 
-def test_worktree_identity_prevents_cross_worktree_reuse(execution: Execution) -> None:
+def add_worktree(execution: Execution, name: str = "other") -> Path:
+    other = execution.root / name
+    execution.git("worktree", "add", "-q", "--detach", str(other), "HEAD")
+    return other
+
+
+def executions(execution: Execution) -> list[str]:
+    return (execution.root / "executions").read_text().splitlines()
+
+
+def test_identical_content_in_another_worktree_reuses_receipt(execution: Execution) -> None:
     request = check_request(execution)
     run_check(execution, request)
-    other = execution.root / "other"
-    execution.git("worktree", "add", "-q", "--detach", str(other), "HEAD")
+    request["worktree"] = str(add_worktree(execution))
+    assert run_check(execution, request)["reused"] is True
+    assert executions(execution) == ["run"]
+
+
+def test_changed_content_in_another_worktree_forces_execution(execution: Execution) -> None:
+    request = check_request(execution)
+    run_check(execution, request)
+    other = add_worktree(execution)
+    (other / "base.txt").write_text("edited")
     request["worktree"] = str(other)
+    assert run_check(execution, request)["reused"] is False
+
+
+def test_other_check_id_reuses_passing_receipt_with_same_content(execution: Execution) -> None:
+    candidate = check_request(execution) | {"id": "candidate-verify"}
+    first = run_check(execution, candidate)
+    staged = candidate | {"id": "staged-verify", "worktree": str(add_worktree(execution))}
+    second = run_check(execution, staged)
+    assert second["reused"] is True
+    assert second["id"] == "staged-verify"
+    assert second["log"] == first["log"]
+    assert executions(execution) == ["run"]
+    decision = cast(list[Object], execution.state()["cache_decisions"])[-1]
+    assert (decision["id"], decision["decision"]) == ("staged-verify", "hit")
+    assert decision["reason"] == "content_fingerprint_match"
+
+
+def test_failed_receipt_of_another_id_is_not_reused(execution: Execution) -> None:
+    failing = check_request(execution) | {"id": "first", "command": "exit 7"}
+    run_check(execution, failing, code=1)
+    assert run_check(execution, failing | {"id": "second"}, code=1)["reused"] is False
+
+
+def test_new_commit_with_identical_tree_reuses_receipt(execution: Execution) -> None:
+    request = check_request(execution)
+    run_check(execution, request)
+    execution.git("commit", "--allow-empty", "-q", "-m", "same tree")
+    assert run_check(execution, request)["reused"] is True
+
+
+def test_undeclared_environment_does_not_invalidate_receipt(execution: Execution) -> None:
+    request = check_request(execution)
+    run_check(execution, request)
+    execution.env["EXECUTION_TEST_NOISE"] = "changed"
+    assert run_check(execution, request)["reused"] is True
+
+
+def test_declared_environment_invalidates_receipt(execution: Execution) -> None:
+    request = check_request(execution)
+    request["cache_context"] = cast(Object, request["cache_context"]) | {"env": ["DECLARED_FLAG"]}
+    execution.env["DECLARED_FLAG"] = "one"
+    run_check(execution, request)
+    assert run_check(execution, request)["reused"] is True
+    execution.env["DECLARED_FLAG"] = "two"
+    assert run_check(execution, request)["reused"] is False
+
+
+def test_malformed_declared_environment_cannot_reuse(execution: Execution) -> None:
+    request = check_request(execution)
+    request["cache_context"] = cast(Object, request["cache_context"]) | {"env": "FLAG"}
+    run_check(execution, request)
     assert run_check(execution, request)["reused"] is False
 
 
@@ -352,6 +418,160 @@ def test_environment_values_are_not_disclosed_in_receipt(execution: Execution) -
     result = run_check(execution, check_request(execution))
     assert secret not in json.dumps(result)
     assert secret not in execution.sidecar.read_text()
+
+
+def failing_request(execution: Execution, retry_failed: Object | None) -> Object:
+    request = check_request(execution, cacheable=False) | {
+        "command": f"printf 'run\\n' >> {shlex.quote(str(execution.root / 'executions'))}; "
+        "printf 'FAILED test_a\\n'; exit 3"
+    }
+    if retry_failed is not None:
+        request["retry_failed"] = retry_failed
+    return request
+
+
+def reruns(execution: Execution) -> list[str]:
+    path = execution.root / "reruns"
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def rerun_command(execution: Execution, exit_code: int) -> str:
+    return f"printf 'rerun\\n' >> {shlex.quote(str(execution.root / 'reruns'))}; exit {exit_code}"
+
+
+def test_red_check_that_passes_on_failed_rerun_is_flaky(execution: Execution) -> None:
+    request = failing_request(execution, {"command": rerun_command(execution, 0)})
+    result = run_check(execution, request)
+    assert result["exit_code"] == 0
+    assert result["flaky"] is True
+    assert result["first_exit_code"] == 3
+    assert result["cacheable"] is False
+    assert reruns(execution) == ["rerun"]
+    log = Path(str(result["log"])).read_text()
+    assert "FAILED test_a" in log
+    assert "rerunning failed tests" in log
+    stored = cast(Object, cast(Object, execution.state()["checks"])["test-check"])
+    assert stored["flaky"] is True
+
+
+def test_red_check_stays_red_when_failed_rerun_also_fails(execution: Execution) -> None:
+    request = failing_request(execution, {"command": rerun_command(execution, 5)})
+    result = run_check(execution, request, code=1)
+    assert result["exit_code"] == 5
+    assert result["first_exit_code"] == 3
+    assert "flaky" not in result
+    assert reruns(execution) == ["rerun"]
+
+
+def test_passing_check_never_runs_failed_rerun(execution: Execution) -> None:
+    request = check_request(execution, cacheable=False) | {
+        "retry_failed": {"command": rerun_command(execution, 0)}
+    }
+    result = run_check(execution, request)
+    assert "flaky" not in result
+    assert reruns(execution) == []
+
+
+def test_red_check_without_retry_failed_runs_once(execution: Execution) -> None:
+    result = run_check(execution, failing_request(execution, None), code=1)
+    assert result["exit_code"] == 3
+    assert executions(execution) == ["run"]
+
+
+def test_timed_out_check_is_not_rerun(execution: Execution) -> None:
+    request = failing_request(execution, {"command": rerun_command(execution, 0)}) | {
+        "command": "sleep 5",
+        "timeout_seconds": 0.2,
+    }
+    result = run_check(execution, request, code=1)
+    assert result["timed_out"] is True
+    assert reruns(execution) == []
+
+
+@pytest.mark.parametrize("value", ["pytest --lf", {}, {"command": ""}, {"command": 3}])
+def test_malformed_retry_failed_is_rejected(execution: Execution, value: Json) -> None:
+    request = check_request(execution, cacheable=False) | {"retry_failed": value}
+    run_check(execution, request, code=2)
+    assert not (execution.root / "executions").exists()
+
+
+def test_flaky_check_counts_in_metrics(execution: Execution) -> None:
+    run_check(execution, failing_request(execution, {"command": rerun_command(execution, 0)}))
+    verification = cast(Object, cast(Object, execution.run("metrics"))["verification"])
+    assert verification["checks_flaky"] == 1
+    assert verification["checks_passed"] == 1
+
+
+def test_changed_retry_failed_command_forces_execution(execution: Execution) -> None:
+    request = check_request(execution) | {"retry_failed": {"command": "true"}}
+    run_check(execution, request)
+    assert run_check(execution, request)["reused"] is True
+    request["retry_failed"] = {"command": "true; true"}
+    assert run_check(execution, request)["reused"] is False
+
+
+def long_request(execution: Execution, **extra: Json) -> Object:
+    return check_request(execution, cacheable=False) | {"timeout_seconds": 600} | extra
+
+
+def test_long_check_fails_fast_when_disk_is_below_floor(execution: Execution) -> None:
+    request = long_request(execution, min_free_gib=10**9)
+    result = run_check(execution, request, code=4)
+    assert result["status"] == "preflight_failed"
+    assert "free" in str(result["message"])
+    assert not (execution.root / "executions").exists()
+    assert "test-check" not in cast(Object, execution.state()["checks"])
+
+
+def test_short_check_skips_preflight(execution: Execution) -> None:
+    request = long_request(execution, min_free_gib=10**9) | {"timeout_seconds": 10}
+    assert run_check(execution, request)["exit_code"] == 0
+
+
+def test_long_flag_forces_preflight_on_short_timeout(execution: Execution) -> None:
+    request = long_request(execution, min_free_gib=10**9, long=True) | {"timeout_seconds": 10}
+    assert run_check(execution, request, code=4)["status"] == "preflight_failed"
+
+
+def test_long_check_with_enough_disk_runs(execution: Execution) -> None:
+    assert run_check(execution, long_request(execution, min_free_gib=0.000001))["exit_code"] == 0
+
+
+def fake_docker(execution: Execution, exit_code: int) -> None:
+    bin_dir = execution.root / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    docker = bin_dir / "docker"
+    docker.write_text(f"#!/bin/sh\nexit {exit_code}\n")
+    docker.chmod(0o755)
+    execution.env["PATH"] = f"{bin_dir}:{execution.env['PATH']}"
+
+
+def test_long_docker_check_fails_fast_when_daemon_is_down(execution: Execution) -> None:
+    fake_docker(execution, 1)
+    request = long_request(execution) | {"command": "docker compose run tests"}
+    result = run_check(execution, request, code=4)
+    assert result["status"] == "preflight_failed"
+    assert "docker info" in str(result["message"])
+
+
+def test_long_docker_check_runs_when_daemon_answers(execution: Execution) -> None:
+    fake_docker(execution, 0)
+    request = long_request(execution) | {"command": "printf 'docker compose\\n'"}
+    assert run_check(execution, request)["exit_code"] == 0
+
+
+def test_durable_job_records_preflight_failure(execution: Execution) -> None:
+    path = execution.request("durable", long_request(execution, min_free_gib=10**9))
+    execution.run("check-start", "--request", path)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        job = cast(Object, cast(Object, execution.state().get("check_jobs", {})).get("test-check"))
+        if job and job["status"] == "complete":
+            break
+        time.sleep(0.1)
+    status = cast(Object, execution.run("check-status", "--request", path, code=4))
+    assert status["status"] == "preflight_failed"
+    assert not (execution.root / "executions").exists()
 
 
 def phase_request(execution: Execution, phase: str = "implementation") -> Object:

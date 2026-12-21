@@ -89,25 +89,33 @@ def ancestor(path: Path, older: str, newer: str) -> bool:
     return result.returncode == 0
 
 
-def file_identity(path: Path, seen: frozenset[Path] = frozenset()) -> Json:
+def file_identity(
+    path: Path, seen: frozenset[Path] = frozenset(), root: Path | None = None
+) -> Json:
     absolute = Path(os.path.abspath(path))
+    # Paths under root are recorded relative to it so identical trees in different checkouts match.
+    label = (
+        str(absolute.relative_to(root)) if root and absolute.is_relative_to(root) else str(absolute)
+    )
     try:
         info = absolute.lstat()
     except FileNotFoundError:
-        return {"path": str(absolute), "missing": True}
+        return {"path": label, "missing": True}
     if absolute in seen:
         raise ExecutionError(f"cyclic input path: {absolute}")
     visited = seen | {absolute}
-    result: Object = {"path": str(absolute), "mode": info.st_mode}
+    result: Object = {"path": label, "mode": info.st_mode}
     if stat.S_ISLNK(info.st_mode):
         target = os.readlink(absolute)
         result["link"] = target
-        result["target"] = file_identity(absolute.parent / target, visited)
+        result["target"] = file_identity(absolute.parent / target, visited, root)
     elif stat.S_ISREG(info.st_mode):
         with absolute.open("rb") as source:
             result["sha256"] = hashlib.file_digest(source, "sha256").hexdigest()
     elif stat.S_ISDIR(info.st_mode):
-        result["children"] = [file_identity(child, visited) for child in sorted(absolute.iterdir())]
+        result["children"] = [
+            file_identity(child, visited, root) for child in sorted(absolute.iterdir())
+        ]
     else:
         raise ExecutionError(f"unsupported input file type: {absolute}")
     return result
