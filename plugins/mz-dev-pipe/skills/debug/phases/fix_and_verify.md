@@ -161,8 +161,7 @@ Dispatch a second `pipeline-test-runner` for the affected tests: the existing te
 
 ```
 Run the tests affected by the fix to check for regressions.
-test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
-specific_files: <affected test files>
+test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md, narrowed to the affected test files in the runner's own syntax>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/affected_tests_after_fix.md
 ```
 
