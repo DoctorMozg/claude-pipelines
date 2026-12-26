@@ -33,6 +33,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 - `<plan file>`: any markdown file. Its shape decides `source.kind`: a `## Work Units` section with `### WU-N` headings is a `build-plan`; MADR frontmatter with `## Decision Outcome` is an `adr`; an RFD, or a doc with `## The actual design` or `## Milestones`, is a `design`; anything else is `markdown`.
 - `task:<task_name>`: a task in `<PROJECT_ROOT>/.mz/task/<task_name>/`. One from `/orchestrate-plan`, whose `state.md` has `dag_sha256`, brings its approved `dag.json` and plan document, `source.kind: orchestrate-plan`; any other brings its `plan.md`, as a `build-plan`.
 - Nothing, "this plan" or "the plan above": the plan in the current conversation, `source.kind: conversation`.
+- Images, such as screenshots, mockups or sketches, linked from the plan or attached to the conversation: Step 1 of `phases/plan.md` collects them, so the units that need them get their paths.
 - `restack <task_name>`: bring open shipments up to date after a parent PR merged or moved (`phases/restack.md`). PR delivery only.
 - `feedback <task_name> [<shipment>]`: turn a PR's unresolved review threads into new units, run them and update the PR (`phases/feedback.md`). Without a shipment, every open one. PR delivery only.
 - `mode:manual` keeps the interactive gates. `mode:auto` resolves issues, revises scope when necessary and delivers verified shipments. Use either token at startup.

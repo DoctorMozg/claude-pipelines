@@ -50,7 +50,7 @@ A T3 tool that errors, times out or is refused falls back to the "Outside T3" co
 The second family is the one the run is not on. Find the run's own provider in `orchestrator_capabilities` (`inheritedProviderInstanceId`) and read its `driverKind`:
 
 - **The run is on Claude** (`claudeAgent`): target a Codex provider, the instance named `codex` when it is listed, else the first one whose `driverKind` is `codex`. Model `gpt-6.2-sol` when listed, else that provider's first model, with `reasoningEffort: high`.
-- **The run is on OpenAI or any other non-Claude model**: target a Claude provider, the instance named `claudeAgent` when it is listed, else the first one whose `driverKind` is `claudeAgent`. Model `claude-opus-5-5` with `effort: medium`.
+- **The run is on OpenAI or any other non-Claude model**: target a Claude provider, the instance named `claudeAgent` when it is listed, else the first one whose `driverKind` is `claudeAgent`. Model `claude-opus-5-6` when listed, else `claude-opus-5-5`, with `effort: medium`.
 
 Use OpenCode, Pi or another provider only when the user names it for this run, or when the project's CLAUDE.md has a line `T3 cross reviewer: <providerInstanceId>/<model>`. No usable target means `cross-family: unavailable (no provider)`.
 
@@ -74,18 +74,18 @@ T3 doesn't report a provider's remaining usage; `orchestrator_capabilities` only
 
 ### Model tiers across providers
 
-A role that moves to another provider keeps its tier. Find the role's row, then take the target's model from that row in its driver's column, when `orchestrator_capabilities` lists it:
+A role that moves to another provider keeps its tier. Find the role's row, then take the target's model from that row in its driver's column, when `orchestrator_capabilities` lists it. Where a cell holds two models, take the first one listed:
 
-| Tier   | Claude (`claudeAgent`) | Codex (`codex`) | Gemini (`antigravity`) |
-| ------ | ---------------------- | --------------- | ---------------------- |
-| Top    | `claude-fable-5-2`     | `gpt-6.2-astra` | `gemini-4-carbon`      |
-| Strong | `claude-opus-5-5`      | `gpt-6.2-sol`   | `gemini-4-neon`        |
-| Mid    | `claude-sonnet-5-5`    | `gpt-6.1-terra` | `gemini-4-hydrogen`    |
-| Small  | `claude-haiku-5-5`     | `gpt-6-luna`    | `gemini-4-hydrogen`    |
+| Tier   | Claude (`claudeAgent`)                   | Codex (`codex`) | Gemini (`antigravity`) |
+| ------ | ---------------------------------------- | --------------- | ---------------------- |
+| Top    | `claude-fable-5-2`                       | `gpt-6.2-astra` | `gemini-4-carbon`      |
+| Strong | `claude-opus-5-6`, `claude-opus-5-5`     | `gpt-6.2-sol`   | `gemini-4-neon`        |
+| Mid    | `claude-sonnet-5-6`, `claude-sonnet-5-5` | `gpt-6.1-terra` | `gemini-4-hydrogen`    |
+| Small  | `claude-haiku-5-5`                       | `gpt-6-luna`    | `gemini-4-hydrogen`    |
 
 The row comes from the caller, or from the role's pin (`opus` is Strong, `sonnet` Mid, `haiku` Small; a pin rendered for another vendor maps by the same row). Never pick the Top row unless the user chose it for this run.
 
-For a driver without a column (OpenCode, Pi, a new vendor), use a listed model whose id ends with one of that row's model ids (`opencode/claude-opus-5-5`); failing that, the model a line in CLAUDE.md or the user names. Never guess a tier from a model's name alone.
+For a driver without a column (OpenCode, Pi, a new vendor), use a listed model whose id ends with one of that row's model ids (`opencode/claude-opus-5-6`); failing that, the model a line in CLAUDE.md or the user names. Never guess a tier from a model's name alone.
 
 Give effort through the reasoning option the chosen model lists in `orchestrator_capabilities`, whatever its id (`effort`, `reasoningEffort`, `thought_level`, `variant`, `thinking`): the role's effort when that value is offered, else the nearest offered one. A model with no such option gets none.
 

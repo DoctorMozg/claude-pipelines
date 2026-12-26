@@ -30,6 +30,7 @@ You are producing the initial UI/UX design document.
 ## Inputs
 - Read <PROJECT_ROOT>/.mz/design/<task_name>/intake.md in full
 - Read <PROJECT_ROOT>/.mz/design/<task_name>/research.md in full
+- Open every image listed under `## Image References` in intake.md and look at it yourself
 - Search <SKILL_DIR>/references/design-spec-template.md for each section as you draft it
 - Search <SKILL_DIR>/references/wcag-contrast-thresholds.md for the contrast formula when computing the report
 - Search <SKILL_DIR>/references/nielsen-heuristics.md to self-check the interaction design
@@ -53,6 +54,7 @@ Follow the canonical 14-section template exactly. Produce three files in one dis
    BEFORE finalizing and recompute.
 
 ## Rules
+- Where an image contradicts the brief, follow the brief and record the contradiction in §14.
 - Every hex value must be parseable: `#XXXXXX` uppercase, 6 digits.
 - §6 must declare the color harmony relationship (complementary, analogous, etc.).
 - §7 must declare the type-pairing rationale and type-scale ratio.

@@ -46,7 +46,7 @@ With a goal but no plan yet, `/orchestrate-plan <goal>` writes one that is ready
 /orchestrate-plan add invoices: model, POST /invoices, docs, and fix the tax rounding bug
 ```
 
-1. **Interview.** It asks up to 4 questions about whatever the goal and the code leave open: scope, what "done" means, hard limits, which repositories. A clear goal gets no questions.
+1. **Interview.** It asks up to 4 questions about whatever the goal and the code leave open: scope, what "done" means, hard limits, which repositories. A clear goal gets no questions. Screenshots and sketches that come with the goal are copied into the task folder, and each unit that needs one gets its path.
 1. **Research.** Up to 4 `pipeline-researcher` agents map the code each part of the goal touches, one per repository or major area: files, conventions, test commands and the shared files several changes would edit.
 1. **Plan.** `orchestrate-planner` (opus) writes the plan document to `.mz/design/<task>.md` (goal, scope, decisions with their reasons, risks, open questions) and the shipments and units to `dag.json`. `dag.sh lint` checks it, and `orchestrate-dag-reviewer` reviews it for up to 3 rounds.
 1. **Plan gate.** You see the plan, the shipment tree, the unit graph and every unit's spec, owned paths and verify command. **Approve**, **Reject**, or type feedback and the planner revises.
@@ -480,9 +480,11 @@ Everything here is optional and happens only when the session runs in T3 Code, i
   | Tier   | Claude     | Codex         | Gemini            |
   | ------ | ---------- | ------------- | ----------------- |
   | Top    | Fable 5.2  | GPT-6.2 Astra | Gemini 4 Carbon   |
-  | Strong | Opus 5.5   | GPT-6.2 Sol   | Gemini 4 Neon     |
-  | Mid    | Sonnet 5.5 | GPT-6.1 Terra | Gemini 4 Hydrogen |
+  | Strong | Opus 5.6   | GPT-6.2 Sol   | Gemini 4 Neon     |
+  | Mid    | Sonnet 5.6 | GPT-6.1 Terra | Gemini 4 Hydrogen |
   | Small  | Haiku 5.5  | GPT-6 Luna    | Gemini 4 Hydrogen |
+
+  A Claude provider that doesn't list Opus 5.6 or Sonnet 5.6 yet gets the 5.5 model.
 
   Workers, reviews and merges all get the Strong row, and the Top row is used only when you pick it. Reviews default to a different family than the workers, and the family the orchestrator runs on comes last, so it works the same whether you start on Claude, Codex or Gemini. Other drivers such as OpenCode are offered when they list a model from the table. The defaults come from `CLAUDE.md` lines `T3 worker: <provider>/<model>`, `T3 worker <skill>: …`, `T3 reviewer: …` and `T3 merger: …`. The answers are saved under `## Providers` in the task's `state.md` and shown on the gate and in `dag.html`. Reply `reviews claude` or `workers.debug gemini` at the gate to change one. An unattended run uses the defaults without asking.
 

@@ -12,6 +12,8 @@ The compiler can't see this conversation, so the plan it compiles is always a fi
 
 Then find the repositories. The project root is one. For every other repository the plan names, resolve the path against PROJECT_ROOT and run `git -C <path> rev-parse --show-toplevel`. Record the absolute top levels in state as `repos`.
 
+When the plan links images or the conversation carries some, read `<PLUGIN_ROOT>/shared/reference-images.md`, collect them into `<TASK_DIR>/images/` and write its block to `<TASK_DIR>/images.md`. Don't add it to `source_plan.md`, whose bytes are hashed. An `/orchestrate-plan` task already names its images in the unit specs, so skip this for it.
+
 ## Step 2: Catalog the skills
 
 Write `<TASK_DIR>/skills.md` from this session's own skill listing, so units go only to skills that are installed. One line per skill that is present: `<plugin:skill> — <its description>`, for these:
@@ -36,6 +38,7 @@ Compile the source plan into an orchestration DAG.
 Schema: <SKILL_DIR>/references/dag-schema.md
 Source plan: <TASK_DIR>/source_plan.md (kind: <source_kind>)
 Skill catalog: <TASK_DIR>/skills.md
+Reference images: <TASK_DIR>/images.md, or "none"
 Peer registry: <REGISTRY, or "none">
 Project: <PROJECT_ROOT>
 Repositories: <repos, one per line>
@@ -71,11 +74,11 @@ Set `Phase: review` and `review_round: 1`.
    Write the review to <TASK_DIR>/review_<n>.md.
    ```
 
-1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result.
+1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result. Drop the findings that `<TASK_DIR>/settled.md` already closes, unless one brings a new concrete case (keep it, labeled `re-raised`). A FAIL whose `Critical:` findings are all dropped counts as PASS; record `settled: <n> dropped, <n> re-raised` in state and name the dropped findings, with their reasons, on the gate. The reviewer never sees the ledger.
 
 1. `VERDICT: PASS`: go to Step 5.
 
-1. `VERDICT: FAIL` with another permitted revision: resume the compiler with SendMessage, or dispatch it again with the Step 3 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Run lint again as in Step 3, add 1 to `review_round`, and repeat from 1. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode continues while the mode reference's progress rule supports a credible new revision.
+1. `VERDICT: FAIL` with another permitted revision: resume the compiler with SendMessage, or dispatch it again with the Step 3 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Run lint again as in Step 3, add 1 to `review_round`, and repeat from 1. The compiler may reject a finding with evidence. You judge it: if the evidence holds, append the entry to `<TASK_DIR>/settled.md` per `<PLUGIN_ROOT>/shared/settled-findings.md`; if not, send the finding back for a fix. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode continues while the mode reference's progress rule supports a credible new revision.
 
 1. `VERDICT: FAIL` with no permitted revision: set `Status: blocked`, record the remaining Critical findings in `what_remains`, and show the review and exact blocker. Do not dispatch work on a failed DAG.
 

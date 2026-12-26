@@ -12,7 +12,7 @@ Agents can't see this conversation, so everything the plan rests on goes into `<
 1. In automatic mode, resolve open choices from repository evidence under the mode reference, consulting the advisor when uncertainty is material. Record decisions and assumptions in the brief. Defer choices only when named dependency evidence will settle them, and report genuine blockers without a prompt. In manual mode, consult the advisor per `<PLUGIN_ROOT>/shared/advisor.md` with a `questions` request and take remaining USER_DECISION and UNKNOWN items to the user only when somebody can answer. Ask them in one AskUserQuestion call, at most MAX_QUESTIONS questions, header `Scope`, `Done when`, `Limits` or `Repos`. Each question offers two to four concrete options drawn from the code, the most likely first.
 1. Nothing open: skip the call and say in one line that the goal settles scope and acceptance.
 
-Write `brief.md`: the goal verbatim, then `## Answers` with each question and answer, `## Repositories`, and `## Assumptions` for anything still open, which the planner lists as an open question.
+Write `brief.md`: the goal verbatim, then `## Answers` with each question and answer, `## Repositories`, and `## Assumptions` for anything still open, which the planner lists as an open question. When the goal comes with images, read `<PLUGIN_ROOT>/shared/reference-images.md`, collect them into `<TASK_DIR>/images/` and add its block to the brief as `## Reference images`.
 
 **Unattended** (`unattended: true`) or no AskUserQuestion in your tool list: apply the advisor's ANSWERED items but not its USER_DECISION ones, and record reversible assumptions with their evidence. Keep unresolved choices that materially affect scope, public contracts, persistent data, required dependencies or acceptance as blockers. Only defer a choice to a unit when a named dependency can supply the missing evidence.
 
@@ -35,6 +35,7 @@ Research for a plan that parallel workers will carry out.
 
 Goal and answers: <TASK_DIR>/brief.md
 Area: <repository path, and the directories of this area>
+Open the images the brief lists under "Reference images" when they concern this area.
 
 Report the normal user entry point and affected callers for each changed boundary, the files and shared registries involved, the applicable root and scoped rules, and the authoritative test, lint, format and type-check commands where configured. Identify a way to reproduce reported symptoms on the unfixed version, adjacent behaviors to preserve, and representative workloads for material performance changes. Distinguish executable checks from unavailable tooling and name the evidence paths.
 
@@ -100,11 +101,11 @@ Before each dispatch, run `sha256sum "<PLAN_DOC>" "<TASK_DIR>/dag.json"` after t
    Write the review to <TASK_DIR>/review_<n>.md.
    ```
 
-1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result.
+1. Check that the review is qualified and complete, then that its file exists and take its last `VERDICT:` line. A stale file from an unavailable attempt is not a result. Drop the findings that `<TASK_DIR>/settled.md` already closes, unless one brings a new concrete case (keep it, labeled `re-raised`). A FAIL whose `Critical:` findings are all dropped counts as PASS; record `settled: <n> dropped, <n> re-raised` in state and name the dropped findings, with their reasons, in the gate summary. The reviewer never sees the ledger.
 
 1. `VERDICT: PASS`: record the matching pair as `reviewed_plan_sha256` and `reviewed_dag_sha256`, and go to the plan gate.
 
-1. `VERDICT: FAIL` with another permitted revision: resume the planner with SendMessage, or dispatch it again with the Step 4 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Lint again as in Step 4, add 1 to `review_round`, and repeat from 1. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode follows the mode reference's progress rule. When the same `Critical:` finding comes back a second time, use the compact advisor consult unless disabled.
+1. `VERDICT: FAIL` with another permitted revision: resume the planner with SendMessage, or dispatch it again with the Step 4 prompt plus `Revision round: fix the findings in <TASK_DIR>/review_<n>.md.` Lint again as in Step 4, add 1 to `review_round`, and repeat from 1. The planner may reject a finding with evidence. You judge it: if the evidence holds, append the entry to `<TASK_DIR>/settled.md` per `<PLUGIN_ROOT>/shared/settled-findings.md`; if not, send the finding back for a fix. Manual mode uses MAX_REVIEW_ROUNDS. Automatic mode follows the mode reference's progress rule. When the same `Critical:` finding comes back a second time, use the compact advisor consult unless disabled.
 
 1. `VERDICT: FAIL` with no permitted revision: in manual mode, list the open `Critical:` findings in the gate summary and go to the plan gate; the `/orchestrate` compiler fixes them. Otherwise set `Status: blocked` and list them and the next check in `what_remains`. Preserve the plan, DAG and review for correction.
 

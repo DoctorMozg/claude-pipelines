@@ -167,6 +167,8 @@ Read the research file at <PROJECT_ROOT>/.mz/task/<task_name>/research.md for co
 
 The pipeline runs in TDD order: tests are written and verified failing BEFORE any implementation code. Your plan must produce work units that are testable before they exist.
 
+When the task lists reference images, open each one and plan from what it shows. Name the image path in every work unit that depends on it, so the test writer and the coder open it too.
+
 Create a detailed implementation plan with:
 
 1. **Chosen Approach** — Which approach from the research you're building on and why. If you deviate from the recommended approach, explain the reasoning. List alternatives considered (from research) so the user can evaluate the choice.
@@ -249,13 +251,16 @@ Save the reviewer's output verbatim to `<PROJECT_ROOT>/.mz/task/<task_name>/plan
 
 When a cross-family child was started, collect it after the reviewer returns (`t3_background_wait` while it runs, then `task_status`) and save its summary to `plan_review_<iteration>_cross.md`. Its `Issues` join the reviewer's in the one list that feeds the loop below: the iteration FAILs when either review FAILs, and the planner gets every issue. Its PASS adds nothing to the gate, and its failure (`cross-family: failed (<reason>)`) neither blocks nor passes the plan. Put the `cross-family:` line in the plan message of 2.3 as one line.
 
+**Settled filter.** Before the verdict, read `<PLUGIN_ROOT>/shared/settled-findings.md` and drop every issue that `<task dir>/settled.md` already closes, unless it brings a new concrete failing case (keep it, labeled `re-raised`). A FAIL whose issues are all dropped counts as PASS. Record `settled: <n> dropped, <n> re-raised` in `state.md` beside `plan_iteration`. Reviewers never see the ledger.
+
 **If PASS with verified isolation**: proceed to Phase 2.3. Otherwise record `isolation: unavailable`, set the task blocked and preserve the review artifact without advancing.
 
 **If FAIL and plan_iteration < 3**:
 
 - Increment `plan_iteration`
-- Spawn a new `pipeline-planner` agent (model: **opus**) with the original task, research, current plan, AND the review feedback. Ask it to revise the plan addressing all issues. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
-- Save revised plan to `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` (overwrite)
+- Spawn a new `pipeline-planner` agent (model: **opus**) with the original task, research, current plan, AND the review feedback. Ask it to check each issue against the code and the task, fix the ones that hold, and reject a wrong one with evidence. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
+- Judge each entry the planner lists under `## Rejected Findings`. If its evidence holds, append the entry to `<task dir>/settled.md`; if not, send the finding back to the planner for a fix.
+- Save revised plan to `<PROJECT_ROOT>/.mz/task/<task_name>/plan.md` (overwrite), without the `## Rejected Findings` section
 - **Go to Loop start**
 
 **If FAIL and plan_iteration >= 3**:
@@ -286,6 +291,9 @@ Unreviewed changes:
 
 Unresolved claims:
 - <each claim marked unresolved in any plan_review_*.md, even if the plan was reworded since; or `none`>
+
+Rejected review findings:
+- <each plan finding closed in settled.md, with its reason; or `none`>
 
 <!-- plan-body-start -->
 <verbatim contents of plan_presented.md>

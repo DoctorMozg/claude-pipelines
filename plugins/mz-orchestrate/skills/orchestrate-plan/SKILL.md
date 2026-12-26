@@ -32,6 +32,7 @@ You are the orchestrator. The Agent tool's general advice, to do small work your
 
 - `<goal>`: free text, the rest of the arguments. It may name other repositories by path.
 - `@file:<brief>`: a markdown file holding the goal and any constraints.
+- Images, such as screenshots, mockups or sketches, named by the goal or the brief or attached to the conversation: they go into `brief.md` as Step 1 of `phases/research_plan.md` says.
 - `resume [<task_name>]`: continue a planning run that stopped. Without a name, the newest `<PROJECT_ROOT>/.mz/task/*_orchestrate-plan_*` whose `Status` is `running` or `blocked`.
 - `mode:manual` keeps the interview and gates. `mode:auto` resolves decisions from evidence and carries the mode into execution.
 - `local` and `pr` choose delivery. Manual mode defaults to PR. Automatic mode defaults to local and requires explicit PR opt-in. See the mode reference.

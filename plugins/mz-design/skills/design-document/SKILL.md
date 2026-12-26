@@ -30,7 +30,7 @@ A UI/UX design document or interface spec for a page, screen or flow of a softwa
 `$ARGUMENTS` — The design brief. Supports inline modifiers:
 
 - `scope:branch|global|working` — codebase scope for design-researcher (default: `global`). See `<PLUGIN_ROOT>/shared/scope-parameter.md` for the scope modes and their git commands
-- `@image:<path>` — reference image path (acknowledged, not decoded)
+- `@image:<path>` — reference image path. The researcher and the writer open it, and a contradiction with the brief is reported to you
 - `@doc:<path>` — existing requirement/brief document to ingest
 - `advisor:off` — not part of the brief; skips the advisor consult (`<PLUGIN_ROOT>/shared/advisor.md`)
 
@@ -122,7 +122,8 @@ If any phase is incomplete, print the blocker explicitly. The verification block
 
 - An agent returns nothing usable → `<PLUGIN_ROOT>/shared/retry-policy.md`.
 - Brief is empty → ask the user; never guess.
-- `@image:` path does not exist → note in `intake.md`, continue with placeholder.
+- `@image:` path does not exist or can't be opened → note in `intake.md`, tell the user, continue with a placeholder.
+- An image contradicts the brief → the brief wins; report the difference to the user and record it in §14 Open Questions.
 - `@doc:` path does not exist → ask the user whether to proceed without it.
 - WCAG hard gate fails at iteration 5 → escalate with options (accept as-is, provide guidance for one more round, abort).
 - Critic emits malformed output → treat as FAIL, proceed to revision.

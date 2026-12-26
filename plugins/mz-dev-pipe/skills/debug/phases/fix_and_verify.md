@@ -154,20 +154,21 @@ output_path: <PROJECT_ROOT>/.mz/task/<task_name>/regression_run_after_fix.md
 
 Read `regression_run_after_fix.md`:
 
-- **All pass**: good. Run the full suite.
+- **All pass**: good. Run the affected tests.
 - **Any fail**: fix didn't work. Iterate (4.4).
 
-Dispatch a second `pipeline-test-runner` for the full suite:
+Dispatch a second `pipeline-test-runner` for the affected tests: the existing test files that cover the files the fix changed and their callers. The full suite runs once per verification pass, in 5.1 after lint, not after every fix attempt. When no other test covers the change, or the test command can't be scoped, skip this dispatch, record why in `state.md` and treat it as `DONE`.
 
 ```
-Run the full test suite to check for regressions.
+Run the tests affected by the fix to check for regressions.
 test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
-output_path: <PROJECT_ROOT>/.mz/task/<task_name>/full_suite_after_fix.md
+specific_files: <affected test files>
+output_path: <PROJECT_ROOT>/.mz/task/<task_name>/affected_tests_after_fix.md
 ```
 
-Read `full_suite_after_fix.md`:
+Read `affected_tests_after_fix.md`:
 
-- **STATUS: DONE**: no regressions. Set the phase in state to `fixed`, read `phases/final_verification.md`, and proceed to Phase 5.
+- **STATUS: DONE**: no regressions in the affected tests. Set the phase in state to `fixed`, read `phases/final_verification.md`, and proceed to Phase 5.
 - **STATUS: DONE_WITH_CONCERNS**: compare with baseline evidence. Iterate (4.4) for introduced failures. Preserve and report failures verified to predate the task.
 
 ### 4.4 Fix iteration loop

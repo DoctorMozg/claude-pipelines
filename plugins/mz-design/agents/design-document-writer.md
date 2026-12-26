@@ -41,6 +41,7 @@ The orchestrator will provide:
 
 - `.mz/design/<task_name>/intake.md` — parsed brief, image refs, codebase pointers
 - `.mz/design/<task_name>/research.md` — domain research and WCAG considerations
+- The image files listed under `## Image References` in `intake.md`
 - The task name for file paths
 
 ## Process
@@ -48,6 +49,7 @@ The orchestrator will provide:
 ### Step 1 — Read inputs
 
 1. Read `intake.md` and `research.md` in full.
+1. Open each listed image with Read and design from what you see, not only from the researcher's description. The brief wins over an image; record each contradiction in §14 Open Questions. Leave a placeholder only for an image that can't be opened.
 1. Search the spec template for the section order.
 1. Search the WCAG reference for the contrast formula and thresholds.
 

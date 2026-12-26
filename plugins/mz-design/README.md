@@ -33,7 +33,7 @@ Modifiers go in the same message as the brief:
 
 - `scope:branch|global|working` sets which files the researcher scans. `global` is the default and covers every file git doesn't ignore. `branch` covers files changed on the current branch, and `working` covers uncommitted changes.
 - `@doc:<path>` ingests an existing requirements or brief document. The researcher reads it in full.
-- `@image:<path>` records a reference image without decoding it, and the writer leaves placeholders for it.
+- `@image:<path>` passes a reference image, such as a screenshot or a sketch. The researcher and the writer open it. When it contradicts the brief, the brief wins and the difference is reported to you and listed under Open Questions.
 
 With an empty brief the skill asks for one instead of guessing.
 
@@ -123,7 +123,7 @@ Everything here is optional and happens only when the session runs in T3 Code, i
 
 ## Data and network
 
-**Local.** The skill and its eight agents run inside your Claude Code or Cowork session. The researcher reads files in your project to find components, tokens, styles, icons, fonts and accessibility conventions, within the `scope:` you set. It also reads any `@doc:` files you pass, and it doesn't open image references. The plugin ships no hooks, MCP servers or scripts.
+**Local.** The skill and its eight agents run inside your Claude Code or Cowork session. The researcher reads files in your project to find components, tokens, styles, icons, fonts and accessibility conventions, within the `scope:` you set. It and the writer also read any `@doc:` files and open any `@image:` files you pass. The plugin ships no hooks, MCP servers or scripts.
 
 **Written files.** Everything goes under `.mz/` in the project root: the git root, or the current directory outside a git repository. `MZ_MEMORY_ROOT` overrides both. Writing starts before you approve anything:
 
