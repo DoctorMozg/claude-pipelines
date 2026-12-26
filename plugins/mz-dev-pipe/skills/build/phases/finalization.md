@@ -64,7 +64,9 @@ Wave complete (final review) — <returned>/<dispatched> agents returned
 
 An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned.
 
-**If FAIL**: Spawn `pipeline-coder` agent(s), with the decisions file path, to fix issues, then re-run linters and tests (Phase 8.2-8.4), then re-do this final review. Max 2 retries before escalating. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
+**Settled filter.** Before acting on the verdict, read `<PLUGIN_ROOT>/shared/settled-findings.md` and drop every finding that `<task dir>/settled.md` already closes, unless it brings a new concrete failing case (keep it, labeled `re-raised`). A FAIL whose issues are all dropped counts as PASS. Reviewers never see the ledger.
+
+**If FAIL**: Spawn `pipeline-coder` agent(s), with the decisions file path, to fix issues. A coder may answer a finding with a defense instead of a change. You judge it: if it holds, append the entry to `<task dir>/settled.md`; if not, send the finding back for a fix. Then re-run linters and tests (Phase 8.2-8.4), then re-do this final review. Max 2 retries before escalating. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 
 **Over-engineering check.** In the same message as the final reviewer, also dispatch `code-lens-over-engineering` over all changes. The final reviewer catches correctness and convention defects; this lens asks the orthogonal question — whether any of the new code should exist at all, or exist as something smaller.
 

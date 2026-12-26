@@ -6,24 +6,11 @@
 
 ### 5.1 Full verification
 
-Use task-owned paths for mutating checks. With pre-commit configured, use `pre-commit run --files <explicit task paths>` once for its configured lint and format checks. If a fixer could touch user work, use the project's check-only command or an isolated checkout. Keep type checking separate when the combined command does not include it. Finish any write-producing checks before running tests. Reuse Phase 4 test evidence only when its inputs are unchanged.
+Use task-owned paths for mutating checks. With pre-commit configured, use `pre-commit run --files <explicit task paths>` once for its configured lint and format checks. If a fixer could touch user work, use the project's check-only command or an isolated checkout. Keep type checking separate when the combined command does not include it. Phase 4 ran only the regression test and the affected tests, so this step always runs the full suite.
 
-When both checks need dispatch and neither can change the inputs of the other, run them in parallel and emit the pre-dispatch manifest:
+Run the two checks in order, one dispatch at a time: lint, format and type checks first, then the full suite once. A finding from the first dispatch that the task introduced goes back to 4.4 before the suite runs, so the suite never runs on code that is about to change.
 
-```
-Dispatching final verification — 2 agents in parallel
-Purpose: confirm tests and lint pass after the fix
-- pipeline-test-runner — full test suite
-- pipeline-lint-runner — lint, format and type checks
-```
-
-For checks still needed, dispatch with:
-
-```
-Run the full test suite for final verification.
-test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
-output_path: <PROJECT_ROOT>/.mz/task/<task_name>/final_test_results.md
-```
+First dispatch `pipeline-lint-runner`, then `pipeline-test-runner`:
 
 ```
 Run configured checks for final verification.
@@ -34,17 +21,13 @@ changed_files: <actual task paths>
 output_path: <PROJECT_ROOT>/.mz/task/<task_name>/final_lint_results.md
 ```
 
-After a parallel dispatch, emit the post-wave rollup:
-
 ```
-Wave complete (final verification) — <returned>/<dispatched> agents returned
-- pipeline-test-runner: <STATUS> — <summary, ≤8 words>
-- pipeline-lint-runner: <STATUS> — <summary, ≤8 words>
+Run the full test suite for final verification.
+test_command: <test_command from <PROJECT_ROOT>/.mz/task/<task_name>/tooling.md>
+output_path: <PROJECT_ROOT>/.mz/task/<task_name>/final_test_results.md
 ```
 
-An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
-
-Read the artifacts, including actual commands, observed results and checked state. Preserve verified pre-existing failures and report absent tooling separately. If a fixer changed test inputs, repeat the affected checks, including the focused comparison. A task-introduced failure returns to 4.4 with evidence. An unavailable required check leaves verification blocked.
+Read the artifacts, including actual commands, observed results and checked state. Preserve verified pre-existing failures and report absent tooling separately. If a fixer changed test inputs, repeat the focused comparison from 4.3. A task-introduced failure returns to 4.4 with evidence. An unavailable required check leaves verification blocked.
 
 ### 5.2 Code review
 

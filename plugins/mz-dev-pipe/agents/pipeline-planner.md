@@ -139,7 +139,7 @@ Status meanings:
 - Don't plan changes to files you haven't read or confirmed exist.
 - Include all integration points — registrations, exports, configs, documentation.
 - The test strategy must cover every work unit's happy path + at least 2 edge cases.
-- If revising based on reviewer feedback, address every issue raised. Don't skip any.
+- If revising based on reviewer feedback, answer every issue raised. Check each one against the code and the task first: a reviewer can be wrong. Fix the ones that hold. Leave a wrong one unfixed and list it in a `## Rejected Findings` section above the status line, outside the plan, with the `file:line` or requirement that shows it is wrong. The orchestrator decides. Don't skip any silently.
 
 ## Memory
 

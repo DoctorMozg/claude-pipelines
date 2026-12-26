@@ -8,9 +8,13 @@ REFERENCES = (
     "${CLAUDE_PLUGIN_ROOT}/shared/settled-findings.md",
 )
 CONSUMERS = (
+    "mz-dev-pipe/skills/build/phases/research_and_planning.md",
     "mz-dev-pipe/skills/build/phases/implementation_and_review.md",
+    "mz-dev-pipe/skills/build/phases/finalization.md",
     "mz-dev-pipe/skills/debug/phases/final_verification.md",
     "mz-dev-pipe/skills/polish/phases/fix_and_review.md",
+    "mz-orchestrate/skills/orchestrate-plan/phases/research_plan.md",
+    "mz-orchestrate/skills/orchestrate/phases/plan.md",
     "mz-orchestrate/skills/orchestrate/phases/review_groups.md",
     "mz-orchestrate/skills/orchestrate/phases/ship.md",
     "mz-dev-git/agents/branch-reviewer.md",

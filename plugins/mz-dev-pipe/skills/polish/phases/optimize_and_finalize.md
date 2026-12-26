@@ -107,7 +107,7 @@ An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and count
 
 If any required reviewer is missing or has unavailable isolation, finish the other independent reviews, then block completion without a passing verdict. Do not treat an unreviewed chunk as approved or resume its reviewer.
 
-**If FAIL with one chunk**: Spawn `pipeline-coder`, with the decisions file path, to fix issues, re-run checks, re-review. Max 2 retries.
+**If FAIL with one chunk**: Spawn `pipeline-coder`, with the decisions file path, to fix issues, re-run checks, re-review. Max 2 retries. The coder may answer a finding with a defense instead of a change; judge it and filter the next review through `<task dir>/settled.md`, as 4.4.5 and 4.5 in `phases/fix_and_review.md` do.
 
 **If FAIL with several chunks**: chunks that passed are frozen. Re-run §5.1 for the rejected chunks only, each with its reviewer's feedback, then §5.2 and this review for those chunks, up to `MAX_CHUNK_RETRIES` times; record `chunk_retries` in `state.md`. A chunk still rejected after that goes to AskUserQuestion with header `Chunks`, the chunk names and the unresolved feedback, and three options: **Revert** — restore the rejected chunks' files and finish with the approved ones · **Keep** — keep the rejected changes as they are · **Pause** — stop so the user can look. No answer sets `Status: blocked` and stops.
 

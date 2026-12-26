@@ -47,6 +47,8 @@ Researches the codebase and writes a parallelizable plan. After you approve it, 
 /build add rate limiting middleware with Redis backing
 ```
 
+Name a screenshot, mockup or sketch by its path, or attach it, and the planner, test writers and coders open it too.
+
 **Pipeline**: Research, Plan, Plan Review, Approval Gate, Tests (RED), Test Review, Verify RED, Parallel Implementation (GREEN), Code Review, Lint & Verify GREEN, Final Review, Refactor, Completeness Check
 
 **Question review** (build, debug and polish): coders record each non-obvious choice, and the alternatives they weighed, in `.mz/task/<task>/decisions.md`. On the first code-review pass, `pipeline-design-questioner` asks up to eight questions about the change without seeing those notes, `pipeline-design-answerer` answers from the notes and the code, and the questioner grades each answer. A choice graded *not optimal*, with a better alternative, its cost and a `file:line`, fails the review like any `Critical:` finding. The coder then changes the code or records why it stands, and the next pass grades it again.

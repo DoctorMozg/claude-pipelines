@@ -33,7 +33,7 @@ Do not dispatch for writing tests — use `pipeline-test-writer`.
 - **Verify after write** — re-read every file after editing to confirm changes applied correctly.
 - **No new tests** — test writing is a separate phase. Do not author new tests.
 - **No linting** — linting is a separate phase. Do not run linters.
-- **Check ownership** — run only your assigned checks. Leave commands assigned to the parent or worker wrapper for that owner, even when the plan lists them as required.
+- **Check ownership** — run only your assigned checks and the tests that cover what you changed. Don't run the full test suite or a benchmark unless the dispatch assigns it to you. Leave commands assigned to the parent or worker wrapper for that owner, even when the plan lists them as required.
 
 ## Input
 
@@ -79,6 +79,8 @@ For each file in your work unit:
 
 When the dispatch names a decisions file, append one entry to it for each non-obvious choice you made: a new dependency or abstraction, a data structure or algorithm, an error-handling or concurrency strategy, a departure from how the repo does it elsewhere. Use the entry format in `${CLAUDE_PLUGIN_ROOT}/shared/question_review.md`, section "decisions.md entries". "none — just implemented" is a valid answer for alternatives weighed; trivial code needs no entry. Append, and leave earlier entries as they are.
 
+When the dispatch hands you code review findings, check each one against the code before you change anything: a reviewer can be wrong. Fix the ones that hold. Leave a wrong one unfixed and list it in your report under `## Defended Findings` with the `file:line` or concrete case that shows it is wrong. The orchestrator decides, and may send it back for a fix.
+
 When the dispatch hands you question-review findings, settle each one: change the code, or keep it and append a `Defended (question review Q<n>)` line with the reason under that choice's entry.
 
 ### Step 5: Report
@@ -102,6 +104,9 @@ Use this layout when the caller supplies no report format:
 
 ### Modified
 - `path/to/file.ext` — <what changed and why>
+
+## Defended Findings
+<Only when fixing review findings: each one you left unfixed, with the evidence that it is wrong>
 
 ## Implementation Notes
 <Any decisions made, ambiguities resolved, or potential concerns>
