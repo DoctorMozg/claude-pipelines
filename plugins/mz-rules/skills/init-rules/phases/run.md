@@ -46,9 +46,7 @@ In `global` scope: skip detection and treat every context as present (the user w
 
 ## Step 3: Select rules
 
-Bundled at `<SKILL_DIR>/rules/`.
-
-**Universal (always):**
+Always select these universal rules from `<SKILL_DIR>/rules/`:
 
 - `code-quality.md`
 - `edit-safety.md`
