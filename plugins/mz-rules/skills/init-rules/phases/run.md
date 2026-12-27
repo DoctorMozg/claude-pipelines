@@ -67,6 +67,7 @@ Bundled at `<SKILL_DIR>/rules/`.
 | `.pre-commit-config.yaml` exists | `pre-commit-conventions.md`   |
 | `python` detected                | `python-conventions.md`       |
 | `python` detected                | `strict-typing-python.md`     |
+| `rust` detected                  | `rust-conventions.md`         |
 | `typescript` detected            | `strict-typing-typescript.md` |
 
 **Personal groups (only when chosen in Step 4):**

@@ -44,7 +44,9 @@ Read the following files under `<project_root>` if they exist (list the files ma
 
 **Rust**:
 
-- `Cargo.toml` — test = `cargo test`, lint = `cargo clippy`
+- Check project scripts and CI for the Rust toolchain, package selection, feature matrix, lint flags and test runner (including nextest). Preserve explicit commands and separate doctest checks. Use defaults only for uncovered checks.
+- For a single crate with `Cargo.toml`, use `cargo fmt --check`, `cargo clippy --all-targets`, `cargo check` and `cargo test` for format, lint, type check and tests respectively.
+- For a whole Cargo workspace, use `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`, `cargo check --workspace` and `cargo test --workspace`. Do not assume features can all run together or add `-D warnings` unless required by the project.
 
 **Go**:
 
@@ -64,13 +66,13 @@ Read the following files under `<project_root>` if they exist (list the files ma
 
 If the test framework supports path-scoped runs, construct the scoped form:
 
-| Framework  | Scoped form                    |
-| ---------- | ------------------------------ |
-| pytest     | `pytest %FILES%`               |
-| jest       | `jest %FILES%`                 |
-| vitest     | `vitest run %FILES%`           |
-| cargo test | `cargo test` (no path scoping) |
-| go test    | `go test %PKGS%`               |
+| Framework  | Scoped form          |
+| ---------- | -------------------- |
+| pytest     | `pytest %FILES%`     |
+| jest       | `jest %FILES%`       |
+| vitest     | `vitest run %FILES%` |
+| cargo test | not supported        |
+| go test    | `go test %PKGS%`     |
 
 Set "not supported" if the framework cannot scope to specific files.
 

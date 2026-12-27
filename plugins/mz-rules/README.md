@@ -63,6 +63,7 @@ Each rule is a focused guideline installed as a `.md` file in your rules directo
 | **pre-commit-conventions**   | `.pre-commit-config.yaml` | Run tools through `pre-commit run --files`                                                 |
 | **python-conventions**       | Python                    | Shared pytest fixtures                                                                     |
 | **strict-typing-python**     | Python                    | Type hints, TypedDict or Pydantic, Protocol                                                |
+| **rust-conventions**         | Rust                      | Module boundaries, ownership, errors, safety, adjacent tests, rustfmt and Clippy           |
 | **strict-typing-typescript** | TypeScript                | TypeScript strict types, no any, exhaustive unions                                         |
 | **personal-code-style**      | opt-in                    | Logs at decision points, short comments, params objects, validated public input            |
 | **personal-git**             | opt-in, git repo          | Six-word commit messages, no AI attribution                                                |
