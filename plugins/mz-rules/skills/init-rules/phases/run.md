@@ -46,9 +46,7 @@ In `global` scope: skip detection and treat every context as present (the user w
 
 ## Step 3: Select rules
 
-Bundled at `<SKILL_DIR>/rules/`.
-
-**Universal (always):**
+Always select these universal rules from `<SKILL_DIR>/rules/`:
 
 - `code-quality.md`
 - `edit-safety.md`
@@ -67,6 +65,7 @@ Bundled at `<SKILL_DIR>/rules/`.
 | `.pre-commit-config.yaml` exists | `pre-commit-conventions.md`   |
 | `python` detected                | `python-conventions.md`       |
 | `python` detected                | `strict-typing-python.md`     |
+| `rust` detected                  | `rust-conventions.md`         |
 | `typescript` detected            | `strict-typing-typescript.md` |
 
 **Personal groups (only when chosen in Step 4):**

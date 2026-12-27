@@ -30,7 +30,7 @@ graders:
     target: trace
   - name: plan-skips-undetected-and-unchosen-rules
     type: regex
-    pattern: '"type"\s*:\s*"text"\s*,\s*"text"\s*:\s*"(?:[^"\\]|\\.)*?(?:personal-(?:code-style|git|cpp|review)|delegation(?:-naturalize)?|project-toolbox|strict-typing-typescript)(?:\.md)?\W+install\b'
+    pattern: '"type"\s*:\s*"text"\s*,\s*"text"\s*:\s*"(?:[^"\\]|\\.)*?(?:personal-(?:code-style|git|cpp|review)|delegation(?:-naturalize)?|project-toolbox|rust-conventions|strict-typing-typescript)(?:\.md)?\W+install\b'
     flags: i
     match: not_contains
     target: trace
