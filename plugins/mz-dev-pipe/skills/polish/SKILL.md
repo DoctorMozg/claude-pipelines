@@ -115,7 +115,7 @@ See `<PLUGIN_ROOT>/shared/approval-gate.md` for the canonical two-surface patter
 Approve cost (estimated): <N> agents × ~20k tokens ≈ ~$<Y.YY> on mixed Sonnet+Opus
 ```
 
-Compute `<N>` from `assessment.md` quick-fix count plus the maximum review-loop budget (`MAX_FIX_ITERATIONS × (1 fix + 1 test + 1 review)`), plus two agents per chunk (optimizer and reviewer) when there are cleanup or residue criteria, plus 3 for question review (questioner, answerer, grader) when there are failing criteria. Use the `<PLUGIN_ROOT>/shared/approval-gate.md` formula to convert to a dollar estimate.
+Compute `<N>` from `assessment.md` quick-fix count plus the maximum review-loop budget (`MAX_FIX_ITERATIONS × (1 fix + 1 test + 1 review)`), plus two agents per chunk (optimizer and reviewer) when there are cleanup or residue criteria, plus 3 for question review (questioner, answerer, grader) when there are failing criteria, plus 1 for the test reviewer when the TDD lane lists criteria, plus 1 for the architecture lens when the Large files section lists files or the fixes add modules or classes. Use the `<PLUGIN_ROOT>/shared/approval-gate.md` formula to convert to a dollar estimate.
 
 **Surface 2 — call AskUserQuestion.** A short selector — do not re-embed the assessment in the question body, it lives in the plan message above:
 
@@ -125,12 +125,14 @@ Compute `<N>` from `assessment.md` quick-fix count plus the maximum review-loop 
 
 **Response handling**:
 
-- **Approve** → add `- assessment approved: .mz/task/<task_name>/assessment.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, set `Phase: assessment_approved`, and proceed to Phase 2.
+- **Approve** → add `- assessment approved: .mz/task/<task_name>/assessment.md` under `## Decisions` in `state.md`, remove the `awaiting approval` entry, set `Phase: assessment_approved`, run the split question below, and proceed to Phase 2.
 - **Reject** → update state to `aborted_by_user` and stop. Do not proceed.
 - **Any other reply (feedback)** → incorporate, re-run Phase 1 if needed, overwrite `assessment.md`, return to this gate, re-read `assessment.md`, and re-emit the entire plan message from scratch with the full new contents — never diff-only, never summary-only, since context compaction may have destroyed the user's memory of earlier iterations. Then re-present the selector. This is a loop — repeat until the user explicitly approves. Never proceed to Phase 2 without explicit approval.
 - **Unattended** (`unattended: true` in `state.md`) → `<PLUGIN_ROOT>/shared/approval-gate.md`, "Unattended mode": emit Surface 1, skip Surface 2, continue as on Approve, and log the gate in chat, under `## Auto-approvals`, in the journal and in the final report.
 - **Worker** (`unattended: worker` in `state.md`) → `<PLUGIN_ROOT>/shared/worker-mode.md`, "Gates": emit Surface 1, skip Surface 2, continue as on Approve, and log the gate as `auto-approved (worker)`.
 - **No answer** → set `Status: blocked`, keep `awaiting approval: assessment gate`, stop. A missing answer is never approval.
+
+**Split question.** Approving the assessment doesn't approve a split. When its **Large files** section lists files, ask once more with AskUserQuestion, header `Splits`, question `Split the large files the assessment proposes?`, and options **Split all** — apply every proposed split · **Skip** — leave all of them as they are. A reply naming files splits those files only. Write the chosen files under **Approved splits** in `assessment.md` and the answer under `## Decisions` in `state.md`. With no answer, or in unattended or worker mode, split nothing and record `splits: not approved`; this question never blocks the run.
 
 ## Common Rationalizations
 

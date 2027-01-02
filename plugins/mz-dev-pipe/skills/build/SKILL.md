@@ -162,7 +162,7 @@ Run configured lint, format and type checks, then verify GREEN against the same 
 
 ### Phase 9: Final Code Review
 
-Last validation pass over all code with `pipeline-code-reviewer`. See `phases/finalization.md` → Phase 9. Set `Phase: final_review_passed`.
+Final pass: `pipeline-code-reviewer`, plus the architecture lens (`<PLUGIN_ROOT>/skills/build/references/architecture-pass.md`). See `phases/finalization.md` → Phase 9. Set `Phase: final_review_passed`.
 
 ### Phase 10: Refactor (Optimization)
 

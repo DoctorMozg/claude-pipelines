@@ -90,13 +90,12 @@ The skills dispatch these agents. Claude can also pick up the three orchestrator
 | **github-pr-info-scorer**     | haiku  | Per-PR scorer: lightweight metadata, complexity and answered/unanswered classification           |
 | **code-lens-bugs**            | sonnet | Pipeline lens: logic errors, off-by-one, null access, races, resource leaks                      |
 | **code-lens-security**        | sonnet | Pipeline lens: injection, auth bypass, secret exposure, SSRF, IDOR, weak crypto                  |
-| **code-lens-architecture**    | sonnet | Pipeline lens: SOLID violations, coupling, layering, pattern drift, god classes                  |
 | **code-lens-performance**     | sonnet | Pipeline lens: N+1, blocking I/O in async, missing indexes, O(n²) hot paths                      |
 | **code-lens-maintainability** | sonnet | Pipeline lens: unclear naming, complexity, magic values, dead code, duplication                  |
 
 ## Cross-plugin dispatch
 
-`branch-reviewer` dispatches `pipeline-web-researcher`, `pipeline-blind-reviewer`, `code-lens-over-engineering`, `pipeline-design-questioner` and `pipeline-design-answerer`. `github-pr-reviewer` dispatches `pipeline-web-researcher`. Those five agents live in `mz-base` because skills in other plugins dispatch them too. Claude Code resolves agent names across all loaded plugins, and the manifest declares `mz-base` as a dependency, so it installs with `mz-dev-git`.
+`branch-reviewer` dispatches `pipeline-web-researcher`, `pipeline-blind-reviewer`, `code-lens-over-engineering`, `code-lens-architecture`, `pipeline-design-questioner` and `pipeline-design-answerer`. `github-pr-reviewer` dispatches `pipeline-web-researcher`. Those five agents live in `mz-base` because skills in other plugins dispatch them too. Claude Code resolves agent names across all loaded plugins, and the manifest declares `mz-base` as a dependency, so it installs with `mz-dev-git`.
 
 ## T3 Code
 

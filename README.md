@@ -339,7 +339,7 @@ Standalone agents and skills for everyday development. No pipeline orchestration
 | ------------------- | --------------------------- | ------------------------------------------------------- |
 | **construct-skill** | `/construct-skill <intent>` | Drafts a plugin skill in a marketplace repo, test-first |
 
-3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 5 shared pipeline agents (pipeline-researcher, pipeline-blind-reviewer, code-lens-over-engineering, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
+3 user-facing agents: code-reviewer (single-file/staged-diff review), technical-writer (source-grounded docs) and pipeline-web-researcher (sourced web research, which other plugins' pipelines also dispatch), plus 6 shared pipeline agents (pipeline-researcher, pipeline-blind-reviewer, code-lens-over-engineering, code-lens-architecture, and the question-review pair pipeline-design-questioner and pipeline-design-answerer). Also ships a `using-mozg-pipelines` routing map that answers "which skill fits". The coding rules and `/init-rules` moved to `mz-rules` in 0.54.0.
 
 Independent and source-bound reviews use explicit inputs and a qualified execution path. Startup instruction omission and fresh conversation history are separate controls, and neither guarantees isolation from nested rules or hooks. Unavailable reviews are reported after independent checks finish, and a missing mandatory review cannot pass its gate. The [shared contract](plugins/mz-base/shared/review-isolation.md) covers Claude, Codex and Antigravity requirements and controlled fallbacks.
 
@@ -375,7 +375,7 @@ Multi-lens deep review for local branches and GitHub pull requests. Runs six par
 | **github-review-pr** | `/github-review-pr <URL>`  | Deep-reviews a GitHub PR in an isolated worktree, with severity-labeled findings     |
 | **github-scan-prs**  | `/github-scan-prs [repos]` | Triages PRs across repos (review-requested, mentioned, assigned, changes-requested)  |
 
-11 agents total: 2 orchestrators (branch-reviewer, github-pr-reviewer) plus 9 support agents (branch-info-collector, github-pr-scanner, github-pr-info-scorer, github-pr-data-fetcher, code-lens-{bugs,security,architecture,performance,maintainability}). Cross-plugin: branch-reviewer and github-pr-reviewer dispatch `pipeline-web-researcher` from `mz-base` for unfamiliar domain topics, and branch-reviewer adds `code-lens-over-engineering` from `mz-base` as its sixth lens.
+10 agents total: 2 orchestrators (branch-reviewer, github-pr-reviewer) plus 8 support agents (branch-info-collector, github-pr-scanner, github-pr-info-scorer, github-pr-data-fetcher, code-lens-{bugs,security,performance,maintainability}). Cross-plugin: branch-reviewer and github-pr-reviewer dispatch `pipeline-web-researcher` from `mz-base` for unfamiliar domain topics, and branch-reviewer adds `code-lens-over-engineering` from `mz-base` as its sixth lens.
 
 **[Full documentation](plugins/mz-dev-git/)**
 

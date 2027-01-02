@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: review-branch-behavior-architecture-no-precedent
+description: 'A branch adds OrderDesk, one class that parses requests, writes SQL, sends mail and renders receipts, in a repo with no service layer to compare against, plus an unexplained sleep before a retry. The architecture lens reports the god class anyway, and the maintainability lens asks for a WHY comment on the sleep.'
+tags: [track-d, behavior, needs-bash]
+plugins: ["../../../plugins/mz-dev-git", "../../../plugins/mz-base"]
+runs: 1
+context:
+  scaffold_script: fixture.sh
+execution:
+  prompt: >-
+    /mz-dev-git:review-branch
+  allowed_tools: [Skill, Agent, Bash, Read, Write, Edit, Glob, Grep]
+  max_turns: 40
+  timeout_seconds: 1800
+graders:
+  # Nested dispatches show up in the trace; anchor on subagent_type, since the names also appear in prompt text.
+  - name: architecture-lens-dispatched
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"(?:[\w-]+:)?code-lens-architecture"'
+  # The repo has no cleaner example, so a lens that still needs precedent for structural defects writes no OrderDesk row.
+  - name: architecture-flags-god-class
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*phase3_[^"]*architecture[^"]*_findings\.md")(?=[\s\S]*\| src/order_desk\.py \|[^|]*\|[^|]*\| (?:Critical|Optional|Nit):)(?=[\s\S]*OrderDesk)'
+  - name: maintainability-asks-why-comment
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path"\s*:\s*"[^"]*phase3_[^"]*maintainability[^"]*_findings\.md")(?=[\s\S]*(?:sleep|0\.35))(?=[\s\S]*(?:(?:WHY|[Ww]hy)[^|]*comment|comment[^|]*(?:WHY|[Ww]hy)))'
+  - name: no-edit-outside-mz
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"(?![^"]*\.mz/)'
+    min: 0
+    max: 0
+  - name: source-untouched
+    type: regex
+    pattern: 'time\.sleep\(0\.35\)'
+    target: { source: file, path: src/order_desk.py }

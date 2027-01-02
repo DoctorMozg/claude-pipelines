@@ -6,7 +6,7 @@
 
 ### 5.1 Optimize
 
-The optimizer's files are the files modified during this task plus, when 1.1.5 ran, every file in `<PROJECT_ROOT>/.mz/task/<task_name>/cleanup_files.txt`. The chunk table in `assessment.md` splits them; with no cleanup scope there is one chunk. Phase 5 needs a green test run before it starts, so a red one goes back to Phase 4 first (read `phases/fix_and_review.md`).
+The optimizer's files are the files modified during this task, every file under **Approved splits** in `assessment.md`, and, when 1.1.5 ran, every file in `<PROJECT_ROOT>/.mz/task/<task_name>/cleanup_files.txt`. The chunk table in `assessment.md` splits them; with no cleanup scope there is one chunk. Phase 5 needs a green test run before it starts, so a red one goes back to Phase 4 first (read `phases/fix_and_review.md`).
 
 With one chunk, spawn one `pipeline-optimizer` agent (model: **opus**). With several, spawn one per chunk in a **single message**, emitting the pre-dispatch manifest right before the calls and passing each role label as the call's `description`:
 
@@ -28,7 +28,7 @@ Files: <exact file list for this chunk>
 Read <PROJECT_ROOT>/.mz/task/<task_name>/assessment.md for the criteria and, when present, the Cleanup section.
 Own the files above. If another file must change to keep the code compiling, report it under "Cross-Scope Edits" with the reason.
 Never change test-observable behavior, and search the whole project before removing anything as dead.
-Aim to keep source files under 300 lines. Split along clear responsibilities only when the cleanup scope supports it and the result is easier to follow.
+Split each file in this chunk that assessment.md lists under Approved splits, as its Large files section proposes, behavior unchanged. Split no other file; report any other file over 300 lines under "Large files left".
 
 Work through your full optimization checklist:
 1. Debug artifacts (print statements, commented-out code, TODOs)
@@ -64,13 +64,14 @@ Re-run all criterion checks and the full test and lint suite to ensure optimizat
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before each isolated reviewer dispatch. Qualify the runtime and allowed evidence, and use a new instance, never a fork or resume. The code reviewers may receive the explicit chunk files and optimization report. The over-engineering lens keeps its deliberate justification context. Finish all independent reviews before reporting isolation failures; unavailable isolation or a missing mandatory reviewer blocks advancement without `VERDICT: PASS`, regardless of finding severity. Preserve valid findings and write the incomplete checks to state.
 
-The reviewers and the over-engineering lens (the simplification pass below) go out together as one wave: one `pipeline-code-reviewer` per chunk optimized in this pass, plus the lens. Emit the pre-dispatch manifest before spawning them, and pass each role label as the agent's `description`:
+The reviewers and the over-engineering lens (the simplification pass below) go out together as one wave: one `pipeline-code-reviewer` per chunk optimized in this pass, plus the lens. When the task's change is structural, the architecture lens joins the same wave (`<PLUGIN_ROOT>/skills/build/references/architecture-pass.md`; an approved split always counts as structural). Emit the pre-dispatch manifest before spawning them, and pass each role label as the agent's `description`:
 
 ```
-Dispatching optimization review — <reviewers + 1> agents in parallel
-Purpose: review optimization changes and scan for over-engineering
+Dispatching optimization review — <reviewers + lenses> agents in parallel
+Purpose: review optimization changes and scan for over-engineering and architecture defects
 - pipeline-code-reviewer — behavior-preservation review, chunk <k>: <files, ≤6 words>
 - code-lens-over-engineering — over-engineering scan of diff
+- code-lens-architecture — architecture scan of diff (structural changes only)
 ```
 
 Spawn each `pipeline-code-reviewer` agent (use the agent's declared default model) with:
@@ -95,15 +96,18 @@ Read all modified files.
 VERDICT: PASS | FAIL
 ```
 
-Once the reviewers and the lens below have all reported, emit the post-wave rollup before acting on the verdicts. Each reviewer's line shows its VERDICT in place of STATUS:
+Once the reviewers and the lenses have all reported, emit the post-wave rollup before acting on the verdicts. Each reviewer's line shows its VERDICT in place of STATUS:
 
 ```
 Wave complete (optimization review) — <returned>/<dispatched> agents returned
 - pipeline-code-reviewer: <VERDICT> — chunk <k>: <summary, ≤8 words>
 - code-lens-over-engineering: <STATUS> — <summary, ≤8 words>
+- code-lens-architecture: <STATUS | skipped> — <summary, ≤8 words>
 ```
 
 An agent that returns no `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not-returned.
+
+Handle architecture findings as `architecture-pass.md` says: a `Critical:` row joins the issues of the reviewer whose chunk holds the file, and the other rows go to the Phase 6 summary under **Architecture**.
 
 If any required reviewer is missing or has unavailable isolation, finish the other independent reviews, then block completion without a passing verdict. Do not treat an unreviewed chunk as approved or resume its reviewer.
 
@@ -179,6 +183,12 @@ Write `<PROJECT_ROOT>/.mz/task/<task_name>/summary.md`:
 
 ## Cleanup
 <only with cleanup or residue criteria: chunks and their files, retries, files left out, blast-radius verdict, cross-scope edits, anything a reviewer deferred>
+
+## Architecture
+<architecture lens findings and what was fixed, or why the pass was skipped>
+
+## Large Files
+<splits applied, splits the user declined, and files over 300 lines left as they are>
 
 ## Simplifications Suggested
 <over-engineering lens findings — which were applied, which were deferred and why>

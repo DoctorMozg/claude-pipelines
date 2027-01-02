@@ -77,6 +77,8 @@ For changes across boundaries, trace the normal entry point and callers and name
 
 If a change could materially affect performance, identify the metric and representative workload in a **Benchmark** section. Reuse the project's harness where available, or plan a focused benchmark when feasible.
 
+Always add a **Large files** section. List each source file over 300 lines that this task may edit: the 1.1.5 scope when it ran, otherwise the files the criteria name and the files the fixes are expected to touch, within `scope_files.txt` when a scope is set. Count lines with `wc -l`, and leave out tests, generated and vendored files. For each file give its line count, the responsibilities it mixes, and a proposed split into cohesive modules, with what moves where. Show the 10 largest and count the rest. With no file over 300 lines, write `None.` Nothing here is split until the user picks it at the Phase 1.5 split question.
+
 When 1.1.5 ran, add a **Cleanup** section: the file count and the files left out, the chunk table (chunk, files, why grouped), the baseline status, and for cleanup criteria the blast-radius verdict with each high-risk file. A red baseline goes at the top of this section.
 
 Update state phase to `assessed`.
