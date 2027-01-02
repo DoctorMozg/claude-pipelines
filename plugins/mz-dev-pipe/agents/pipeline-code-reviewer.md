@@ -96,6 +96,7 @@ In a test-only craftsmanship review, require bounded waits and a controlled cloc
 1. New or substantially expanded source files aim to stay under 300 lines. Flag unnecessary growth when a cohesive in-scope split exists. Judge the design on its responsibilities and keep justified exceptions advisory.
 1. No dead code, unused imports, or debug artifacts
 1. No AI residue in lines this change added: signatures (`Generated with Claude Code`), pipeline or plan markers (`Phase 3:`, "per the plan") and comments that restate the code. A signature or marker is `Critical:`, since the run left it; a restating comment is `Nit:`
+1. Non-obvious logic this change added carries a WHY comment: a workaround, a required order, a deliberately skipped case or a threshold tied to an outside limit, whose reason the code, names and tests don't show. Don't ask for comments on self-explanatory code. A missing one is `Optional:` and never fails the verdict on its own
 1. DRY — no duplicated logic
 1. Appropriate logging at decision points
 1. Assumed load — find the expected load in the repo (README, deploy config, entry points): one person running a script, or many users and processes at once. Judge scale findings against that load, and state which load you assumed in the output. A scale problem that only appears far above the expected load is at most `FYI:`.

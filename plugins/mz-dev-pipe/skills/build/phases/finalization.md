@@ -20,13 +20,14 @@ ______________________________________________________________________
 
 Read `<PLUGIN_ROOT>/shared/review-isolation.md` before the final and post-refactor pipeline-code-reviewer dispatches. Qualify their runtime and explicitly listed evidence, and use a new instance every time, never a fork or resume. Let independent checks finish, then report unavailable isolation together. A missing mandatory isolated review blocks advancement and completion without `VERDICT: PASS`; retain all valid findings. The completeness checker and over-engineering lens keep their explicitly intended context.
 
-This phase dispatches two agents in one message: the final reviewer and the over-engineering lens described below. Emit the pre-dispatch manifest before launching them, and pass each role label as the agent's `description`:
+This phase dispatches the final reviewer and the over-engineering lens described below in one message, plus the architecture lens when the change is structural (`<PLUGIN_ROOT>/skills/build/references/architecture-pass.md`). Emit the pre-dispatch manifest before launching them, and pass each role label as the agent's `description`:
 
 ```
-Dispatching final review — 2 agents in parallel
-Purpose: last correctness pass and over-engineering check over all changes
+Dispatching final review — <2|3> agents in parallel
+Purpose: last correctness pass, over-engineering and architecture checks over all changes
 - pipeline-code-reviewer — final review of all changes
 - code-lens-over-engineering — over-engineering check of the diff
+- code-lens-architecture — architecture check of the diff (structural changes only)
 ```
 
 Spawn a `pipeline-code-reviewer` agent (model: **opus**) with:
@@ -54,17 +55,20 @@ Output:
 - **Issues** (if FAIL): numbered list with file:line references
 ```
 
-When both agents have reported, failed or been stopped, emit the post-wave rollup before acting on the verdict:
+When every dispatched agent has reported, failed or been stopped, emit the post-wave rollup before acting on the verdict:
 
 ```
 Wave complete (final review) — <returned>/<dispatched> agents returned
 - pipeline-code-reviewer: <VERDICT> — <summary, ≤8 words>
 - code-lens-over-engineering: <STATUS> — <summary, ≤8 words>
+- code-lens-architecture: <STATUS | skipped> — <summary, ≤8 words>
 ```
 
 An agent that returns no valid final `STATUS:` line is listed as `NO RETURN BLOCK` and counted as not returned.
 
 **Settled filter.** Before acting on the verdict, read `<PLUGIN_ROOT>/shared/settled-findings.md` and drop every finding that `<task dir>/settled.md` already closes, unless it brings a new concrete failing case (keep it, labeled `re-raised`). A FAIL whose issues are all dropped counts as PASS. Reviewers never see the ledger.
+
+**Architecture findings.** Handle them as `architecture-pass.md` says: its `Critical:` rows join the reviewer's issues, so the verdict counts as FAIL while one is open, and its other rows go to the summary.
 
 **If FAIL**: Spawn `pipeline-coder` agent(s), with the decisions file path, to fix issues. A coder may answer a finding with a defense instead of a change. You judge it: if it holds, append the entry to `<task dir>/settled.md`; if not, send the finding back for a fix. Then re-run linters and tests (Phase 8.2-8.4), then re-do this final review. Max 2 retries before escalating. When a finding accepted and fixed here points to a mistake a later run should avoid, add a `- (review) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 

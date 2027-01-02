@@ -202,7 +202,7 @@ Specialized worker agents used by the pipeline skills. You don't invoke these di
 | **pipeline-test-runner**          | Runs the test suite or a subset and writes parsed per-test results                                          |
 | **pipeline-lint-runner**          | Runs lint and format commands and writes per-file issues                                                    |
 
-The pipeline skills also dispatch six agents from [`mz-base`](https://github.com/DoctorMozg/claude-pipelines/tree/master/plugins/mz-base): `pipeline-researcher`, `pipeline-web-researcher`, `code-lens-over-engineering`, `pipeline-design-questioner`, `pipeline-design-answerer` and `pipeline-blind-reviewer`. They live there because skills in other plugins dispatch them too.
+The pipeline skills also dispatch seven agents from [`mz-base`](https://github.com/DoctorMozg/claude-pipelines/tree/master/plugins/mz-base): `pipeline-researcher`, `pipeline-web-researcher`, `code-lens-over-engineering`, `code-lens-architecture`, `pipeline-design-questioner`, `pipeline-design-answerer` and `pipeline-blind-reviewer`. They live there because skills in other plugins dispatch them too.
 
 Plan, code and test reviewers, the question-review agents and the blind audit use new instances with explicit inputs under the [review isolation contract](shared/review-isolation.md). They omit startup project instructions, but later rules and hook context still require runtime qualification. Other independent reviews finish before isolation failures are reported. An unavailable mandatory review blocks a passing gate; report-only audits may still deliver an explicitly incomplete report.
 

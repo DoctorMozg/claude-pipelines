@@ -57,6 +57,33 @@ output_path: <PROJECT_ROOT>/.mz/task/<task_name>/red_run_<criterion_slug>.md
 3. If the test unexpectedly passes against current code: re-dispatch the test writer with the unexpected-pass note (max 2 retries), then escalate via AskUserQuestion if it still passes — the criterion may already be met or the test isn't capturing it. When this step fails or hits its retry cap, add a `- (failure) WHEN <situation> → <what to do> — WHY <cause>` line under `## Lessons` in `state.md`.
 1. Count RED only when the observed failure demonstrates the criterion. Record setup errors, intermittent runs and unavailable baselines separately. Capture the exact command, fixtures and checked state before marking it `covered`. The fix must turn the same check green without modifying it.
 
+**Test review.** Once every new test is RED, dispatch one `pipeline-test-reviewer` agent (model: **sonnet**) over the tests this loop wrote, before any fix:
+
+```
+Review test COVERAGE and QUALITY for regression tests written ahead of a fix.
+
+## Criteria
+<verbatim text of each criterion these tests capture>
+
+Read <PROJECT_ROOT>/.mz/task/<task_name>/assessment.md for the failure output and the Definition of Done.
+Test files: <paths the test writer reported>
+Read every test file in full, and the production code each test calls.
+
+## Coverage axis (Critical findings here block verdict):
+1. Does each criterion have a test that fails for the reason the criterion names?
+2. Are the edge cases and error paths the criterion implies covered?
+
+## Quality axis (Critical findings here block verdict):
+1. Do the tests assert observable behavior, not implementation details?
+2. Are the assertions specific enough to reject a plausible wrong fix (not "assert True", not "no exception", not a copied algorithm)?
+3. Are mocks limited to boundaries (network, time, randomness, file system), with the code under test left real?
+4. Are the tests independent and order-free, with bounded waits?
+
+Output the unified Test Review per the agent's Return Format (Coverage section + Quality section + single VERDICT line).
+```
+
+On FAIL, re-dispatch the test writer with the review's Critical findings, rerun the RED check, and review again, up to 2 retries. If it still fails, escalate via AskUserQuestion with the open findings. Record the verdict in `state.md`.
+
 If no `uncovered` criteria remain (all already had tests, or this loop has run before), skip 4.1.5.
 
 ### 4.2 Fix
